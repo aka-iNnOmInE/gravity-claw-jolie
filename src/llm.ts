@@ -293,7 +293,9 @@ export async function generateAudio(text: string): Promise<Buffer> {
         // Strip emojis and markdown formatting (like asterisks) to prevent TTS from reading symbols
         const cleanText = text
             .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF])/g, '')
-            .replace(/\*/g, ''); // Strip asterisks
+            .replace(/\*/g, '') // Strip asterisks
+            .replace(/\(/g, ', ') // Replace ( with a comma-pause
+            .replace(/\)/g, ', '); // Replace ) with a comma-pause
 
         // "de-DE-KatjaNeural" is a good natural German voice.
         const tts = new EdgeTTS(cleanText.trim() || "...", "de-DE-KatjaNeural");
