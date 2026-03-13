@@ -48,4 +48,4 @@ Gravity Claw Jolie folgt der Philosophie **"Redundanz & Privatsphäre"**. Alle p
 - **Search:** Tavily API
 
 ---
-*Created with ❤️ for Heinz Maroschek.*
+*Created with ❤️ for iNnOmInE.*
