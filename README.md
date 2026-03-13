@@ -5,7 +5,8 @@
 
 ## ✨ Hauptmerkmale
 
-- 🤖 **Agentische Intelligenz:** Nutzt modernste LLMs via OpenRouter (Anthropic, Gemini, etc.) mit einem intelligenten Fallback-System.
+- 🤖 **Agentische Intelligenz:** Nutzt modernste LLMs via OpenRouter mit einem **intelligenten Fallback-System**.
+- 💡 **Maximale Kosteneffizienz:** Priorisiert konsequent **kostenfreie Modelle** und schaltet nur bei Bedarf auf die günstigsten, aber stabilsten Alternativen um.
 - 🎤 **Live Voice Interaction:** Echtzeit-Sprachkommunikation über das Web-Interface.
 - 🎙️ **Telegram Integration:** Voller Zugriff als Userbot – hört auf Sprachnachrichten und reagiert proaktiv.
 - 🧠 **Vektor-Gedächtnis:** Lokales, semantisches Gedächtnis via SQLite & Embeddings – Jolie vergisst nichts, was Heinz ihr erzählt.
