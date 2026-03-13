@@ -285,20 +285,61 @@ export async function transcribeAudio(
 
 
 /**
+ * Normalizes text for more natural speech output (TTS).
+ * Expands abbreviations, cleans markdown, and handles special symbols.
+ */
+function normalizeTextForSpeech(text: string): string {
+    return text
+        // 1. Strip Emojis
+        .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF])/g, '')
+        
+        // 2. Strip Markdown symbols (Asterisks, Hashs for headers)
+        .replace(/\*/g, '')
+        .replace(/#/g, '')
+        .replace(/__/g, '')
+        
+        // 3. Replace Parentheses with commas for natural pauses
+        .replace(/\(/g, ', ')
+        .replace(/\)/g, ', ')
+        
+        // 4. Expand common German abbreviations
+        .replace(/\bz\. ?B\.\b/gi, 'zum Beispiel')
+        .replace(/\bbzw\.\b/gi, 'beziehungsweise')
+        .replace(/\bca\.\b/gi, 'zirka')
+        .replace(/\bu\. ?a\.\b/gi, 'unter anderem')
+        .replace(/\busw\.\b/gi, 'und so weiter')
+        .replace(/\bevtl\.\b/gi, 'eventuell')
+        .replace(/\bsog\.\b/gi, 'sogenannte')
+        .replace(/\bzzgl\.\b/gi, 'zuzüglich')
+        .replace(/\bincl\.\b/gi, 'inklusive')
+        
+        // 5. Units & Symbols
+        .replace(/\bkm\/h\b/gi, 'Kilometer pro Stunde')
+        .replace(/\bEUR\b/g, 'Euro')
+        .replace(/\bUSD\b/g, 'Dollar')
+        .replace(/%/g, ' Prozent')
+        .replace(/&/g, ' und ')
+        
+        // 6. Simplify URLs (prevents reading "h t t p s doppeltpunkt slash slash...")
+        .replace(/https?:\/\/\S+/gi, 'Link zur Webseite')
+        
+        // 7. Cleanup multiple spaces/commas
+        .replace(/ ,/g, ',')
+        .replace(/,,+/g, ',')
+        .replace(/\s\s+/g, ' ')
+        .trim();
+}
+
+/**
  * Generate audio from text using Microsoft Edge TTS (free).
  * Returns a Buffer containing the audio data (MP3).
  */
 export async function generateAudio(text: string): Promise<Buffer> {
     try {
-        // Strip emojis and markdown formatting (like asterisks) to prevent TTS from reading symbols
-        const cleanText = text
-            .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF])/g, '')
-            .replace(/\*/g, '') // Strip asterisks
-            .replace(/\(/g, ', ') // Replace ( with a comma-pause
-            .replace(/\)/g, ', '); // Replace ) with a comma-pause
+        const cleanText = normalizeTextForSpeech(text);
 
         // "de-DE-KatjaNeural" is a good natural German voice.
-        const tts = new EdgeTTS(cleanText.trim() || "...", "de-DE-KatjaNeural");
+        const tts = new EdgeTTS(cleanText || "...", "de-DE-KatjaNeural");
         const result = await tts.synthesize();
         
         // result.audio is a Blob. In Node.js environment, we can get the ArrayBuffer.
