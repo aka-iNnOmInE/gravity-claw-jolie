@@ -290,8 +290,11 @@ export async function transcribeAudio(
  */
 export async function generateAudio(text: string): Promise<Buffer> {
     try {
+        // Strip emojis to prevent TTS from reading their descriptions (e.g. "strahlendes Gesicht")
+        const cleanText = text.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF])/g, '');
+
         // "de-DE-KatjaNeural" is a good natural German voice.
-        const tts = new EdgeTTS(text, "de-DE-KatjaNeural");
+        const tts = new EdgeTTS(cleanText.trim() || "...", "de-DE-KatjaNeural");
         const result = await tts.synthesize();
         
         // result.audio is a Blob. In Node.js environment, we can get the ArrayBuffer.
