@@ -20,6 +20,7 @@ Für eine detaillierte Anleitung schau dir unsere Dokumentation an:
 
 - [⚙️ **Installations-Leitfaden**](docs/INSTALLATION.md) – Alles über API-Keys und Setup.
 - [🚀 **Erste Schritte**](docs/FIRST_STEPS.md) – Wie du Jolie im Alltag nutzt.
+- [🧠 **Technik-Übersicht**](docs/ARCHITECTURE.md) – Wie Jolie unter der Haube funktioniert.
 
 ### Schnellanleitung:
 1. **Repository klonen:**
