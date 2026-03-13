@@ -16,6 +16,11 @@ export function startWebServer() {
     const PUBLIC_DIR = path.join(process.cwd(), "public");
 
     app.use(express.static(PUBLIC_DIR));
+    
+    // 💓 Health-Check Endpoint for Watchdog
+    app.get("/health", (req, res) => {
+        res.status(200).send("OK");
+    });
 
     io.on("connection", (socket) => {
         console.log("🌐 [WEB] New client connected");
