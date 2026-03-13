@@ -1,0 +1,101 @@
+import fs from "fs";
+import path from "path";
+import { google } from "googleapis";
+import { OAuth2Client } from "google-auth-library";
+import input from "input";
+
+// --- Configuration ---
+const CREDENTIALS_PATH = path.join(process.cwd(), "save", "credentials.json");
+
+type AccountType = "main" | "assistant";
+
+interface AccountConfig {
+    tokenPath: string;
+    scopes: string[];
+}
+
+const ACCOUNTS: Record<AccountType, AccountConfig> = {
+    main: {
+        tokenPath: path.join(process.cwd(), "save", "token_main.json"),
+        scopes: [
+            "https://www.googleapis.com/auth/calendar.readonly",
+            "https://www.googleapis.com/auth/gmail.readonly"
+        ],
+    },
+    assistant: {
+        tokenPath: path.join(process.cwd(), "save", "token_assistant.json"),
+        scopes: [
+            "https://www.googleapis.com/auth/calendar",
+            "https://www.googleapis.com/auth/gmail.modify"
+            // Note: We avoid 'https://mail.google.com/' or delete scopes as requested
+        ],
+    },
+};
+
+/**
+ * Loads or authorized a client for a specific account.
+ */
+export async function getGoogleClient(accountType: AccountType): Promise<OAuth2Client> {
+    if (!fs.existsSync(CREDENTIALS_PATH)) {
+        console.error(`❌ [GOOGLE AUTH] Credentials file missing: ${CREDENTIALS_PATH}`);
+        throw new Error(`Credentials file not found at ${CREDENTIALS_PATH}. Please follow the implementation plan to create it.`);
+    }
+
+    const content = fs.readFileSync(CREDENTIALS_PATH, "utf8");
+    const credentials = JSON.parse(content);
+    const { client_secret, client_id, redirect_uris } = credentials.installed || credentials.web;
+    const oAuth2Client = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
+
+    const { tokenPath, scopes } = ACCOUNTS[accountType];
+
+    if (fs.existsSync(tokenPath)) {
+        console.log(`📡 [GOOGLE AUTH] Loading existing token for: ${accountType}`);
+        const token = fs.readFileSync(tokenPath, "utf8");
+        oAuth2Client.setCredentials(JSON.parse(token));
+        return oAuth2Client;
+    }
+
+    console.warn(`⚠️ [GOOGLE AUTH] No token found for ${accountType}. Starting interactive flow...`);
+
+    // Interactive flow if no token exists
+    return await authorizeInteractive(oAuth2Client, accountType, scopes, tokenPath);
+}
+
+async function authorizeInteractive(
+    oAuth2Client: OAuth2Client,
+    accountType: AccountType,
+    scopes: string[],
+    tokenPath: string
+): Promise<OAuth2Client> {
+    const authUrl = oAuth2Client.generateAuthUrl({
+        access_type: "offline",
+        scope: scopes,
+        prompt: "consent",
+    });
+
+    console.log(`\n🔑 [GOOGLE AUTH] Authorization required for account: ${accountType.toUpperCase()}`);
+    console.log(`🌍 Please visit this URL in your browser:\n${authUrl}\n`);
+
+    const code = await input.text("📩 Enter the authorization code from that page: ");
+    const { tokens } = await oAuth2Client.getToken(code);
+    oAuth2Client.setCredentials(tokens);
+
+    // Save the token for future use
+    fs.writeFileSync(tokenPath, JSON.stringify(tokens, null, 2));
+    console.log(`✅ Token stored to ${tokenPath}\n`);
+
+    return oAuth2Client;
+}
+
+/**
+ * Helper to get Calendar or Gmail API instances
+ */
+export async function getCalendarApi(accountType: AccountType) {
+    const auth = await getGoogleClient(accountType);
+    return google.calendar({ version: "v3", auth });
+}
+
+export async function getGmailApi(accountType: AccountType) {
+    const auth = await getGoogleClient(accountType);
+    return google.gmail({ version: "v1", auth });
+}

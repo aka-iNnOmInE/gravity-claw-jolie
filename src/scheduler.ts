@@ -1,0 +1,152 @@
+import Database from "better-sqlite3";
+import { CronJob } from "cron";
+import * as fs from "fs";
+import * as path from "path";
+import { executeScheduledTask } from "./bot.js";
+
+const SAVE_DIR = path.join(process.cwd(), "save");
+const DB_PATH = path.join(SAVE_DIR, "scheduler.sqlite");
+
+export interface ScheduledTask {
+    id: number;
+    name: string;
+    cron_expr: string;
+    prompt: string;
+    is_active: number; // 0 or 1
+    created_at: string;
+}
+
+let db: Database.Database;
+
+// Keep track of running cron jobs in memory
+const activeJobs = new Map<number, CronJob>();
+
+// ─── Database Initialization ─────────────────────────────────────────────────
+
+export function getSchedulerDB(): Database.Database {
+    if (!db) {
+        if (!fs.existsSync(SAVE_DIR)) {
+            fs.mkdirSync(SAVE_DIR, { recursive: true });
+        }
+
+        db = new Database(DB_PATH);
+        db.pragma("journal_mode = WAL");
+
+        db.exec(`
+            CREATE TABLE IF NOT EXISTS scheduled_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                cron_expr TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+    }
+    return db;
+}
+
+// ─── Task Management ─────────────────────────────────────────────────────────
+
+export function addScheduledTask(name: string, cronExpr: string, prompt: string): ScheduledTask {
+    const database = getSchedulerDB();
+    const info = database.prepare(`
+        INSERT INTO scheduled_tasks (name, cron_expr, prompt)
+        VALUES (?, ?, ?)
+    `).run(name, cronExpr, prompt);
+
+    const task = getTaskById(Number(info.lastInsertRowid));
+    if (task) {
+        startJob(task);
+    }
+    return task!;
+}
+
+export function getTaskById(id: number): ScheduledTask | undefined {
+    const database = getSchedulerDB();
+    return database.prepare(`SELECT * FROM scheduled_tasks WHERE id = ?`).get(id) as ScheduledTask | undefined;
+}
+
+export function getAllTasks(): ScheduledTask[] {
+    const database = getSchedulerDB();
+    return database.prepare(`SELECT * FROM scheduled_tasks ORDER BY created_at ASC`).all() as ScheduledTask[];
+}
+
+export function removeScheduledTask(id: number): boolean {
+    const database = getSchedulerDB();
+    const result = database.prepare(`DELETE FROM scheduled_tasks WHERE id = ?`).run(id);
+    
+    // Stop the running job if it exists
+    if (activeJobs.has(id)) {
+        activeJobs.get(id)!.stop();
+        activeJobs.delete(id);
+    }
+    
+    return result.changes > 0;
+}
+
+export function toggleTask(id: number, isActive: boolean): boolean {
+    const database = getSchedulerDB();
+    const result = database.prepare(`UPDATE scheduled_tasks SET is_active = ? WHERE id = ?`).run(isActive ? 1 : 0, id);
+    
+    if (result.changes > 0) {
+        const task = getTaskById(id);
+        if (task) {
+            if (isActive) {
+                startJob(task);
+            } else {
+                if (activeJobs.has(id)) {
+                    activeJobs.get(id)!.stop();
+                    activeJobs.delete(id);
+                }
+            }
+        }
+    }
+    
+    return result.changes > 0;
+}
+
+// ─── Execution Logic ────────────────────────────────────────────────────────
+
+function startJob(task: ScheduledTask) {
+    // If it's already running, stop it first to prevent duplicates
+    if (activeJobs.has(task.id)) {
+        activeJobs.get(task.id)!.stop();
+    }
+
+    try {
+        const job = new CronJob(
+            task.cron_expr,
+            async () => {
+                console.log(`\n⏰ [SCHEDULER] Triggered task #${task.id}: "${task.name}"`);
+                try {
+                    await executeScheduledTask(`[SYSTEM TRIGGER: Scheduled task "${task.name}"]\nUser requested this automated task:\n${task.prompt}`);
+                } catch (err) {
+                    console.error(`❌ [SCHEDULER] Failed to execute task #${task.id}:`, err);
+                }
+            },
+            null,
+            true, // Start right now
+            Intl.DateTimeFormat().resolvedOptions().timeZone // Use local timezone
+        );
+
+        activeJobs.set(task.id, job);
+        console.log(`  ⏱️ Scheduled "${task.name}" (${task.cron_expr})`);
+    } catch (err) {
+        console.error(`❌ [SCHEDULER] Invalid cron expression for task #${task.id} (${task.cron_expr}):`, err);
+    }
+}
+
+export function startScheduler() {
+    console.log("  🕒 Starting background task scheduler...");
+    const tasks = getAllTasks();
+    let loaded = 0;
+
+    for (const task of tasks) {
+        if (task.is_active === 1) {
+            startJob(task);
+            loaded++;
+        }
+    }
+    console.log(`  ✅ Loaded ${loaded} active scheduled tasks.`);
+}

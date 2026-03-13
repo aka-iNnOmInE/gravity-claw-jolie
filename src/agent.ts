@@ -1,0 +1,164 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { config } from "./config.js";
+import { chat, type Message } from "./llm.js";
+import { buildSystemPrompt } from "./prompt.js";
+import { getAllTools, executeTool } from "./tools/index.js";
+import { searchMemories } from "./vector_store.js";
+
+// ─── Conversation History ───────────────────────────────────────────────────
+
+/** In-memory conversation history per chat. Keyed by Telegram chat ID. */
+const conversations = new Map<number, Message[]>();
+
+const MAX_HISTORY_LENGTH = 50; // keep last N messages to avoid token overflow
+
+function getHistory(chatId: number): Message[] {
+    if (!conversations.has(chatId)) {
+        conversations.set(chatId, []);
+    }
+    return conversations.get(chatId)!;
+}
+
+export interface AgentResponse {
+    text: string;
+    modelId: string;
+}
+
+function trimHistory(history: Message[]): void {
+    while (history.length > MAX_HISTORY_LENGTH) {
+        history.shift();
+    }
+}
+
+// ─── Agent Loop ─────────────────────────────────────────────────────────────
+
+/**
+ * Run the agentic loop for a user message.
+ *
+ * Flow:
+ *   1. Append user message to history
+ *   2. Retrieve relevant memories from vector DB
+ *   3. Call LLM with tools + memory context
+ *   4. If LLM returns tool_use → execute tool → append result → loop
+ *   5. If LLM returns end_turn → return final text
+ *   6. Safety: max iterations limit
+ */
+export async function runAgent(
+    chatId: number,
+    userMessage: string
+): Promise<AgentResponse> {
+    const history = getHistory(chatId);
+    let systemPrompt = buildSystemPrompt();
+    const tools = getAllTools();
+
+    // ── Semantic Memory Retrieval ────────────────────────────────────────
+    try {
+        const relevantMemories = await searchMemories(userMessage, 10);
+        if (relevantMemories.length > 0) {
+            const memoryBlock = relevantMemories
+                .map(m => `- [${m.section}] ${m.text} (relevance: ${(m.score * 100).toFixed(0)}%)`)
+                .join("\n");
+            systemPrompt += `\n\n---\n\n## Relevant Memories (from vector search)\n${memoryBlock}`;
+            console.log(`  🧠 Found ${relevantMemories.length} relevant memories for: "${userMessage.slice(0, 50)}..."`);
+        }
+    } catch (err: any) {
+        console.warn(`  ⚠️ Memory search failed (continuing without): ${err.message}`);
+    }
+
+    // Add user message
+    history.push({ role: "user", content: userMessage });
+
+    let iterations = 0;
+    let lastUsedModel = "";
+
+    while (iterations < config.maxAgentIterations) {
+        iterations++;
+        console.log(`  ⚙️  Agent iteration ${iterations}/${config.maxAgentIterations}`);
+
+        const response = await chat(history, systemPrompt, tools);
+
+        lastUsedModel = response.modelId;
+
+        // Log usage
+        console.log(
+            `  📊 Tokens: ${response.usage.inputTokens} in, ${response.usage.outputTokens} out`
+        );
+
+        // Add assistant response to history
+        history.push({ role: "assistant", content: response.content });
+
+        // Check if the assistant wants to use tools
+        const toolUseBlocks = response.content.filter(
+            (block): block is Anthropic.ToolUseBlock => block.type === "tool_use"
+        );
+
+        // No tool calls → we're done
+        if (toolUseBlocks.length === 0 || response.stopReason === "end_turn") {
+            trimHistory(history);
+            return {
+                text: extractText(response.content),
+                modelId: lastUsedModel
+            };
+        }
+
+        // Execute each tool and build tool result messages
+        const toolResults: Anthropic.ToolResultBlockParam[] = [];
+
+        for (const toolUse of toolUseBlocks) {
+            console.log(`  🔧 Tool call: ${toolUse.name}(${JSON.stringify(toolUse.input)})`);
+
+            try {
+                const result = await executeTool(
+                    toolUse.name,
+                    toolUse.input as Record<string, unknown>
+                );
+                console.log(`  ✅ Tool result: ${result.slice(0, 200)}`);
+                toolResults.push({
+                    type: "tool_result",
+                    tool_use_id: toolUse.id,
+                    content: result,
+                });
+            } catch (error) {
+                const errMsg =
+                    error instanceof Error ? error.message : "Unknown tool error";
+                console.error(`  ❌ Tool error: ${errMsg}`);
+                toolResults.push({
+                    type: "tool_result",
+                    tool_use_id: toolUse.id,
+                    content: `Error: ${errMsg}`,
+                    is_error: true,
+                });
+            }
+        }
+
+        // Add tool results as a user message (Claude's API convention)
+        history.push({ role: "user", content: toolResults });
+    }
+
+    // Safety limit reached
+    console.warn(
+        `  ⚠️  Agent hit max iterations (${config.maxAgentIterations}). This is likely a tool loop.`
+    );
+    trimHistory(history);
+
+    // Try to extract any text from the last response
+    const lastMsg = history[history.length - 1];
+    if (lastMsg?.role === "assistant" && Array.isArray(lastMsg.content)) {
+        const text = extractText(lastMsg.content as Anthropic.ContentBlock[]);
+        if (text) return { text: text + "\n\n(Hinweis: Ich habe mein internes Limit für Arbeitsschritte erreicht und musste die Verarbeitung hier abbrechen.)", modelId: lastUsedModel };
+    }
+
+    return {
+        text: "Entschuldige, ich bin in eine Verarbeitungsschleife geraten (Max-Iterations erreicht). Das passiert meistens bei sehr großen Datenmengen oder unklaren Aufgaben. Bitte versuche die Anfrage in kleinere Schritte aufzuteilen.",
+        modelId: lastUsedModel
+    };
+}
+
+/** Extract text from Claude content blocks */
+function extractText(content: Anthropic.ContentBlock[]): string {
+    return content
+        .filter((block): block is Anthropic.TextBlock => block.type === "text")
+        .map((block) => block.text)
+        .join("\n")
+        .trim();
+}

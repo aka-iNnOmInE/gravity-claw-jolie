@@ -1,0 +1,29 @@
+# Dependency Directories
+node_modules/
+jspm_packages/
+
+# Build and Output
+dist/
+build/
+*.tsbuildinfo
+
+# Environmental Secrets
+.env
+.env.local
+.env.*.local
+
+# Local Data & Logs
+save/
+*.log
+tmp/
+
+# System Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

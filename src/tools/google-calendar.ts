@@ -1,0 +1,85 @@
+import { getCalendarApi } from "../google-auth.js";
+
+// --- List Events Tool ---
+export const googleCalendarListTool = {
+    name: "google_calendar_list",
+    description: "Lists upcoming calendar events for a specific Google account.",
+    inputSchema: {
+        type: "object",
+        properties: {
+            account: { type: "string", enum: ["main", "assistant"], description: "Which account to check (main: heinz.maroschek@gmail.com, assistant: assi.openclaw@gmail.com)" },
+            maxResults: { type: "integer", description: "How many events to return (default 10)", default: 10 }
+        },
+        required: ["account"]
+    }
+};
+
+export async function executeGoogleCalendarList(input: Record<string, unknown>): Promise<string> {
+    const { account, maxResults = 10 } = input as { account: "main" | "assistant"; maxResults?: number };
+    try {
+        const calendar = await getCalendarApi(account);
+        const res = await calendar.events.list({
+            calendarId: "primary",
+            timeMin: new Date().toISOString(),
+            maxResults,
+            singleEvents: true,
+            orderBy: "startTime",
+        });
+
+        const events = res.data.items;
+        if (!events || events.length === 0) {
+            return `No upcoming events found in the ${account} calendar.`;
+        }
+
+        const list = events.map((event) => {
+            const start = event.start?.dateTime || event.start?.date;
+            return `📅 ${start} - ${event.summary}`;
+        }).join("\n");
+
+        return `Upcoming events for ${account} account:\n${list}`;
+    } catch (error: any) {
+        console.error("❌ Google Calendar List Error:", error);
+        return `Error fetching calendar for ${account}: ${error.message}`;
+    }
+}
+
+// --- Add Event Tool ---
+export const googleCalendarAddTool = {
+    name: "google_calendar_add",
+    description: "Adds a new event to the Assistant Google Calendar (assi.openclaw@gmail.com). Not allowed for main account.",
+    inputSchema: {
+        type: "object",
+        properties: {
+            summary: { type: "string", description: "Short title of the event" },
+            location: { type: "string", description: "Optional location" },
+            description: { type: "string", description: "Optional description" },
+            startTime: { type: "string", description: "ISO 8601 string (e.g. 2026-03-13T18:00:00Z)" },
+            endTime: { type: "string", description: "ISO 8601 string (e.g. 2026-03-13T19:00:00Z)" }
+        },
+        required: ["summary", "startTime", "endTime"]
+    }
+};
+
+export async function executeGoogleCalendarAdd(input: Record<string, unknown>): Promise<string> {
+    const { summary, location, description, startTime, endTime } = input as any;
+    try {
+        const calendar = await getCalendarApi("assistant"); // Strictly assistant
+        const event = {
+            summary,
+            location,
+            description,
+            start: { dateTime: startTime },
+            end: { dateTime: endTime },
+        };
+
+        const res = await calendar.events.insert({
+            calendarId: "primary",
+            requestBody: event,
+        });
+
+        return `Successfully created event: "${res.data.summary}" at ${res.data.start?.dateTime}. (ID: ${res.data.id})`;
+    } catch (error: any) {
+        console.error("❌ Google Calendar Add Error:", error);
+        return `Error creating event: ${error.message}`;
+    }
+}

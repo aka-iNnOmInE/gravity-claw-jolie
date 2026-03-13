@@ -1,0 +1,94 @@
+// ─── Tool Registry ──────────────────────────────────────────────────────────
+
+export interface Tool {
+    /** Unique tool name (snake_case) */
+    name: string;
+    /** Human-readable description for the LLM */
+    description: string;
+    /** JSON Schema for the tool's input parameters */
+    inputSchema: Record<string, unknown>;
+    /** Execute the tool with the given input, return a string result */
+    execute: (input: Record<string, unknown>) => Promise<string>;
+}
+
+const registry = new Map<string, Tool>();
+
+/** Register a tool in the global registry */
+export function registerTool(tool: Tool): void {
+    if (registry.has(tool.name)) {
+        throw new Error(`Tool "${tool.name}" is already registered.`);
+    }
+    registry.set(tool.name, tool);
+}
+
+/** Get all registered tools (for passing to the LLM) */
+export function getAllTools(): Tool[] {
+    return Array.from(registry.values());
+}
+
+/** Execute a tool by name. Throws if tool not found. */
+export async function executeTool(
+    name: string,
+    input: Record<string, unknown>
+): Promise<string> {
+    const tool = registry.get(name);
+    if (!tool) {
+        throw new Error(`Unknown tool: "${name}"`);
+    }
+    return tool.execute(input);
+}
+
+// ─── Register Built-in Tools ────────────────────────────────────────────────
+
+import { getCurrentTimeTool } from "./get-current-time.js";
+import { webSearchTool, executeWebSearch } from "./web-search.js";
+import { saveMemoryTool, executeSaveMemory } from "./save-memory.js";
+import { summarizeGroupTool, executeSummarizeGroup } from "./summarize-group.js";
+import { scheduleTaskTool, executeScheduleTask, listTasksTool, executeListTasks, deleteTaskTool, executeDeleteTask } from "./schedule-task.js";
+import { googleCalendarListTool, executeGoogleCalendarList, googleCalendarAddTool, executeGoogleCalendarAdd } from "./google-calendar.js";
+import { googleGmailListTool, executeGoogleGmailList, googleGmailSendTool, executeGoogleGmailSend } from "./google-gmail.js";
+
+registerTool(getCurrentTimeTool);
+registerTool({
+    ...webSearchTool,
+    execute: executeWebSearch
+});
+registerTool({
+    ...saveMemoryTool,
+    execute: executeSaveMemory
+});
+registerTool({
+    ...summarizeGroupTool,
+    execute: executeSummarizeGroup
+});
+registerTool({
+    ...scheduleTaskTool,
+    execute: executeScheduleTask
+});
+registerTool({
+    ...listTasksTool,
+    execute: executeListTasks
+});
+registerTool({
+    ...deleteTaskTool,
+    execute: executeDeleteTask
+});
+
+// Google Workspace Tools
+registerTool({
+    ...googleCalendarListTool,
+    execute: executeGoogleCalendarList
+});
+registerTool({
+    ...googleCalendarAddTool,
+    execute: executeGoogleCalendarAdd
+});
+registerTool({
+    ...googleGmailListTool,
+    execute: executeGoogleGmailList
+});
+registerTool({
+    ...googleGmailSendTool,
+    execute: executeGoogleGmailSend
+});
+

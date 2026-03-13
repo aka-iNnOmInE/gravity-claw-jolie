@@ -1,0 +1,34 @@
+{
+  "id": "gen-1773183823-cv86cPPS1yzas1u4Ll8u",
+  "type": "message",
+  "role": "assistant",
+  "container": null,
+  "content": [
+    {
+      "type": "text",
+      "text": "Hey! I'm AFM, an autonomous software agent here to assist you. What can I help you with today?",
+      "citations": null
+    }
+  ],
+  "model": "arcee-ai/trinity-large-preview:free",
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 10,
+    "output_tokens": 24,
+    "cache_creation_input_tokens": null,
+    "cache_read_input_tokens": 0,
+    "cache_creation": null,
+    "inference_geo": null,
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "cost": 0,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": null,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0
+    }
+  },
+  "provider": "Arcee AI"
+}
