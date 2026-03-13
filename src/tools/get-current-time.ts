@@ -24,25 +24,25 @@ export const getCurrentTimeTool: Tool = {
         try {
             const now = new Date();
 
-            const formatted = now.toLocaleString("en-US", {
+            const time = now.toLocaleString("de-DE", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                timeZoneName: "short",
+                ...(tz ? { timeZone: tz } : {}),
+            });
+
+            const date = now.toLocaleString("de-DE", {
                 weekday: "long",
                 year: "numeric",
                 month: "long",
                 day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                timeZoneName: "long",
                 ...(tz ? { timeZone: tz } : {}),
             });
 
-            const iso = tz
-                ? now.toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T")
-                : now.toISOString();
-
             return JSON.stringify({
-                formatted,
-                iso,
+                time,
+                date,
                 timezone: tz || Intl.DateTimeFormat().resolvedOptions().timeZone,
                 unixMs: now.getTime(),
             });
