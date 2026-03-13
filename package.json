@@ -1,6 +1,6 @@
 {
   "name": "gravity-claw",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Lean, secure personal AI agent — Telegram + Claude + agentic tool loop",
   "type": "module",
   "engines": {
