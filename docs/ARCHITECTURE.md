@@ -6,10 +6,11 @@ In diesem Dokument erfährst du, wie Jolie "unter der Haube" funktioniert. Perfe
 
 Jolie besteht aus drei Hauptkomponenten, die nahtlos zusammenarbeiten:
 
-### 1. Die Stimme & Ohren (Frontend)
-- **Web-Interface (`src/web-server.ts`):** Nutzt WebSockets (Socket.io), um deine Stimme in Echtzeit zum Server zu schicken.
-- **Transkription (`src/llm.ts`):** Nutzt **Groq Whisper**, um deine gesprochenen Worte blitzschnell in Text umzuwandeln.
-- **Sprachausgabe (TTS):** Jolie nutzt `edge-tts`, um dir eine natürliche Stimme (z.B. Conrad oder Katja) zurückzugeben.
+### 1. Die Stimme & Ohren (Frontend/Live-Voice)
+- **Web-Interface (`src/web-server.ts`):** Stellt einen Express-Server bereit, der über **WebSockets (Socket.io)** eine permanente Datenautobahn zu deinem Browser offen hält.
+- **Echtzeit-Audio:** Dein Browser nimmt Audio via `navigator.mediaDevices` auf und schickt es als Stream direkt an Jolies Server.
+- **Transkription (`src/llm.ts`):** Nutzt **Groq Whisper**, um das Audio in Millisekunden in Text zu verwandeln.
+- **Sprachausgabe (TTS):** Jolie nutzt die `edge-tts` Engine, um Textantworten in eine natürliche MP3-Stimme umzuwandeln, die sofort im Browser abgespielt wird.
 
 ### 2. Das Gehirn (LLM & Logic)
 - **Agenten-Loop (`src/agent.ts`):** Das ist Jolies Bewusstsein. Hier werden deine Anfragen verarbeitet.
