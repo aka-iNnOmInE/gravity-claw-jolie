@@ -9,6 +9,7 @@ const connStatus = document.getElementById('conn-status');
 let mediaRecorder;
 let audioChunks = [];
 let isRecording = false;
+let fadeTimer;
 
 // --- Socket Events ---
 socket.on('connect', () => {
@@ -27,6 +28,9 @@ socket.on('transcription', (data) => {
     aiDisplay.innerText = 'Jolie überlegt...';
     orbBox.classList.remove('listening');
     orbBox.classList.add('thinking');
+    
+    // Clear any existing fade timer when new input starts
+    if (fadeTimer) clearTimeout(fadeTimer);
 });
 
 socket.on('agent_response', (data) => {
@@ -36,6 +40,12 @@ socket.on('agent_response', (data) => {
     // Play Audio
     const audio = new Audio("data:audio/mp3;base64," + data.audio);
     audio.play();
+
+    // Auto-hide output after 30 seconds
+    if (fadeTimer) clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+        outputBox.classList.remove('visible');
+    }, 30000); // 30 seconds
 });
 
 socket.on('error', (data) => {
