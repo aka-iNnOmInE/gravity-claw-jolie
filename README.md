@@ -14,8 +14,14 @@
 - 🌐 **Websuche:** Echtzeit-Informationsbeschaffung über Tavily und DuckDuckGo.
 - 🔡 **Phonetik-Genie:** Beherrscht komplexe Buchstabier-Logik (DIN 5009, Trigraphe wie "Schule", Doppelbuchstaben).
 
-## 🚀 Installation & Setup
+## 🚀 Installation & Dokumentation
 
+Für eine detaillierte Anleitung schau dir unsere Dokumentation an:
+
+- [⚙️ **Installations-Leitfaden**](docs/INSTALLATION.md) – Alles über API-Keys und Setup.
+- [🚀 **Erste Schritte**](docs/FIRST_STEPS.md) – Wie du Jolie im Alltag nutzt.
+
+### Schnellanleitung:
 1. **Repository klonen:**
    ```bash
    git clone https://github.com/aka-iNnOmInE/gravity-claw-jolie.git
