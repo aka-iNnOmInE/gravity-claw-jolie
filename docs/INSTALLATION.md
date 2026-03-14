@@ -1,57 +1,57 @@
 # ⚙️ Installation Guide
 
-Dieser Guide führt dich durch die detaillierte Einrichtung von Gravity Claw Jolie.
+This guide walks you through the detailed setup of Gravity Claw Jolie.
 
-## 📋 Voraussetzungen
+## 📋 Prerequisites
 
-- **Node.js:** Version 18 oder höher.
-- **Git:** Installiert auf deinem System.
-- **Telegram Account:** Du benötigst eine `api_id` und einen `api_hash` von [my.telegram.org](https://my.telegram.org).
-- **API-Schlüssel:** 
+- **Node.js:** Version 18 or higher.
+- **Git:** Installed on your system.
+- **Telegram Account:** You need an `api_id` and an `api_hash` from [my.telegram.org](https://my.telegram.org).
+- **API Keys:** 
   - [OpenRouter](https://openrouter.ai/) (LLMs)
-  - [Groq](https://console.groq.com/) (Whisper Transkription)
-  - [Tavily](https://tavily.com/) (Websuche)
+  - [Groq](https://console.groq.com/) (Whisper Transcription)
+  - [Tavily](https://tavily.com/) (Web Search)
 
-## 🛠️ Schritt-für-Schritt Einrichtung
+## 🛠️ Step-by-Step Setup
 
-### 1. Repository klonen
+### 1. Clone the repository
 ```bash
 git clone https://github.com/aka-iNnOmInE/gravity-claw-jolie.git
 cd gravity-claw-jolie
 ```
 
-### 2. Abhängigkeiten installieren
+### 2. Install dependencies
 ```bash
 npm install
 ```
 
-### 3. Umgebungsvariablen (`.env`)
-Kopiere die Beispieldatei:
+### 3. Environment Variables (`.env`)
+Copy the example file:
 ```bash
 cp .env.example .env
 ```
-Öffne die `.env` Datei und trage deine API-Keys ein.
+Open the `.env` file and enter your API keys.
 
 ### 4. Google Workspace (Optional)
-Wenn du Google Kalender/Gmail nutzen möchtest:
-1. Erstelle ein Projekt in der [Google Cloud Console](https://console.cloud.google.com/).
-2. Aktiviere die Google Calendar API und Gmail API.
-3. Erstelle OAuth2-Credentials und lade die `credentials.json` herunter oder trage Client ID/Secret in die `.env` ein.
+If you want to use Google Calendar/Gmail:
+1. Create a project in the [Google Cloud Console](https://console.cloud.google.com/).
+2. Enable the Google Calendar API and Gmail API.
+3. Create OAuth2 credentials and download `credentials.json`, or enter Client ID/Secret in the `.env` file.
 
-## 🚀 Starten
+## 🚀 Launching
 
-### Entwicklungsmodus (mit Auto-Reload)
+### Development Mode (with Auto-Reload)
 ```bash
 npm run dev
 ```
 
-### Produktion
+### Production
 ```bash
 npm run build
 npm start
 ```
 
-## 📂 Ordnerstruktur
-- `src/`: Der Quellcode (TypeScript).
-- `save/`: Deine privaten Daten (Logs, Datenbank, Notizen) - **Wird nicht auf Git hochgeladen.**
-- `docs/`: Handbücher und Dokumentation.
+## 📂 Directory Structure
+- `src/`: Source code (TypeScript).
+- `save/`: Your private data (logs, database, notes) - **Not uploaded to Git.**
+- `docs/`: Manuals and documentation.

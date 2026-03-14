@@ -1,53 +1,54 @@
 # 🪐 Gravity Claw Jolie 🪐
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**Gravity Claw Jolie** ist eine fortschrittliche, agentische KI-Assistentin, die speziell als persönlicher Begleiter konzipiert wurde. Sie läuft als lokaler Node.js-Agent und interagiert primär über Telegram (MTProto) und ein Echtzeit-Web-Voice-Interface.
+**Gravity Claw Jolie** is an advanced, agentic AI assistant designed as a sharp personal companion. She runs as a local Node.js agent and interacts primarily via Telegram (MTProto) and a real-time Web Voice Interface.
 
-## ✨ Hauptmerkmale
+## ✨ Key Features
 
-- 🤖 **Agentische Intelligenz:** Nutzt modernste LLMs via OpenRouter mit einem **intelligenten Fallback-System**.
-- 💡 **Maximale Kosteneffizienz:** Priorisiert konsequent **kostenfreie Modelle** und schaltet nur bei Bedarf auf die günstigsten, aber stabilsten Alternativen um.
-- 🎤 **Live Voice Interaction:** Echtzeit-Sprachkommunikation über das Web-Interface.
-- 🎙️ **Telegram Integration:** Voller Zugriff als Userbot – hört auf Sprachnachrichten und reagiert proaktiv.
-- 🧠 **Vektor-Gedächtnis:** Lokales, semantisches Gedächtnis via SQLite & Embeddings – Jolie vergisst nichts, was ihr Nutzer ihr erzählt.
-- 📅 **Google Workspace:** Integration von Google Kalender & Gmail zur Terminverwaltung und Kommunikation.
-- 🌐 **Websuche:** Echtzeit-Informationsbeschaffung über Tavily und DuckDuckGo.
-- 🔡 **Phonetik-Genie:** Beherrscht komplexe Buchstabier-Logik (DIN 5009, Trigraphe wie "Schule", Doppelbuchstaben).
+- 🤖 **Agentic Intelligence:** Powered by state-of-the-art LLMs via OpenRouter with a **resilient fallback system**.
+- 💡 **Maximum Cost Efficiency:** Strictly prioritizes **free models** and gracefully scales to premium alternatives only when necessary.
+- 🎤 **Live Voice Interaction:** Real-time voice communication through a modern web interface.
+- 🎙️ **Telegram Integration:** Full userbot capabilities – listens to voice messages and acts proactively.
+- 🧠 **Vector Memory:** Local semantic memory using SQLite & Embeddings – Jolie never forgets what you tell her.
+- 📅 **Google Workspace:** Integrated Google Calendar & Gmail for schedule management and communication.
+- 🌐 **Web Search:** Real-time info retrieval via Tavily and DuckDuckGo.
+- 🔡 **Phonetic Excellence:** Advanced spelling logic (DIN 5009, trigraphs like "Schule", double letters).
 
-## 🚀 Installation & Dokumentation
+## 🚀 Installation & Documentation
 
-Für eine detaillierte Anleitung schau dir unsere Dokumentation an:
+For detailed instructions, explore our documentation:
 
-- [⚙️ **Installations-Leitfaden**](docs/INSTALLATION.md) – Alles über API-Keys und Setup.
-- [🚀 **Erste Schritte**](docs/FIRST_STEPS.md) – Wie du Jolie im Alltag nutzt.
-- [🧠 **Technik-Übersicht**](docs/ARCHITECTURE.md) – Wie Jolie unter der Haube funktioniert.
+- [⚙️ **Installation Guide**](docs/INSTALLATION.md) – Everything about API keys and setup.
+- [🚀 **First Steps**](docs/FIRST_STEPS.md) – How to interact with Jolie daily.
+- [🧠 **Technical Architecture**](docs/ARCHITECTURE.md) – How Jolie works under the hood.
+- [🛡️ **Architectural Guidelines**](docs/ARCHITECTURE_GUIDELINES.md) – Standards for fallback and diagnostics.
 
-### Schnellanleitung:
-1. **Repository klonen:**
+### Quick Start:
+1. **Clone the repository:**
    ```bash
    git clone https://github.com/aka-iNnOmInE/gravity-claw-jolie.git
    cd gravity-claw-jolie
    ```
 
-2. **Abhängigkeiten installieren:**
+2. **Install dependencies:**
    ```bash
    npm install
    ```
 
-3. **Umgebung konfigurieren:**
-   - Kopiere `.env.example` nach `.env`.
-   - Ergänze deine API-Keys (Telegram, OpenRouter, Groq, Tavily, Google).
+3. **Configure environment:**
+   - Copy `.env.example` to `.env`.
+   - Add your API keys (Telegram, OpenRouter, Groq, Tavily, Google).
 
-4. **Projekt starten:**
+4. **Launch Jolie:**
    ```bash
    npm run dev
    ```
 
-## 🔒 Datenschutz
+## 🔒 Privacy
 
-Gravity Claw Jolie folgt der Philosophie **"Redundanz & Privatsphäre"**. Alle persönlichen Daten (Logs, Datenbanken, Notizen) werden **ausschließlich lokal** im Ordner `save/` gespeichert und sind über die `.gitignore` vor dem Hochladen in die Cloud geschützt.
+Gravity Claw Jolie follows a **"Privacy First"** philosophy. All personal data (logs, databases, memories) are stored **exclusively locally** in the `save/` directory and are protected from cloud uploads via `.gitignore`.
 
-## 🛠️ Technologie-Stack
+## 🛠️ Technology Stack
 
 - **Core:** TypeScript, Node.js
 - **Bot:** GramJS (MTProto)
