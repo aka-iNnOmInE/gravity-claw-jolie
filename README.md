@@ -6,7 +6,9 @@
 ## ✨ Key Features
 
 - 🤖 **Agentic Intelligence:** Powered by state-of-the-art LLMs via OpenRouter with a **resilient fallback system**.
-- 💡 **Maximum Cost Efficiency:** Strictly prioritizes **free models** and gracefully scales to premium alternatives only when necessary.
+- 💡 **Maximum Cost Efficiency:** Strictly prioritizes- **Advanced Vision:** Precise image analysis with stable premium fallbacks.
+- **Context Synthesis:** Merges split Telegram messages (Forward + Caption) seamlessly.
+- **Multilingual Support:** Strictly follows preferred languages (German/English).
 - 🎤 **Live Voice Interaction:** Real-time voice communication through a modern web interface.
 - 🎙️ **Telegram Integration:** Full userbot capabilities – listens to voice messages and acts proactively.
 - 🧠 **Vector Memory:** Local semantic memory using SQLite & Embeddings – Jolie never forgets what you tell her.
@@ -21,7 +23,10 @@ For detailed instructions, explore our documentation:
 - [⚙️ **Installation Guide**](docs/INSTALLATION.md) – Everything about API keys and setup.
 - [🚀 **First Steps**](docs/FIRST_STEPS.md) – How to interact with Jolie daily.
 - [🧠 **Technical Architecture**](docs/ARCHITECTURE.md) – How Jolie works under the hood.
-- [🛡️ **Architectural Guidelines**](docs/ARCHITECTURE_GUIDELINES.md) – Standards for fallback and diagnostics.
+- [🛡️ **Architectural Guidelines**](docs/ARCHITECTURE_GUIDELINES.md) – Standards for modular development
+- 📥 **Smart Message Congregator** – 1.2s buffering to merge separate text/media events into one request
+- 🧠 **Proactive Context Search** – Searching across multiple group chat logs for subtle user hints
+lback and diagnostics.
 
 ### Quick Start:
 1. **Clone the repository:**

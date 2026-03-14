@@ -142,6 +142,12 @@ async function getUserName(event: NewMessageEvent): Promise<string> {
 }
 
 // ─── Main Message Handler ───────────────────────────────────────────────────
+/** Buffer for grouping split messages (e.g. text + media forwarded separately) */
+interface InteractionBuffer {
+    events: NewMessageEvent[];
+    timer: NodeJS.Timeout | null;
+}
+const interactionBuffers = new Map<number, InteractionBuffer>();
 
 /** Per-chat locks to ensure sequential processing */
 const chatLocks = new Map<number, Promise<void>>();
@@ -169,7 +175,7 @@ async function checkRecoveredMessages() {
 }
 
 async function handleNewMessage(event: NewMessageEvent): Promise<void> {
-    // CRITICAL: Never respond to our own messages (prevent feedback loops)
+    // CRITICAL: Never respond to our own messages
     if (event.message.out) return;
 
     const messageId = `${event.message.chatId || event.message.peerId}_${event.message.id}`;
@@ -179,65 +185,50 @@ async function handleNewMessage(event: NewMessageEvent): Promise<void> {
 
     const chatId = getChatId(event);
     
-    // Wait for the previous message in this chat to finish
-    const previousLock = chatLocks.get(chatId) || Promise.resolve();
+    // Manage Interaction Buffer (Congregation)
+    let buffer = interactionBuffers.get(chatId);
+    if (!buffer) {
+        buffer = { events: [], timer: null };
+        interactionBuffers.set(chatId, buffer);
+    }
     
-    const newLock = (async () => {
-        try {
-            await previousLock;
-            await processIncomingMessage(event);
-        } catch (err: any) {
-            console.error(`❌ Error in message queue for chat ${chatId}:`, err);
+    // Add current event to buffer
+    buffer.events.push(event);
+    
+    // Restart timer (Sliding Window: 1200ms)
+    if (buffer.timer) clearTimeout(buffer.timer);
+    
+    buffer.timer = setTimeout(() => {
+        const finalBuffer = interactionBuffers.get(chatId);
+        if (!finalBuffer) return;
+        
+        interactionBuffers.delete(chatId);
+        
+        // Push merged work to the chat lock queue
+        const previousLock = chatLocks.get(chatId) || Promise.resolve();
+        const newLock = (async () => {
             try {
-                const errorMsg = `⚠️ System-Fehler (E1): ${err.message || 'Queue blocked'}`;
-                await event.message.reply({ message: errorMsg }).catch(() => null);
-                logInteraction({ userId: 0, role: "assistant", text: `[DIAGNOSTIC] ${errorMsg}`, modelId: "internal/error-e1" });
-            } catch { /* ignore */ }
-        }
-    })();
-    
-    chatLocks.set(chatId, newLock);
-    
-    // Cleanup potential memory leak: delete lock after it's done if no new ones arrived
-    newLock.finally(() => {
-        if (chatLocks.get(chatId) === newLock) {
-            chatLocks.delete(chatId);
-        }
-    });
+                await previousLock;
+                await processMergedInteraction(chatId, finalBuffer.events);
+            } catch (err: any) {
+                console.error(`❌ Error in merged interaction for chat ${chatId}:`, err);
+            }
+        })();
+        chatLocks.set(chatId, newLock);
+        newLock.finally(() => {
+            if (chatLocks.get(chatId) === newLock) chatLocks.delete(chatId);
+        });
+    }, 1200);
 }
 
-/** The actual logic for processing a single message */
-async function processIncomingMessage(event: NewMessageEvent): Promise<void> {
-    const message = event.message;
-    const text = message.text || "";
-    const chatId = getChatId(event);
-    const userId = await getUserId(event);
-    const userName = await getUserName(event);
+/** The actual logic for processing a group of merged messages */
+async function processMergedInteraction(chatId: number, events: NewMessageEvent[]): Promise<void> {
+    const firstEvent = events[0];
+    if (!firstEvent) return;
 
-    // Double-check: Ignore our own messages
-    if (event.message.out) return;
-
-    // ── Log interaction immediately for traceability ──────────────────
-    logInteraction({
-        userId,
-        userName,
-        role: "user",
-        text: text || (message.photo ? "[Foto]" : "[Dokument]"),
-    });
-
-    // ── Group Chat Handling (Silent Logger) ──────────────────────────────
-    if (event.isGroup || event.isChannel) {
-        const chat = await message.getChat();
-        const chatTitle = (chat && "title" in chat) ? (chat as Api.Chat).title || "Unknown Group" : "Unknown Group";
-
-        // Always log silently
-        logGroupMessage(chatId, chatTitle, userName, text);
-
-        // NEVER respond in groups — user must request summaries in private chat
-        return;
-    }
-
-    // ── Private Messages ─────────────────────────────────────────────────
+    // 1. Common Metadata
+    const userId = await getUserId(firstEvent);
+    const userName = await getUserName(firstEvent);
 
     // Security: only respond to allowed users
     if (!isAllowed(userId)) {
@@ -245,9 +236,70 @@ async function processIncomingMessage(event: NewMessageEvent): Promise<void> {
         return;
     }
 
+    // ── Group Chat Handling (Silent Logger) ──────────────────────────────
+    if (firstEvent.isGroup || firstEvent.isChannel) {
+        for (const event of events) {
+            const msg = event.message;
+            const text = msg.text || "";
+            const chat = await msg.getChat();
+            const chatTitle = (chat && "title" in chat) ? (chat as Api.Chat).title || "Unknown Group" : "Unknown Group";
+            logGroupMessage(chatId, chatTitle, userName, text);
+        }
+        return; // NEVER respond in groups
+    }
+
+    // 2. Synthesize Content
+    let combinedText = "";
+    let photoMessage: any = null;
+    let voiceMessage: any = null;
+
+    for (const event of events) {
+        const msg = event.message;
+        if (msg.text) combinedText += (combinedText ? "\n" : "") + msg.text;
+        if (msg.photo || (msg.document && msg.document.mimeType?.startsWith("image/"))) {
+            if (!photoMessage) photoMessage = msg; // Prioritize the first photo
+        }
+        if (msg.voice && !voiceMessage) voiceMessage = msg;
+    }
+
+    // ── Log interaction ──────────────────
+    logInteraction({
+        userId,
+        userName,
+        role: "user",
+        text: combinedText || (photoMessage ? "[Merged photo]" : "[Merged event]"),
+    });
+
+    // ── Process Based on Dominant Content ────────────────────────────────
+
+    // Prioritize Voice if present in the merge
+    if (voiceMessage) {
+        // Find the event that contained the voice message
+        const voiceEvent = events.find(e => e.message.id === voiceMessage.id);
+        if (voiceEvent) {
+            await handleVoiceMessage(voiceEvent, chatId, userId, userName);
+            return;
+        }
+    }
+
+    // Otherwise proceed with Agent (supports text + image)
+    await processIncomingMessage(chatId, userId, userName, combinedText, photoMessage, events[events.length - 1]);
+}
+
+/** Internal logic for handling a single synthesized interaction */
+async function processIncomingMessage(
+    chatId: number, 
+    userId: number, 
+    userName: string, 
+    text: string, 
+    photoMessage: any, 
+    lastEvent: NewMessageEvent
+): Promise<void> {
+    const message = lastEvent.message;
+
     // ── Voice Message Handling ────────────────────────────────────────────
     if (message.voice) {
-        await handleVoiceMessage(event, chatId, userId, userName);
+        await handleVoiceMessage(lastEvent, chatId, userId, userName);
         return;
     }
 
@@ -255,53 +307,52 @@ async function processIncomingMessage(event: NewMessageEvent): Promise<void> {
     let imageInfo: ImageInfo | undefined;
     let feedbackMsg: any = null;
 
-    if (message.photo || (message.document && message.document.mimeType?.startsWith("image/"))) {
-        console.log(`📸 Image detected from ${userName}`);
-        
-        // Give user immediate feedback
-        feedbackMsg = await message.reply({ message: "📸 Ich schaue mir das Bild an..." }).catch(() => null);
-        
-        try {
-            diagnostics.trace("Vision", 1, "Re-fetching message for fresh fileReference...");
-            // Forwarded messages often need a fresh reference to avoid 404
-            const freshMessages = await client.getMessages(chatId, { ids: [message.id] });
-            const fetchMsg = freshMessages[0] || message;
-
-            diagnostics.trace("Vision", 2, "Downloading media (timeout: 30s)...");
-            // Download with a promise-based timeout to prevent hanging the event loop
-            const downloadPromise = client.downloadMedia(fetchMsg);
-            const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Download timeout")), 30000));
+        if (photoMessage) {
+            console.log(`📸 Image detected from ${userName}`);
             
-            const buffer = await Promise.race([downloadPromise, timeoutPromise]) as Buffer;
-            diagnostics.trace("Vision", 3, "Download call finished.");
+            // Give user immediate feedback
+            feedbackMsg = await photoMessage.reply({ message: "📸 Ich schaue mir das Bild an..." }).catch(() => null);
             
-            if (buffer && buffer.length > 0) {
-                const sizeMB = buffer.length / (1024 * 1024);
-                console.log(`  [Vision] Success: ${sizeMB.toFixed(2)} MB`);
-                
-                if (sizeMB > 5) {
-                    throw new Error("Bild ist zu groß (Max 5MB für die KI).");
-                }
-
-                imageInfo = {
-                    data: buffer.toString("base64"),
-                    mimeType: message.document?.mimeType || "image/jpeg"
-                };
-            } else {
-                throw new Error("Download lieferte keine Daten.");
-            }
-        } catch (err: any) {
-            console.error("  [Vision] ❌ Download failed:", err);
             try {
-                const errorMsg = `⚠️ Bild-Fehler (E2): ${err.message || "Download fehlgeschlagen"}. Bitte versuche es mit einem kleineren Bild.`;
-                await message.reply({ message: errorMsg });
-                logInteraction({ userId, role: "assistant", text: `[DIAGNOSTIC] ${errorMsg}`, modelId: "internal/error-e2" });
-            } catch { /* connection likely broken */ }
-            if (feedbackMsg) await feedbackMsg.delete({ revoke: true }).catch(() => null);
-            return; 
-        } 
-        // We keep feedbackMsg visible until the agent is done
-    }
+                diagnostics.trace("Vision", 1, "Re-fetching message for fresh fileReference...");
+                // Forwarded messages often need a fresh reference to avoid 404
+                const freshMessages = await client.getMessages(chatId, { ids: [photoMessage.id] });
+                const fetchMsg = freshMessages[0] || photoMessage;
+    
+                diagnostics.trace("Vision", 2, "Downloading media (timeout: 30s)...");
+                // Download with a promise-based timeout to prevent hanging the event loop
+                const downloadPromise = client.downloadMedia(fetchMsg);
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Download timeout")), 30000));
+                
+                const buffer = await Promise.race([downloadPromise, timeoutPromise]) as Buffer;
+                diagnostics.trace("Vision", 3, "Download call finished.");
+                
+                if (buffer && buffer.length > 0) {
+                    const sizeMB = buffer.length / (1024 * 1024);
+                    console.log(`  [Vision] Success: ${sizeMB.toFixed(2)} MB`);
+                    
+                    if (sizeMB > 5) {
+                        throw new Error("Bild ist zu groß (Max 5MB für die KI).");
+                    }
+    
+                    imageInfo = {
+                        data: buffer.toString("base64"),
+                        mimeType: photoMessage.document?.mimeType || "image/jpeg"
+                    };
+                } else {
+                    throw new Error("Download lieferte keine Daten.");
+                }
+            } catch (err: any) {
+                console.error("  [Vision] ❌ Download failed:", err);
+                try {
+                    const errorMsg = `⚠️ Bild-Fehler (E2): ${err.message || "Download fehlgeschlagen"}. Bitte versuche es mit einem kleineren Bild.`;
+                    await photoMessage.reply({ message: errorMsg });
+                    logInteraction({ userId, role: "assistant", text: `[DIAGNOSTIC] ${errorMsg}`, modelId: "internal/error-e2" });
+                } catch { /* connection likely broken */ }
+                if (feedbackMsg) await feedbackMsg.delete({ revoke: true }).catch(() => null);
+                return; 
+            } 
+        }
 
     // ── Text/Caption Handling ────────────────────────────────────────────
     if (!text && !imageInfo) {
@@ -319,12 +370,12 @@ async function processIncomingMessage(event: NewMessageEvent): Promise<void> {
     }
 
     if (normalizedText.startsWith("/voice")) {
-        await handleVoiceCommand(event, userId, normalizedText);
+        await handleVoiceCommand(lastEvent, userId, normalizedText);
         return;
     }
 
     if (normalizedText.includes("status")) {
-        await sendStatusReport(event, userId);
+        await sendStatusReport(lastEvent, userId);
         return;
     }
 
@@ -332,14 +383,14 @@ async function processIncomingMessage(event: NewMessageEvent): Promise<void> {
         if (!imageInfo) {
             await message.reply({ message: "🔍 Debug: Bitte hänge ein Bild an diesen Befehl an." });
         } else {
-            await message.reply({ message: "🔍 Debug: Bild-Download erfolgreich. Base64-Länge: " + imageInfo.data.length + " Zeichen. LLM-Aufruf wird jetzt testweise übersprungen." });
+            await lastEvent.message.reply({ message: "🔍 Debug: Bild-Download erfolgreich. Base64-Länge: " + imageInfo.data.length + " Zeichen. LLM-Aufruf wird jetzt testweise übersprungen." });
         }
         if (feedbackMsg) await feedbackMsg.delete({ revoke: true }).catch(() => null);
         return;
     }
 
     // Regular text message → agent
-    console.log(`\n📨 Text msg from ${userName}: ${text}`);
+    console.log(`\n📨 Merged Interaction from ${userName}: ${text}`);
 
     // Send "typing" action
     try {
@@ -369,7 +420,7 @@ async function processIncomingMessage(event: NewMessageEvent): Promise<void> {
             modelId: agentResponse.modelId,
         });
 
-        await sendResponse(event.message.chatId?.valueOf() || chatId, agentResponse, userId);
+        await sendResponse(lastEvent.message.chatId?.valueOf() || chatId, agentResponse, userId);
     } catch (error: any) {
         console.error("❌ Agent error:", error);
         try {

@@ -43,7 +43,7 @@ export async function executeTool(
 import { getCurrentTimeTool } from "./get-current-time.js";
 import { webSearchTool, executeWebSearch } from "./web-search.js";
 import { saveMemoryTool, executeSaveMemory } from "./save-memory.js";
-import { summarizeGroupTool, executeSummarizeGroup } from "./summarize-group.js";
+import { accessGroupChatTool, executeAccessGroupChat } from "./access-group-chat.js";
 import { scheduleTaskTool, executeScheduleTask, listTasksTool, executeListTasks, deleteTaskTool, executeDeleteTask } from "./schedule-task.js";
 import { googleCalendarListTool, executeGoogleCalendarList, googleCalendarAddTool, executeGoogleCalendarAdd } from "./google-calendar.js";
 import { googleGmailListTool, executeGoogleGmailList, googleGmailSendTool, executeGoogleGmailSend } from "./google-gmail.js";
@@ -59,8 +59,8 @@ registerTool({
     execute: executeSaveMemory
 });
 registerTool({
-    ...summarizeGroupTool,
-    execute: executeSummarizeGroup
+    ...accessGroupChatTool,
+    execute: executeAccessGroupChat
 });
 registerTool({
     ...scheduleTaskTool,
