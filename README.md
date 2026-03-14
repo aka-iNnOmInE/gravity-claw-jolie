@@ -9,7 +9,7 @@
 - 💡 **Maximale Kosteneffizienz:** Priorisiert konsequent **kostenfreie Modelle** und schaltet nur bei Bedarf auf die günstigsten, aber stabilsten Alternativen um.
 - 🎤 **Live Voice Interaction:** Echtzeit-Sprachkommunikation über das Web-Interface.
 - 🎙️ **Telegram Integration:** Voller Zugriff als Userbot – hört auf Sprachnachrichten und reagiert proaktiv.
-- 🧠 **Vektor-Gedächtnis:** Lokales, semantisches Gedächtnis via SQLite & Embeddings – Jolie vergisst nichts, was Heinz ihr erzählt.
+- 🧠 **Vektor-Gedächtnis:** Lokales, semantisches Gedächtnis via SQLite & Embeddings – Jolie vergisst nichts, was ihr Nutzer ihr erzählt.
 - 📅 **Google Workspace:** Integration von Google Kalender & Gmail zur Terminverwaltung und Kommunikation.
 - 🌐 **Websuche:** Echtzeit-Informationsbeschaffung über Tavily und DuckDuckGo.
 - 🔡 **Phonetik-Genie:** Beherrscht komplexe Buchstabier-Logik (DIN 5009, Trigraphe wie "Schule", Doppelbuchstaben).
