@@ -4,6 +4,8 @@ import { chat, type Message } from "./llm.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { getAllTools, executeTool } from "./tools/index.js";
 import { searchMemories } from "./vector_store.js";
+import { getSystemStatusReport } from "./status_info.js";
+import { getSystemHelpText } from "./help_info.js";
 
 // ─── Conversation History ───────────────────────────────────────────────────
 
@@ -22,6 +24,7 @@ function getHistory(chatId: number): Message[] {
 export interface AgentResponse {
     text: string;
     modelId: string;
+    speech?: string; // Polite spoken version
 }
 
 function trimHistory(history: Message[]): void {
@@ -49,7 +52,26 @@ export async function runAgent(
 ): Promise<AgentResponse> {
     const history = getHistory(chatId);
     let systemPrompt = buildSystemPrompt();
+    
+    // 🧠 Context for Reading Aloud
+    systemPrompt += `\n- Wenn der User "Lies vor" oder "Ja" als Antwort auf einen Statusbericht oder eine Hilfe-Ansicht sagt, lies den Bericht (der in der Historie steht) zusammenfassend vor.
+- WICHTIG: Überspringe beim Vorlesen technische Details wie IDs in Klammern, Hash-Werte oder lange Pfade. Lies nur die menschenlesbaren Informationen vor.`;
+    
+    const relevantMemories = await searchMemories(userMessage, 10);
     const tools = getAllTools();
+
+    // ── Immediate Technical Commands ─────────────────────────────────────
+    const normalized = userMessage.trim().toLowerCase().replace(/[.,!?]/g, "");
+    if (normalized.includes("status")) {
+        const report = await getSystemStatusReport(true);
+        history.push({ role: "assistant", content: report.text });
+        return { text: report.text, speech: report.speech, modelId: "internal/system-report" };
+    }
+    if (normalized.includes("help")) {
+        const report = getSystemHelpText();
+        history.push({ role: "assistant", content: report.text });
+        return { text: report.text, speech: report.speech, modelId: "internal/help-info" };
+    }
 
     // ── Semantic Memory Retrieval ────────────────────────────────────────
     try {

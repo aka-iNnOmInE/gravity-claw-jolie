@@ -3,8 +3,8 @@ import { StringSession } from "telegram/sessions/index.js";
 import { NewMessage, type NewMessageEvent } from "telegram/events/index.js";
 import { Api } from "telegram/tl/index.js";
 import { config } from "./config.js";
-import { runAgent } from "./agent.js";
 import { transcribeAudio, generateAudio } from "./llm.js";
+import { runAgent, type AgentResponse } from "./agent.js";
 import { logInteraction, getLogSize } from "./logger.js";
 import { modelsManager } from "./models_manager.js";
 import { getTavilyUsage, TAVILY_CREDIT_LIMIT } from "./usage_tracker.js";
@@ -12,6 +12,8 @@ import { getMemorySizes } from "./memory.js";
 import { getMemoryStats } from "./vector_store.js";
 import { logGroupMessage } from "./chat_logger.js";
 import { getAllTasks } from "./scheduler.js";
+import { getSystemStatusReport } from "./status_info.js";
+import { getSystemHelpText } from "./help_info.js";
 import * as fs from "fs";
 import * as path from "path";
 import input from "input";
@@ -181,10 +183,9 @@ async function handleNewMessage(event: NewMessageEvent): Promise<void> {
     // Handle commands
     const normalizedText = text.trim().toLowerCase();
 
-    if (normalizedText === "/start") {
-        await message.reply({
-            message: "🦾 **Gravity Claw** ist bereit.\nSchreib mir einfach oder schick eine Sprachnachricht.\n\nBefehle:\n/status - System-Status & Speicher\n/voice - Sprachausgabe konfigurieren",
-        });
+    if (normalizedText.includes("help")) {
+        const help = getSystemHelpText();
+        await sendResponse(chatId, { text: help.text, speech: help.speech, modelId: "internal/help-info" }, userId);
         return;
     }
 
@@ -193,7 +194,7 @@ async function handleNewMessage(event: NewMessageEvent): Promise<void> {
         return;
     }
 
-    if (normalizedText === "/status" || normalizedText === "status") {
+    if (normalizedText.includes("status")) {
         await sendStatusReport(event, userId);
         return;
     }
@@ -236,7 +237,7 @@ async function handleNewMessage(event: NewMessageEvent): Promise<void> {
             modelId: agentResponse.modelId,
         });
 
-        await sendResponse(event.message.chatId?.valueOf() || chatId, agentResponse.text, userId);
+        await sendResponse(event.message.chatId?.valueOf() || chatId, agentResponse, userId);
     } catch (error) {
         console.error("❌ Agent error:", error);
         await message.reply({ message: "⚠️ Something went wrong processing your message. Check the logs." });
@@ -280,10 +281,10 @@ export async function executeScheduledTask(prompt: string): Promise<void> {
             modelId: agentResponse.modelId,
         });
 
-        await sendResponse(primaryUserId, agentResponse.text, primaryUserId);
+        await sendResponse(primaryUserId, agentResponse, primaryUserId);
     } catch (error) {
         console.error("❌ Scheduled task agent error:", error);
-        await sendResponse(primaryUserId, "⚠️ Ein zeitgesteuerter Hintergrund-Task ist fehlgeschlagen. Bitte prüfe die Logs.", primaryUserId);
+        await sendResponse(primaryUserId, { text: "⚠️ Ein zeitgesteuerter Hintergrund-Task ist fehlgeschlagen. Bitte prüfe die Logs.", modelId: "internal/error" }, primaryUserId);
     }
 }
 
@@ -370,20 +371,7 @@ async function handleVoiceMessage(
         }
 
         if (["help"].includes(normalized)) {
-            const helpText = [
-                "🎤 **Verfügbare Sprachbefehle:**",
-                "",
-                "📊 *Status* → System-Übersicht",
-                "📁 *Log* → Log-Dateigröße",
-                "🌐 *Credits* → Tavily Such-Credits",
-                "🔊 *Voice* → Sprachausgabe-Status",
-                "✅ *Voice on* → Vorlesen einschalten",
-                "❌ *Voice off* → Vorlesen ausschalten",
-                "❓ *Help* → Diese Liste",
-                "",
-                "_Alles andere wird als normale Frage verarbeitet._",
-            ].join("\n");
-            await message.reply({ message: helpText });
+            await message.reply({ message: getSystemHelpText() });
             return;
         }
 
@@ -398,7 +386,7 @@ async function handleVoiceMessage(
             modelId: agentResponse.modelId,
         });
 
-        await sendResponse(chatId, agentResponse.text, userId);
+        await sendResponse(chatId, agentResponse, userId);
     } catch (error: any) {
         console.error("❌ Voice processing error:", error);
         await message.reply({
@@ -436,53 +424,23 @@ async function handleVoiceCommand(event: NewMessageEvent, userId: number, normal
 
 async function sendStatusReport(event: NewMessageEvent, userId: number): Promise<void> {
     const settings = globalUserSettings[userId] || { ttsEnabled: config.ttsEnabledDefault };
-    const preferredModel = modelsManager.getBestModel();
-    const failedCount = modelsManager.getFailedModelsCount();
-    const logSize = getLogSize();
-    const ttsStatus = settings.ttsEnabled ? "Aktiviert ✅" : "Deaktiviert ❌";
-    const tavilyUsage = getTavilyUsage();
-    
-    // Get active tasks safely
-    let tasksList = "";
-    try {
-        const tasks = getAllTasks().filter(t => t.is_active === 1);
-        if (tasks.length > 0) {
-            tasksList = "\n" + tasks.map(t => `  • ${t.name} (\`${t.cron_expr}\`)`).join("\n");
-        } else {
-            tasksList = " keine";
-        }
-    } catch (e) {
-        tasksList = " (Datenbank lädt...)";
-    }
-
-    const report = [
-        "📊 **System Status**",
-        `🤖 **Modell:** \`${preferredModel}\``,
-        `⏳ **Cool-off:** ${failedCount} Modelle pausiert`,
-        `🔊 **Sprachausgabe:** ${ttsStatus}`,
-        `📁 **Log-Größe:** \`${logSize}\``,
-        `🌐 **Tavily Credits:** \`${tavilyUsage} / ${TAVILY_CREDIT_LIMIT}\``,
-        `🧠 **Gedächtnis:** user.md \`${getMemorySizes().user}\` | memory.md \`${getMemorySizes().memory}\``,
-        `🗄️ **Vektor-DB:** \`${getMemoryStats().count}\` Einträge (\`${getMemoryStats().dbSize}\`)`,
-        `⏰ **Geplante Tasks:**${tasksList}`,
-        "",
-        "Tipp: Nutze /voice um die Sprache zu ändern.",
-    ].join("\n");
-
-    await event.message.reply({ message: report });
+    const report = await getSystemStatusReport(settings.ttsEnabled);
+    await sendResponse(event.message.chatId?.valueOf() || getChatId(event), { text: report.text, speech: report.speech, modelId: "internal/system-report" }, userId);
 }
 
 // ─── Response Helper ────────────────────────────────────────────────────────
 
 import { CustomFile } from "telegram/client/uploads.js";
 
-async function sendResponse(chatOrPeerId: any, response: string, userId: number): Promise<void> {
+async function sendResponse(chatOrPeerId: any, response: string | AgentResponse, userId: number): Promise<void> {
     const settings = userId ? globalUserSettings[userId] || { ttsEnabled: config.ttsEnabledDefault } : { ttsEnabled: false };
+    const responseText = typeof response === "string" ? response : response.text;
+    const speechText = typeof response === "string" ? response : (response.speech || response.text);
 
     // If TTS is enabled, generate and send audio first
     if (settings.ttsEnabled) {
         try {
-            const cleanText = response.replace(/[\*\_\[\]\(\)\#\-\+]/g, "");
+            const cleanText = speechText.replace(/[\*\_\[\]\(\)\#\-\+]/g, "");
             const audioBuffer = await generateAudio(cleanText);
 
             // Send voice note
@@ -502,10 +460,10 @@ async function sendResponse(chatOrPeerId: any, response: string, userId: number)
     }
 
     // Always send the text
-    if (response.length <= 4096) {
-        await client.sendMessage(chatOrPeerId, { message: response });
+    if (responseText.length <= 4096) {
+        await client.sendMessage(chatOrPeerId, { message: responseText });
     } else {
-        const chunks = splitMessage(response, 4096);
+        const chunks = splitMessage(responseText, 4096);
         for (const chunk of chunks) {
             await client.sendMessage(chatOrPeerId, { message: chunk });
         }

@@ -8,7 +8,7 @@ import { promisify } from 'util';
 
 const execPromise = promisify(exec);
 const HEALTH_URL = 'http://localhost:3000/health';
-const RESTART_COMMAND = 'npm run dev'; // Or 'npm start' in production
+const RESTART_COMMAND = 'npx -y tsx src/index.ts'; // Force proceed
 
 async function checkHealth() {
     return new Promise((resolve) => {

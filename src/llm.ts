@@ -159,6 +159,11 @@ async function chatOpenAI(
     }
 
     const data: any = await res.json();
+    
+    if (!data.choices || data.choices.length === 0) {
+        throw new Error(`OpenRouter returned no choices. Response: ${JSON.stringify(data)}`);
+    }
+
     const choice = data.choices[0];
 
     // Map OpenAI response back to Anthropic-compatible format used by the agent
@@ -298,7 +303,12 @@ function normalizeTextForSpeech(text: string): string {
         .replace(/#/g, '')
         .replace(/__/g, '')
         
-        // 3. Replace Parentheses with commas for natural pauses
+        // 3. Strip Technical noise in Parentheses (IDs, IPs, etc.) BEFORE converting them to commas
+        .replace(/\(ID: ?\d+\)/gi, '')
+        .replace(/\(\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/[A-Z]+)?\)/gi, '') // IPs/Ports
+        .replace(/\([a-f0-9]{10,}\)/gi, '') // Long hex strings
+        
+        // 4. Replace remaining Parentheses with commas for natural pauses
         .replace(/\(/g, ', ')
         .replace(/\)/g, ', ')
         

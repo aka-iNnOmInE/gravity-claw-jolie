@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import path from "path";
 import { transcribeAudio, generateAudio } from "./llm.js";
 import { runAgent } from "./agent.js";
+import { client } from "./bot.js";
 import { logInteraction } from "./logger.js";
 import { config } from "./config.js";
 
@@ -18,12 +19,21 @@ export function startWebServer() {
     app.use(express.static(PUBLIC_DIR));
     
     // 💓 Health-Check Endpoint for Watchdog
+    // 💓 Health-Check Endpoint for Watchdog (Checks local + Telegram)
     app.get("/health", (req, res) => {
+        if (!client || !client.connected) {
+            return res.status(503).send("Telegram Disconnected");
+        }
         res.status(200).send("OK");
     });
 
     io.on("connection", (socket) => {
         console.log("🌐 [WEB] New client connected");
+
+        // Send initial state
+        socket.emit("system_status", { 
+            telegramOnline: client && client.connected 
+        });
 
         socket.on("voice_input", async (data: { audio: string; format: string }) => {
             console.log("🎙️ [WEB] Received voice input");
@@ -54,15 +64,17 @@ export function startWebServer() {
                     modelId: agentResponse.modelId,
                 });
 
-                // 3. Generate Audio for response
-                const audioBuffer = await generateAudio(agentResponse.text);
+                // 3. Generate Audio for response (use speech-version if available)
+                const speechText = agentResponse.speech || agentResponse.text;
+                const audioBuffer = await generateAudio(speechText);
                 const audioBase64 = audioBuffer.toString("base64");
 
                 // 4. Send back as text + audio
                 socket.emit("agent_response", {
                     text: agentResponse.text,
                     audio: audioBase64,
-                    modelId: agentResponse.modelId
+                    modelId: agentResponse.modelId,
+                    speech: agentResponse.speech
                 });
 
             } catch (error: any) {
@@ -80,4 +92,11 @@ export function startWebServer() {
         console.log(`\n🚀 [WEB] Interface is running at http://localhost:${PORT}`);
         console.log(`📡 [WEB] Ready for live voice interaction!\n`);
     });
+
+    // 📡 Broadcast Telegram status to all clients periodically
+    setInterval(() => {
+        io.emit("system_status", { 
+            telegramOnline: client && client.connected 
+        });
+    }, 5000);
 }

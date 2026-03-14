@@ -11,6 +11,6 @@ else
     echo "⚠️ Jolie is down! Restarting..."
     pkill -9 node
     cd "$PROJECT_DIR"
-    npm run dev > /dev/null 2>&1 &
+    npx -y tsx src/index.ts > /dev/null 2>&1 &
     echo "🚀 Restarted."
 fi
