@@ -37,17 +37,21 @@ export const getCurrentTimeTool: Tool = {
                 ...(tz ? { timeZone: tz } : {}),
             });
 
-            const date = now.toLocaleString("de-DE", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-                ...(tz ? { timeZone: tz } : {}),
-            });
+            const day = now.toLocaleString("de-DE", { day: "numeric", ...(tz ? { timeZone: tz } : {}) });
+            const month = now.toLocaleString("de-DE", { month: "long", ...(tz ? { timeZone: tz } : {}) });
+            const year = now.toLocaleString("de-DE", { year: "numeric", ...(tz ? { timeZone: tz } : {}) });
+            
+            const century = `${Math.floor((now.getFullYear() - 1) / 100) + 1}. Jahrhundert`;
+            const millennium = `${Math.floor((now.getFullYear() - 1) / 1000) + 1}. Jahrtausend`;
 
             return JSON.stringify({
                 time,
                 weekday,
-                date,
+                day,
+                month,
+                year,
+                century,
+                millennium,
                 timezone: tz || Intl.DateTimeFormat().resolvedOptions().timeZone,
                 unixMs: now.getTime(),
             });

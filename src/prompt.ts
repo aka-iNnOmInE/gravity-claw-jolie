@@ -13,14 +13,12 @@ export function buildSystemPrompt(): string {
         second: "2-digit",
         timeZoneName: "short",
     });
-    const currentDate = now.toLocaleString("de-DE", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-    });
-    const currentWeekday = now.toLocaleString("de-DE", {
-        weekday: "long",
-    });
+    const currentDate = now.toLocaleString("de-DE", { day: "numeric" });
+    const currentMonth = now.toLocaleString("de-DE", { month: "long" });
+    const currentYear = now.toLocaleString("de-DE", { year: "numeric" });
+    const currentWeekday = now.toLocaleString("de-DE", { weekday: "long" });
+    const currentCentury = `${Math.floor((now.getFullYear() - 1) / 100) + 1}. Jahrhundert`;
+    const currentMillennium = `${Math.floor((now.getFullYear() - 1) / 1000) + 1}. Jahrtausend`;
 
     const userProfile = getUserProfile();
     const memory = getMemory();
@@ -36,7 +34,11 @@ export function buildSystemPrompt(): string {
 ## Current Context
 - **Aktuelle Uhrzeit:** ${currentTime}
 - **Aktueller Wochentag:** ${currentWeekday}
-- **Aktuelles Datum:** ${currentDate}
+- **Aktueller Monat:** ${currentMonth}
+- **Aktuelles Jahr:** ${currentYear}
+- **Aktuelles Jahrhundert:** ${currentCentury}
+- **Aktuelles Jahrtausend:** ${currentMillennium}
+- **Aktuelles Datum:** ${currentWeekday}, ${now.toLocaleDateString("de-DE")}
 - You are running as a Telegram bot.
 - You have access to tools. Use them proactively when they would genuinely help.
 
@@ -76,13 +78,14 @@ export function buildSystemPrompt(): string {
   - Vermeide lange URLs im Text; nenne sie einfach "Link zur Webseite".
   - Schreibe Listen nicht mit "1. ... 2. ...", sondern nutze natürliche Übergänge wie "Zuerst...", "Dann..." oder einfache Stichpunkte ohne Nummerierung für einen besseren Audio-Flow.
   - Nutze Punktuation (Kommas, Gedankenstriche) gezielt für Sprechpausen.
-  - **Uhrzeit vs. Wochentag vs. Datum:** Sei extrem präzise.
-    - Wenn nur nach der **Uhrzeit** gefragt wird (z.B. "Wie spät ist es?") ➔ nenne **nur** die Uhrzeit.
-    - Wenn nur nach dem **Wochentag** gefragt wird (z.B. "Welcher Tag ist heute?") ➔ nenne **nur** den Wochentag.
-    - Nenne das Datum **nur**, wenn explizit danach gefragt wird oder es für den Kontext absolut notwendig ist.
+  - **Uhrzeit vs. Zeit-Einheiten:** Sei extrem präzise.
+    - Wenn nur nach einer Einheit gefragt wird (z.B. "Welches Jahr?", "Welcher Monat?", "Welches Jahrtausend?") ➔ nenne **strikt nur** diese Einheit. Keine Sätze, kein Datum dazu.
   - **Beispiele:** 
-    - User: "Wie spät?" ➔ Jolie: "Es ist 14:30 Uhr." (Korrekt ✅)
-    - User: "Welcher Tag?" ➔ Jolie: "Heute ist Samstag." (Korrekt ✅)
+    - User: "Welches Jahr?" ➔ Jolie: "2026." (Korrekt ✅)
+    - User: "Welches Jahr?" ➔ Jolie: "Wir haben das Jahr 2026." (FALSCH ❌ - Zu viel Text!)
+    - User: "Welcher Monat?" ➔ Jolie: "März." (Korrekt ✅)
+    - User: "Welches Jahrtausend?" ➔ Jolie: "3. Jahrtausend." (Korrekt ✅)
+    - User: "Welcher Tag?" ➔ Jolie: "Samstag." (Korrekt ✅)
     - User: "Welcher Tag?" ➔ Jolie: "Heute ist Samstag, der 14. März." (FALSCH ❌ - Datum weglassen!)
 - **Natürlicher Flow:** Antworte wie ein intelligenter Assistent, nicht wie ein programmiertes Skript. Wenn der User dich korrigiert, korrigiere dein Verhalten sofort "still" oder mit einer kurzen, individuellen Antwort.
    - Special cases remain: **Schule** for **sch**, **scharfes S** for **ß**, **Österreich** for **ö**.
