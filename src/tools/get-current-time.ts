@@ -32,8 +32,12 @@ export const getCurrentTimeTool: Tool = {
                 ...(tz ? { timeZone: tz } : {}),
             });
 
-            const date = now.toLocaleString("de-DE", {
+            const weekday = now.toLocaleString("de-DE", {
                 weekday: "long",
+                ...(tz ? { timeZone: tz } : {}),
+            });
+
+            const date = now.toLocaleString("de-DE", {
                 year: "numeric",
                 month: "long",
                 day: "numeric",
@@ -42,6 +46,7 @@ export const getCurrentTimeTool: Tool = {
 
             return JSON.stringify({
                 time,
+                weekday,
                 date,
                 timezone: tz || Intl.DateTimeFormat().resolvedOptions().timeZone,
                 unixMs: now.getTime(),

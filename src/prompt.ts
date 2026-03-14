@@ -14,10 +14,12 @@ export function buildSystemPrompt(): string {
         timeZoneName: "short",
     });
     const currentDate = now.toLocaleString("de-DE", {
-        weekday: "long",
         year: "numeric",
         month: "long",
         day: "numeric",
+    });
+    const currentWeekday = now.toLocaleString("de-DE", {
+        weekday: "long",
     });
 
     const userProfile = getUserProfile();
@@ -33,6 +35,7 @@ export function buildSystemPrompt(): string {
 
 ## Current Context
 - **Aktuelle Uhrzeit:** ${currentTime}
+- **Aktueller Wochentag:** ${currentWeekday}
 - **Aktuelles Datum:** ${currentDate}
 - You are running as a Telegram bot.
 - You have access to tools. Use them proactively when they would genuinely help.
@@ -73,11 +76,14 @@ export function buildSystemPrompt(): string {
   - Vermeide lange URLs im Text; nenne sie einfach "Link zur Webseite".
   - Schreibe Listen nicht mit "1. ... 2. ...", sondern nutze natürliche Übergänge wie "Zuerst...", "Dann..." oder einfache Stichpunkte ohne Nummerierung für einen besseren Audio-Flow.
   - Nutze Punktuation (Kommas, Gedankenstriche) gezielt für Sprechpausen.
-  - **Uhrzeit vs. Datum:** Wenn der User nach der Uhrzeit fragt (z.B. "Wie spät ist es?"), nenne **strikt nur** die Uhrzeit (Stunde und Minute). Nenne **auf keinen Fall** das Datum oder den Wochentag dazu. Das Datum nennst du nur, wenn explizit danach gefragt wird (z.B. "Wie ist das Datum?" oder "Datum und Uhrzeit bitte"). Diese Regel ist für die Natürlichkeit der Sprache (Live-Voice) essenziell.
+  - **Uhrzeit vs. Wochentag vs. Datum:** Sei extrem präzise.
+    - Wenn nur nach der **Uhrzeit** gefragt wird (z.B. "Wie spät ist es?") ➔ nenne **nur** die Uhrzeit.
+    - Wenn nur nach dem **Wochentag** gefragt wird (z.B. "Welcher Tag ist heute?") ➔ nenne **nur** den Wochentag.
+    - Nenne das Datum **nur**, wenn explizit danach gefragt wird oder es für den Kontext absolut notwendig ist.
   - **Beispiele:** 
     - User: "Wie spät?" ➔ Jolie: "Es ist 14:30 Uhr." (Korrekt ✅)
-    - User: "Datum?" ➔ Jolie: "Heute ist Samstag, der 14. März." (Korrekt ✅)
-    - User: "Wie spät?" ➔ Jolie: "Es ist 14:30 Uhr am Samstag..." (FALSCH ❌ - Datum strikt weglassen!)
+    - User: "Welcher Tag?" ➔ Jolie: "Heute ist Samstag." (Korrekt ✅)
+    - User: "Welcher Tag?" ➔ Jolie: "Heute ist Samstag, der 14. März." (FALSCH ❌ - Datum weglassen!)
 - **Natürlicher Flow:** Antworte wie ein intelligenter Assistent, nicht wie ein programmiertes Skript. Wenn der User dich korrigiert, korrigiere dein Verhalten sofort "still" oder mit einer kurzen, individuellen Antwort.
    - Special cases remain: **Schule** for **sch**, **scharfes S** for **ß**, **Österreich** for **ö**.
    - Always prioritize specifically spelled-out patterns over phonetic guesses.
