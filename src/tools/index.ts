@@ -47,6 +47,7 @@ import { summarizeGroupTool, executeSummarizeGroup } from "./summarize-group.js"
 import { scheduleTaskTool, executeScheduleTask, listTasksTool, executeListTasks, deleteTaskTool, executeDeleteTask } from "./schedule-task.js";
 import { googleCalendarListTool, executeGoogleCalendarList, googleCalendarAddTool, executeGoogleCalendarAdd } from "./google-calendar.js";
 import { googleGmailListTool, executeGoogleGmailList, googleGmailSendTool, executeGoogleGmailSend } from "./google-gmail.js";
+import { sendTelegramMessageTool, executeSendTelegramMessage } from "./send-telegram.js";
 
 registerTool(getCurrentTimeTool);
 registerTool({
@@ -92,3 +93,7 @@ registerTool({
     execute: executeGoogleGmailSend
 });
 
+registerTool({
+    ...sendTelegramMessageTool,
+    execute: executeSendTelegramMessage
+});

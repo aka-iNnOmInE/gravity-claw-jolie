@@ -6,7 +6,7 @@ $projectDir = "C:\Users\heinz\Desktop\Gravity Claw"
 
 Write-Host "[$(Get-Date)] Checking Jolie health..."
 try {
-    $response = Invoke-WebRequest -Uri $healthUrl -Method Get -TimeoutSec 5 -UseBasicParsing
+    $response = Invoke-WebRequest -Uri $healthUrl -Method Get -TimeoutSec 60 -UseBasicParsing
     if ($response.StatusCode -eq 200) {
         Write-Host "✅ Jolie is fine."
         exit 0

@@ -5,6 +5,7 @@ import { getMemorySizes } from "./memory.js";
 import { getMemoryStats } from "./vector_store.js";
 import { getAllTasks } from "./scheduler.js";
 import { config } from "./config.js";
+import { diagnostics } from "./diagnostics.js";
 
 /**
  * Generates a technical system status report.
@@ -38,6 +39,7 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
         `🌐 **Tavily Credits:** \`${tavilyUsage} / ${TAVILY_CREDIT_LIMIT}\``,
         `🧠 **Gedächtnis:** user.md \`${getMemorySizes().user}\` | memory.md \`${getMemorySizes().memory}\``,
         `🗄️ **Vektor-DB:** \`${getMemoryStats().count}\` Einträge (\`${getMemoryStats().dbSize}\`)`,
+        `🛡️ **Process Guard:** \`${diagnostics.getProcessAudit().count}\` Instanz(en) aktiv (PID: ${process.pid})`,
         `⏰ **Geplante Tasks:**${tasksList}`,
         "",
         "Tipp: Nutze /voice um die Sprache zu ändern.",

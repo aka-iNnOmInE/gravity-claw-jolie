@@ -6,6 +6,7 @@ import { getAllTools, executeTool } from "./tools/index.js";
 import { searchMemories } from "./vector_store.js";
 import { getSystemStatusReport } from "./status_info.js";
 import { getSystemHelpText } from "./help_info.js";
+import { modelsManager } from "./models_manager.js";
 
 // ─── Conversation History ───────────────────────────────────────────────────
 
@@ -25,6 +26,11 @@ export interface AgentResponse {
     text: string;
     modelId: string;
     speech?: string; // Polite spoken version
+}
+
+export interface ImageInfo {
+    data: string; // base64
+    mimeType: string;
 }
 
 function trimHistory(history: Message[]): void {
@@ -48,17 +54,22 @@ function trimHistory(history: Message[]): void {
  */
 export async function runAgent(
     chatId: number,
-    userMessage: string
+    userMessage: string,
+    imageInfo?: ImageInfo
 ): Promise<AgentResponse> {
     const history = getHistory(chatId);
     let systemPrompt = buildSystemPrompt();
     
     // 🧠 Context for Reading Aloud
     systemPrompt += `\n- Wenn der User "Lies vor" oder "Ja" als Antwort auf einen Statusbericht oder eine Hilfe-Ansicht sagt, lies den Bericht (der in der Historie steht) zusammenfassend vor.
-- WICHTIG: Überspringe beim Vorlesen technische Details wie IDs in Klammern, Hash-Werte oder lange Pfade. Lies nur die menschenlesbaren Informationen vor.`;
+- WICHTIG: Überspringe beim Vorlesen technische Details wie IDs in Klammern, Hash-Werte oder lange Pfade. Lies nur die menschenlesbaren Informationen vor.
+- FREUNDLICHE PRÄZISION: Antworte präzise und auf den Punkt, aber immer in einem vollständigen, freundlichen Satz. Wenn der User nach einer "Adresse" fragt, nenne die Adresse eingebettet in eine nette Formulierung (z.B. 'Hier ist die gewünschte Adresse: ...'). Gib jedoch weiterhin keine ungefragten Zusatzinfos wie Öffnungszeiten oder Menüdetails, es sei denn, es ist für die direkte Beantwortung der Frage zwingend erforderlich.`;
     
     const relevantMemories = await searchMemories(userMessage, 10);
     const tools = getAllTools();
+    
+    // Choose model based on whether we have an image
+    const initialModel = modelsManager.getBestModel(new Set(), !!imageInfo);
 
     // ── Immediate Technical Commands ─────────────────────────────────────
     const normalized = userMessage.trim().toLowerCase().replace(/[.,!?]/g, "");
@@ -87,17 +98,35 @@ export async function runAgent(
         console.warn(`  ⚠️ Memory search failed (continuing without): ${err.message}`);
     }
 
-    // Add user message
-    history.push({ role: "user", content: userMessage });
+    // Add user message to history
+    if (imageInfo) {
+        history.push({ 
+            role: "user", 
+            content: [
+                { type: "text", text: userMessage },
+                {
+                    type: "image",
+                    source: {
+                        type: "base64",
+                        media_type: imageInfo.mimeType,
+                        data: imageInfo.data
+                    }
+                }
+            ] 
+        });
+    } else {
+        history.push({ role: "user", content: userMessage });
+    }
 
     let iterations = 0;
     let lastUsedModel = "";
 
     while (iterations < config.maxAgentIterations) {
         iterations++;
-        console.log(`  ⚙️  Agent iteration ${iterations}/${config.maxAgentIterations}`);
+        const currentModel = iterations === 1 ? initialModel : modelsManager.getBestModel(new Set(), !!imageInfo);
+        console.log(`  ⚙️  Agent iteration ${iterations}/${config.maxAgentIterations} (Model: ${currentModel})`);
 
-        const response = await chat(history, systemPrompt, tools);
+        const response = await chat(history, systemPrompt, tools, currentModel);
 
         lastUsedModel = response.modelId;
 
@@ -105,6 +134,19 @@ export async function runAgent(
         console.log(
             `  📊 Tokens: ${response.usage.inputTokens} in, ${response.usage.outputTokens} out`
         );
+
+        // 🧹 Memory Optimization: Purge image data from history immediately after sending to LLM
+        for (const msg of history) {
+            if (Array.isArray(msg.content)) {
+                for (const block of msg.content) {
+                    if ((block as any).type === "image" && (block as any).source?.data && !(block as any).source.data.startsWith("[IMAGE")) {
+                        const size = Math.round((block as any).source.data.length * 0.75 / 1024);
+                        (block as any).source.data = `[IMAGE_DATA_REMOVED_FOR_HISTORY_${size}KB]`;
+                        console.log(`  🧹 Purged ${size}KB image data from history.`);
+                    }
+                }
+            }
+        }
 
         // Add assistant response to history
         history.push({ role: "assistant", content: response.content });
@@ -116,11 +158,7 @@ export async function runAgent(
 
         // No tool calls → we're done
         if (toolUseBlocks.length === 0 || response.stopReason === "end_turn") {
-            trimHistory(history);
-            return {
-                text: extractText(response.content),
-                modelId: lastUsedModel
-            };
+            return finalizeAgentResponse(history, extractText(response.content), lastUsedModel);
         }
 
         // Execute each tool and build tool result messages
@@ -170,10 +208,34 @@ export async function runAgent(
         if (text) return { text: text + "\n\n(Hinweis: Ich habe mein internes Limit für Arbeitsschritte erreicht und musste die Verarbeitung hier abbrechen.)", modelId: lastUsedModel };
     }
 
+    // Trim history to stay within context window
+    trimHistory(history);
+
     return {
         text: "Entschuldige, ich bin in eine Verarbeitungsschleife geraten (Max-Iterations erreicht). Das passiert meistens bei sehr großen Datenmengen oder unklaren Aufgaben. Bitte versuche die Anfrage in kleinere Schritte aufzuteilen.",
         modelId: lastUsedModel
     };
+}
+
+/** 
+ * Clean up the final response before returning it to the user.
+ * We also use this time to purge any remaining image data from the latest response in history.
+ */
+function finalizeAgentResponse(history: Message[], text: string, modelId: string): AgentResponse {
+    // Purge image data from all history messages before finishing
+    for (const msg of history) {
+        if (Array.isArray(msg.content)) {
+            for (const block of msg.content) {
+                if ((block as any).type === "image" && (block as any).source?.data && !(block as any).source.data.startsWith("[IMAGE")) {
+                    const size = Math.round((block as any).source.data.length * 0.75 / 1024);
+                    (block as any).source.data = `[IMAGE_DATA_REMOVED_FOR_HISTORY_${size}KB]`;
+                }
+            }
+        }
+    }
+    
+    trimHistory(history);
+    return { text, modelId };
 }
 
 /** Extract text from Claude content blocks */

@@ -5,6 +5,7 @@ import { config } from "./config.js";
 interface ModelInfo {
     id: string;
     priority: number;
+    vision?: boolean;
     description?: string;
 }
 
@@ -45,11 +46,12 @@ class ModelsManager {
      * Returns the best available model.
      * Respects cool-off periods for failed models.
      */
-    getBestModel(excludeIds: Set<string> = new Set()): string {
+    getBestModel(excludeIds: Set<string> = new Set(), requireVision: boolean = false): string {
         const now = Date.now();
 
         for (const model of this.models) {
             if (excludeIds.has(model.id)) continue;
+            if (requireVision && !model.vision) continue;
 
             const lastFailure = this.failures.get(model.id);
             if (lastFailure && now - lastFailure < COOL_OFF_MS) {
@@ -61,6 +63,11 @@ class ModelsManager {
         }
 
         // If everything is in cool-off or excluded, just return the highest priority one regardless
+        // (But filtered by vision if required)
+        if (requireVision) {
+            const visionModels = this.models.filter(m => m.vision);
+            return visionModels[0]?.id || this.models[0]?.id || config.model;
+        }
         return this.models[0]?.id || config.model;
     }
 

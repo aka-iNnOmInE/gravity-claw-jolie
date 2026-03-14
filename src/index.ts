@@ -1,5 +1,53 @@
 import { config } from "./config.js";
 import { client, startClient } from "./bot.js";
+import { logInteraction } from "./logger.js";
+import { diagnostics } from "./diagnostics.js";
+import * as fs from "fs";
+import * as path from "path";
+
+const LOCK_FILE = path.join(process.cwd(), "save", "bot.lock");
+
+// ─── Singleton Lock ─────────────────────────────────────────────────────────
+
+function acquireLock() {
+    try {
+        const fd = fs.openSync(LOCK_FILE, "wx");
+        fs.writeSync(fd, process.pid.toString());
+        fs.closeSync(fd);
+    } catch (err: any) {
+        if (err.code === "EEXIST") {
+            try {
+                const pidStr = fs.readFileSync(LOCK_FILE, "utf-8");
+                const oldPid = parseInt(pidStr);
+                
+                // If the old PID is not running, overwrite the stale lock
+                if (!diagnostics.isProcessRunning(oldPid)) {
+                    console.log(`  🕯️ Stale lock file found (PID ${oldPid} not running). Overwriting...`);
+                    fs.writeFileSync(LOCK_FILE, process.pid.toString());
+                    return;
+                }
+
+                console.error(`\n❌ ERROR: Another instance is already running (PID: ${oldPid}).`);
+            } catch {
+                console.error(`\n❌ ERROR: Another instance is already running.`);
+            }
+            console.error(`If you are sure it's dead, delete ${LOCK_FILE} and try again.`);
+            process.exit(1);
+        }
+        throw err;
+    }
+}
+
+function releaseLock() {
+    if (fs.existsSync(LOCK_FILE)) {
+        const pid = fs.readFileSync(LOCK_FILE, "utf-8");
+        if (pid === process.pid.toString()) {
+            fs.unlinkSync(LOCK_FILE);
+        }
+    }
+}
+
+acquireLock();
 
 // ─── Startup ────────────────────────────────────────────────────────────────
 
@@ -25,12 +73,25 @@ console.log();
 
 function shutdown(signal: string) {
     console.log(`\n👋 Received ${signal}. Shutting down...`);
+    releaseLock();
     client.disconnect();
     process.exit(0);
 }
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+// ─── Global Error Handling (Post-Mortem) ───────────────────────────────────
+
+process.on("uncaughtException", (err) => {
+    diagnostics.handleFatalError("uncaughtException", err);
+    releaseLock();
+});
+
+process.on("unhandledRejection", (reason) => {
+    diagnostics.handleFatalError("unhandledRejection", reason);
+    releaseLock();
+});
 
 // ─── Start Userbot & Scheduler ──────────────────────────────────────────────
 

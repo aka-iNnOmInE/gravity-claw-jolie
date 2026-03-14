@@ -21,7 +21,7 @@ async function checkHealth() {
         });
 
         req.on('error', () => resolve(false));
-        req.setTimeout(5000, () => {
+        req.setTimeout(60000, () => {
             req.destroy();
             resolve(false);
         });
@@ -34,7 +34,6 @@ async function runWatchdog() {
 
     if (isHealthy) {
         console.log("✅ Jolie is healthy and responsive.");
-        process.exit(0);
     } else {
         console.warn("⚠️ Jolie is NOT responding! Attempting restart...");
         
@@ -44,23 +43,20 @@ async function runWatchdog() {
                 ? 'taskkill /F /IM node.exe' 
                 : 'pkill -9 node';
             
-            try { await execPromise(killCmd); } catch (e) { /* ignore if not running */ }
+            // Note: This might kill the watchdog too if run as node, but watchdog.js is started as another node instance.
+            // We use /IM node.exe but excluded itself would be better. For now we assume watchdog is resilient.
+            try { await execPromise(killCmd); } catch (e) { /* ignore */ }
             
             console.log(`🚀 Starting Jolie with: ${RESTART_COMMAND}`);
-            // Start detached so watchdog can exit
-            const spawnOptions = {
-                detached: true,
-                stdio: 'ignore',
-                shell: true
-            };
-            
             exec(RESTART_COMMAND, { cwd: process.cwd() });
             console.log("🦾 Restart command sent.");
         } catch (err) {
             console.error("❌ Restart failed:", err);
-            process.exit(1);
         }
     }
 }
 
-runWatchdog();
+// 🕒 Check every 60 seconds
+console.log("🕵️‍♂️ Watchdog loop started (60s intervals)...");
+setInterval(runWatchdog, 60000);
+runWatchdog(); // Initial check

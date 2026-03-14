@@ -22,8 +22,10 @@ export function startWebServer() {
     // 💓 Health-Check Endpoint for Watchdog (Checks local + Telegram)
     app.get("/health", (req, res) => {
         if (!client || !client.connected) {
+            console.warn("  🏥 Health-Check: Telegram Disconnected");
             return res.status(503).send("Telegram Disconnected");
         }
+        // console.log("  🏥 Health-Check: OK"); // Keep it silent unless debugging
         res.status(200).send("OK");
     });
 
