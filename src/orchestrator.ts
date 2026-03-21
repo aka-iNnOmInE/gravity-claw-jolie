@@ -164,8 +164,15 @@ export async function requestBudgetReminder(modelId: string, category: string, c
 
 function detectTaskCategory(text: string): "logic" | "summarization" | "creative" | undefined {
     const t = text.toLowerCase();
-    if (t.includes("zusammenfass") || t.includes("summar") || t.includes("kürze")) return "summarization";
-    if (t.includes("code") || t.includes("logik") || t.includes("rätsel") || t.includes("rechn") || t.includes("falsch")) return "logic";
-    if (t.includes("schreib") || t.includes("story") || t.includes("gedicht") || t.includes("kreativ")) return "creative";
+    
+    // Logic & Analysis
+    if (t.includes("code") || t.includes("logik") || t.includes("rechn") || t.includes("analys") || t.includes("fehler") || t.includes("bug") || t.includes("skript")) return "logic";
+    
+    // Summarization & Extraction
+    if (t.includes("zusammenfass") || t.includes("summar") || t.includes("extrakt") || t.includes("kürz") || t.includes("inhalt")) return "summarization";
+    
+    // Creative & Copywriting
+    if (t.includes("schreib") || t.includes("story") || t.includes("text") || t.includes("kreativ") || t.includes("gedicht") || t.includes("entwurf")) return "creative";
+    
     return undefined;
 }

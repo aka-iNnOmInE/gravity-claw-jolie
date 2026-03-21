@@ -62,7 +62,8 @@ export function startWebServer(client: TelegramClient) {
                 input: globalUserSettings[uid].maxInputPrice,
                 output: globalUserSettings[uid].maxOutputPrice,
                 syncEnabled: globalUserSettings[uid].telegramSyncEnabled,
-                budgetLocked: globalUserSettings[uid].budgetLocked
+                budgetLocked: globalUserSettings[uid].budgetLocked,
+                magicModeEnabled: globalUserSettings[uid].magicModeEnabled
             });
         }
 
@@ -116,6 +117,19 @@ export function startWebServer(client: TelegramClient) {
                 globalUserSettings[uid].budgetLocked = data.locked;
                 saveSettings();
                 console.log(`🔒 Budget Lock ${data.locked ? 'Active' : 'Inactive'} for user ${uid}`);
+            }
+        });
+
+        socket.on("toggle_magic_mode", (data: { enabled: boolean }) => {
+            const uid = Object.keys(globalUserSettings)[0] as unknown as number;
+            if (uid) {
+                if (!globalUserSettings[uid]) globalUserSettings[uid] = { ttsEnabled: true };
+                globalUserSettings[uid].magicModeEnabled = data.enabled;
+                saveSettings();
+                console.log(`✨ Magic Mode ${data.enabled ? 'Enabled' : 'Disabled'} for user ${uid}`);
+                
+                // Sync to all clients
+                io.emit("budget_sync", { magicModeEnabled: data.enabled });
             }
         });
 

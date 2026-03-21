@@ -8,6 +8,7 @@ export interface UserSettings {
     maxOutputPrice?: number; // $/1M tokens
     telegramSyncEnabled?: boolean;
     budgetLocked?: boolean;
+    magicModeEnabled?: boolean;
 }
 
 const SETTINGS_FILE = path.join(process.cwd(), "save", "user_settings.json");

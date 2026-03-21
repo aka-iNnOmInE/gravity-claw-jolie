@@ -132,9 +132,11 @@ class ModelsManager {
     getBestModel(excludeIds: Set<string> = new Set(), requireVision: boolean = false, userId?: number, category?: "logic" | "summarization" | "creative"): string | null {
         const now = Date.now();
         
-        // Dynamic re-sort based on category if provided
+        const settings = userId ? globalUserSettings[userId] : Object.values(globalUserSettings)[0];
+        const isMagicMode = settings?.magicModeEnabled ?? false;
         let sortedModels = [...this.models];
-        if (category) {
+
+        if (category && isMagicMode) {
             sortedModels.sort((a, b) => {
                 const scoreA = (a.ratings?.[category] || 0) * (a.ratings?.successRate || 0.5);
                 const scoreB = (b.ratings?.[category] || 0) * (b.ratings?.successRate || 0.5);
@@ -143,8 +145,6 @@ class ModelsManager {
             });
         }
 
-        const settings = userId ? globalUserSettings[userId] : Object.values(globalUserSettings)[0];
-        
         const maxInput = settings?.maxInputPrice ?? 999;
         const maxOutput = settings?.maxOutputPrice ?? 999;
         const isBudgetLocked = settings?.budgetLocked || (maxInput === 0 && maxOutput === 0);

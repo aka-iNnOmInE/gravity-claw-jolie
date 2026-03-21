@@ -254,6 +254,9 @@ socket.on('budget_sync', (data) => {
     if (data.syncEnabled !== undefined && syncToggle) {
         syncToggle.checked = data.syncEnabled;
     }
+    if (data.magicModeEnabled !== undefined && magicModeToggle) {
+        magicModeToggle.checked = data.magicModeEnabled;
+    }
     if (data.budgetLocked) {
         applyBudgetLockedUI(true);
     } else {
@@ -326,11 +329,18 @@ if (data.chatMessage) {
 const chatInput = document.getElementById('chat-input');
 const chatSend = document.getElementById('chat-send');
 const syncToggle = document.getElementById('sync-telegram-toggle');
+const magicModeToggle = document.getElementById('magic-mode-toggle');
 
 if (syncToggle) {
-syncToggle.onchange = (e) => {
-    socket.emit('toggle_telegram_sync', { enabled: e.target.checked });
-};
+    syncToggle.onchange = (e) => {
+        socket.emit('toggle_telegram_sync', { enabled: e.target.checked });
+    };
+}
+
+if (magicModeToggle) {
+    magicModeToggle.onchange = (e) => {
+        socket.emit('toggle_magic_mode', { enabled: e.target.checked });
+    };
 }
 
 if (chatInput && chatSend) {
