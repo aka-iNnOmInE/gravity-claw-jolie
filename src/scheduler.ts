@@ -2,7 +2,9 @@ import Database from "better-sqlite3";
 import { CronJob } from "cron";
 import * as fs from "fs";
 import * as path from "path";
-import { executeScheduledTask } from "./bot.js";
+// import { executeScheduledTask } from "./bot.js"; // Removed to break circular dependency
+import { DateTime } from "luxon"; // cron library uses luxon internally
+import { emitDashUpdate } from "./dash-events.js";
 
 const SAVE_DIR = path.join(process.cwd(), "save");
 const DB_PATH = path.join(SAVE_DIR, "scheduler.sqlite");
@@ -90,6 +92,10 @@ export function toggleTask(id: number, isActive: boolean): boolean {
     const result = database.prepare(`UPDATE scheduled_tasks SET is_active = ? WHERE id = ?`).run(isActive ? 1 : 0, id);
     
     if (result.changes > 0) {
+        // Broadcast update to dashboard
+        const cronTasks = getAllTasks().filter(t => t.is_active === 1);
+        emitDashUpdate({ cronTasks });
+
         const task = getTaskById(id);
         if (task) {
             if (isActive) {
@@ -106,6 +112,72 @@ export function toggleTask(id: number, isActive: boolean): boolean {
     return result.changes > 0;
 }
 
+/**
+ * Validates if the new cron expression collides (spaced < 5 mins) with existing tasks.
+ * Returns an object with { valid: boolean, reason?: string, alternative?: string }
+ */
+export function validateCronSpacing(cronExpr: string): { valid: boolean; reason?: string; alternative?: string } {
+    try {
+        const testJob = new CronJob(cronExpr, () => {});
+        const nextDate = testJob.nextDate().toJSDate();
+        const nextTimestamp = nextDate.getTime();
+
+        const allTasks = getAllTasks().filter(t => t.is_active === 1);
+        const MIN_SPACING_MS = 5 * 60 * 1000;
+
+        for (const task of allTasks) {
+            try {
+                const existingJob = new CronJob(task.cron_expr, () => {});
+                const existingNext = existingJob.nextDate().toJSDate().getTime();
+
+                const diff = Math.abs(nextTimestamp - existingNext);
+                if (diff < MIN_SPACING_MS) {
+                    const diffMins = Math.ceil(diff / 60000);
+                    const alt = findAlternativeTime(nextDate, allTasks);
+                    return {
+                        valid: false,
+                        reason: `Kollision mit "${task.name}" (Abstand nur ${diffMins} Min).`,
+                        alternative: alt
+                    };
+                }
+            } catch { continue; }
+        }
+
+        return { valid: true };
+    } catch (err: any) {
+        return { valid: false, reason: `Ungültiger Cron-Ausdruck: ${err.message}` };
+    }
+}
+
+function findAlternativeTime(baseDate: Date, existingTasks: ScheduledTask[]): string {
+    // Basic strategy: shift by 5 minutes until it fits
+    let current = DateTime.fromJSDate(baseDate);
+    const MIN_SPACING_MS = 5 * 60 * 1000;
+
+    for (let i = 1; i <= 12; i++) { // try up to 1 hour
+        current = current.plus({ minutes: 5 });
+        const currentTs = current.toMillis();
+        let collision = false;
+
+        for (const task of existingTasks) {
+            try {
+                const job = new CronJob(task.cron_expr, () => {});
+                const next = job.nextDate().toJSDate().getTime();
+                if (Math.abs(currentTs - next) < MIN_SPACING_MS) {
+                    collision = true;
+                    break;
+                }
+            } catch { continue; }
+        }
+
+        if (!collision) {
+            // Convert current back to cron (minutes hour dayOfMonth month dayOfWeek)
+            return `${current.minute} ${current.hour} * * *`;
+        }
+    }
+    return "Kein Slot in der nächsten Stunde gefunden.";
+}
+
 // ─── Execution Logic ────────────────────────────────────────────────────────
 
 function startJob(task: ScheduledTask) {
@@ -120,7 +192,8 @@ function startJob(task: ScheduledTask) {
             async () => {
                 console.log(`\n⏰ [SCHEDULER] Triggered task #${task.id}: "${task.name}"`);
                 try {
-                    await executeScheduledTask(`[SYSTEM TRIGGER: Scheduled task "${task.name}"]\nUser requested this automated task:\n${task.prompt}`);
+                    const { executeScheduledTask } = await import("./bot.js");
+                    await executeScheduledTask(`[SYSTEM TRIGGER: Scheduled task "${task.name}"]\nUser requested this automated task:\n${task.prompt}`, task.name);
                 } catch (err) {
                     console.error(`❌ [SCHEDULER] Failed to execute task #${task.id}:`, err);
                 }
@@ -148,5 +221,9 @@ export function startScheduler() {
             loaded++;
         }
     }
+
+    // Initial broadcast to dashboard
+    emitDashUpdate({ cronTasks: tasks.filter(t => t.is_active === 1) });
+
     console.log(`  ✅ Loaded ${loaded} active scheduled tasks.`);
 }

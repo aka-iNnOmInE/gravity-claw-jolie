@@ -1,17 +1,24 @@
 import * as fs from "fs";
 import * as path from "path";
 import { config } from "./config.js";
+import { globalUserSettings } from "./settings.js";
 
 interface ModelInfo {
     id: string;
     priority: number;
     vision?: boolean;
     description?: string;
-}
-
-interface FailureEntry {
-    modelId: string;
-    timestamp: number;
+    successCount: number;
+    failCount: number;
+    inputPrice?: number;  // $/1M tokens
+    outputPrice?: number; // $/1M tokens
+    ratings?: {
+        logic: number;
+        summarization: number;
+        creative: number;
+        latency: number;
+        successRate: number;
+    };
 }
 
 const MODELS_FILE = path.join(process.cwd(), "save", "models.json");
@@ -20,79 +27,255 @@ const COOL_OFF_MS = 10 * 60 * 1000; // 10 minutes
 class ModelsManager {
     private models: ModelInfo[] = [];
     private failures: Map<string, number> = new Map();
+    private credits: number = 0;
 
     constructor() {
         this.loadModels();
+        this.loadScoutingRatings();
+    }
+
+    private loadScoutingRatings() {
+        const RATINGS_FILE = path.join(process.cwd(), "save", "audit", "model_ratings.json");
+        try {
+            if (fs.existsSync(RATINGS_FILE)) {
+                const data = fs.readFileSync(RATINGS_FILE, "utf-8");
+                const ratings = JSON.parse(data);
+                this.models.forEach(m => {
+                    const r = ratings[m.id];
+                    if (r) {
+                        m.ratings = {
+                            logic: r.categoryScores.logic,
+                            summarization: r.categoryScores.summarization,
+                            creative: r.categoryScores.creative,
+                            latency: r.averageLatency,
+                            successRate: r.successRate
+                        };
+                    }
+                });
+            }
+        } catch (e) {
+            console.error("⚠️ [MODELS] Failed to load scouting ratings:", e);
+        }
     }
 
     private loadModels() {
         try {
             if (fs.existsSync(MODELS_FILE)) {
                 const data = fs.readFileSync(MODELS_FILE, "utf-8");
-                this.models = JSON.parse(data);
-                // Sort by priority descending
-                this.models.sort((a, b) => b.priority - a.priority);
+                const parsed = JSON.parse(data);
+                
+                if (Array.isArray(parsed)) {
+                    // Legacy format: just models
+                    this.models = parsed;
+                    this.credits = 0;
+                } else {
+                    // New format: { models, credits }
+                    this.models = parsed.models || [];
+                    this.credits = parsed.credits || 0;
+                }
+
+                this.models.forEach(m => {
+                    if (m.successCount === undefined) m.successCount = 0;
+                    if (m.failCount === undefined) m.failCount = 0;
+                });
+                this.sortModels();
             } else {
-                // Fallback to config default if file doesn't exist
-                this.models = [{ id: config.model, priority: 1 }];
+                this.models = [
+                    { id: "anthropic/claude-3.5-sonnet", priority: 100, vision: true, successCount: 0, failCount: 0, inputPrice: 3.0, outputPrice: 15.0 },
+                    { id: "google/gemini-2.0-flash-001", priority: 90, vision: true, successCount: 0, failCount: 0, inputPrice: 0.1, outputPrice: 0.4 },
+                    { id: "anthropic/claude-3.5-haiku", priority: 80, vision: false, successCount: 0, failCount: 0, inputPrice: 0.25, outputPrice: 1.25 },
+                    // 🌟 Free Models Tier (Expanded for High Availability)
+                    { id: "meta-llama/llama-3.1-8b-instruct:free", priority: 75, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "arcee-ai/trinity-large-preview:free", priority: 74, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "google/gemma-2-9b-it:free", priority: 73, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "mistralai/mistral-7b-instruct:free", priority: 72, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "microsoft/phi-3-mini-128k-instruct:free", priority: 71, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "google/gemma-7b-it:free", priority: 70, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "meta-llama/llama-3-8b-instruct:free", priority: 69, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "qwen/qwen-2-7b-instruct:free", priority: 68, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "huggingfaceh4/zephyr-7b-beta:free", priority: 67, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "sophosympatheia/midnight-miqu-7b-v1.5:free", priority: 66, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "microsoft/phi-3-medium-128k-instruct:free", priority: 65, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
+                    { id: "open-orca/mistral-7b-openorca:free", priority: 64, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 }
+                ];
+                this.saveModels();
             }
         } catch (error) {
             console.error("❌ Failed to load models.json:", error);
-            this.models = [{ id: config.model, priority: 1 }];
+            this.models = [{ id: config.model, priority: 1, successCount: 0, failCount: 0 }];
         }
     }
 
-    /**
-     * Returns the best available model.
-     * Respects cool-off periods for failed models.
-     */
-    getBestModel(excludeIds: Set<string> = new Set(), requireVision: boolean = false): string {
-        const now = Date.now();
+    private sortModels() {
+        this.models.sort((a, b) => {
+            if (b.priority !== a.priority) return b.priority - a.priority;
+            const rateA = a.successCount / (a.successCount + a.failCount || 1);
+            const rateB = b.successCount / (b.successCount + b.failCount || 1);
+            return rateB - rateA;
+        });
+    }
 
-        for (const model of this.models) {
+    private saveModels() {
+        try {
+            const dir = path.dirname(MODELS_FILE);
+            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+            const data = {
+                models: this.models,
+                credits: this.credits
+            };
+            fs.writeFileSync(MODELS_FILE, JSON.stringify(data, null, 2));
+        } catch (e) {
+            console.error("❌ Failed to save models.json:", e);
+        }
+    }
+
+    getBestModel(excludeIds: Set<string> = new Set(), requireVision: boolean = false, userId?: number, category?: "logic" | "summarization" | "creative"): string | null {
+        const now = Date.now();
+        
+        // Dynamic re-sort based on category if provided
+        let sortedModels = [...this.models];
+        if (category) {
+            sortedModels.sort((a, b) => {
+                const scoreA = (a.ratings?.[category] || 0) * (a.ratings?.successRate || 0.5);
+                const scoreB = (b.ratings?.[category] || 0) * (b.ratings?.successRate || 0.5);
+                if (scoreB !== scoreA) return scoreB - scoreA;
+                return b.priority - a.priority;
+            });
+        }
+
+        const settings = userId ? globalUserSettings[userId] : Object.values(globalUserSettings)[0];
+        
+        const maxInput = settings?.maxInputPrice ?? 999;
+        const maxOutput = settings?.maxOutputPrice ?? 999;
+        const isBudgetLocked = settings?.budgetLocked || (maxInput === 0 && maxOutput === 0);
+
+        for (const model of sortedModels) {
             if (excludeIds.has(model.id)) continue;
             if (requireVision && !model.vision) continue;
+            
+            // Hard Price Filter
+            if (model.inputPrice !== undefined && model.inputPrice > maxInput) continue;
+            if (model.outputPrice !== undefined && model.outputPrice > maxOutput) continue;
 
             const lastFailure = this.failures.get(model.id);
-            if (lastFailure && now - lastFailure < COOL_OFF_MS) {
-                // In cool-off, skip unless it's the only one left
-                continue;
-            }
-
+            if (lastFailure && now - lastFailure < COOL_OFF_MS) continue;
             return model.id;
         }
 
-        // If everything is in cool-off or excluded, just return the highest priority one regardless
-        // (But filtered by vision if required)
-        if (requireVision) {
-            const visionModels = this.models.filter(m => m.vision);
-            return visionModels[0]?.id || this.models[0]?.id || config.model;
+        // --- IMPROVED FAIL-OVER: If all preferred models failed/too expensive ---
+        if (isBudgetLocked) {
+            // SEARCH FOR ANY OTHER FREE MODEL AS LAST RESORT
+            const freeFallbacks = this.models.filter(m => 
+                (m.inputPrice === 0 && m.outputPrice === 0) && !excludeIds.has(m.id)
+            );
+            
+            // Try even those in cool-off if we have NO OTHER choice but MUST stay free
+            if (freeFallbacks.length > 0) {
+                // Pick the one with the oldest failure if all are in cool-off
+                freeFallbacks.sort((a, b) => (this.failures.get(a.id) || 0) - (this.failures.get(b.id) || 0));
+                return freeFallbacks[0].id;
+            }
+
+            console.warn("  ⚠️ [MODELS] Budget is locked to $0 and NO free models are available!");
+            return null; // Better than falling back to paid models
         }
+
+        // Original fallback for UNLOCKED budgets
         return this.models[0]?.id || config.model;
     }
 
     /**
-     * Marks a model as failed and starts its cool-off period.
+     * Returns models that would be better (higher priority/success) but are filtered by price.
      */
-    markAsFailed(modelId: string) {
-        console.warn(`  🔴 Marking model ${modelId} as failed. Cool-off started.`);
-        this.failures.set(modelId, Date.now());
+    getConsultationInfo(userId?: number) {
+        const settings = userId ? globalUserSettings[userId] : Object.values(globalUserSettings)[0];
+        if (!settings) return [];
+
+        const maxInput = settings?.maxInputPrice ?? 999;
+        const maxOutput = settings?.maxOutputPrice ?? 999;
+
+        return this.models.filter(m => 
+            (m.inputPrice !== undefined && m.inputPrice > maxInput) || 
+            (m.outputPrice !== undefined && m.outputPrice > maxOutput)
+        ).sort((a, b) => b.priority - a.priority);
     }
 
-    /**
-     * Returns how many models are currently in cool-off.
-     */
-    getFailedModelsCount(): number {
-        const now = Date.now();
-        let count = 0;
-        for (const timestamp of this.failures.values()) {
-            if (now - timestamp < COOL_OFF_MS) count++;
+    updatePrices(modelId: string, input: number, output: number) {
+        const model = this.models.find(m => m.id === modelId);
+        if (model) {
+            model.inputPrice = input;
+            model.outputPrice = output;
+            this.saveModels();
         }
-        return count;
+    }
+
+    markAsSuccess(modelId: string) {
+        const model = this.models.find(m => m.id === modelId);
+        if (model) {
+            model.successCount++;
+            this.sortModels();
+            this.saveModels();
+        }
+    }
+
+    markAsFailed(modelId: string) {
+        this.failures.set(modelId, Date.now());
+        const model = this.models.find(m => m.id === modelId);
+        if (model) {
+            model.failCount++;
+            this.saveModels();
+        }
+    }
+
+    setPriority(modelId: string, priority: number) {
+        const model = this.models.find(m => m.id === modelId);
+        if (model) {
+            model.priority = priority;
+            this.sortModels();
+            this.saveModels();
+        } else {
+            this.models.push({ id: modelId, priority, successCount: 0, failCount: 0 });
+            this.sortModels();
+            this.saveModels();
+        }
+    }
+
+    updateCredits(amount: number) {
+        this.credits = amount;
+        this.saveModels();
+    }
+
+    getCredits() {
+        return this.credits;
+    }
+
+    getFailedModelsCount() {
+        return this.failures.size;
     }
 
     getAllModels(): ModelInfo[] {
         return this.models;
+    }
+
+    getModelInfo(modelId: string): ModelInfo | undefined {
+        return this.models.find(m => m.id === modelId);
+    }
+
+    /**
+     * Finds the next best candidate for scouting.
+     * Prioritizes free models that haven't been tested recently.
+     */
+    getScoutingCandidate(onlyFree: boolean = true): string | null {
+        const candidates = this.models.filter(m => {
+            if (onlyFree && (m.inputPrice !== 0 || m.outputPrice !== 0)) return false;
+            return true;
+        });
+
+        if (candidates.length === 0) return null;
+
+        // For now, we just pick the one with the lowest total usage (success+fail)
+        // or one that hasn't been tested yet.
+        return candidates.sort((a, b) => (a.successCount + a.failCount) - (b.successCount + b.failCount))[0].id;
     }
 }
 

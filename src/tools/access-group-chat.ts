@@ -33,46 +33,17 @@ export async function executeAccessGroupChat(args: any): Promise<string> {
     const { query, chat_id, hours = 24 } = args;
     const database = getChatLoggerDB();
     const safeHours = Math.min(Math.max(1, hours), 72);
+    const allGroups = getActiveGroups();
 
-    // 1. Keyword Search across all (or specific) groups
-    if (query) {
-        let sql = `
-            SELECT chat_id, chat_title, user_name, text, timestamp 
-            FROM group_logs 
-            WHERE text LIKE ? AND timestamp >= datetime('now', ?)
-        `;
-        const params: any[] = [`%${query}%`, `-${safeHours} hours`];
-
-        if (chat_id) {
-            sql += " AND chat_id = ?";
-            params.push(chat_id.toString());
-        }
-
-        sql += " ORDER BY timestamp DESC LIMIT 50";
-        
-        const rows = database.prepare(sql).all(...params) as any[];
-
-        if (rows.length === 0) {
-            return `No matches found for "${query}" in the group logs for the last ${safeHours} hours.`;
-        }
-
-        let response = `Found ${rows.length} matches for "${query}" in group logs:\n\n`;
-        rows.forEach(r => {
-            const time = new Date(r.timestamp + "Z").toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-            response += `[${time}] [${r.chat_title}] ${r.user_name}: ${r.text}\n`;
-        });
-        return response;
-    }
-
-    // 2. No query, specific chat_id -> Return transcript (like old summarize tool)
+    // 1. Specific chat_id provided -> Return transcript
     if (chat_id) {
         const messages = getRecentGroupMessages(chat_id, safeHours);
         if (messages.length === 0) {
-            return `No messages found for group ${chat_id} in the last ${safeHours} hours.`;
+            return `No messages found for chat_id "${chat_id}" in the last ${safeHours} hours. (Hint: Make sure the bot is a member and has logged messages).`;
         }
         
         const title = messages[0].chat_title;
-        let transcript = `Transcript for group "${title}" (last ${safeHours} hours):\n\n`;
+        let transcript = `Transcript for group "${title}" (ID: ${chat_id}, last ${safeHours} hours):\n\n`;
         messages.slice(-100).forEach(msg => {
             const time = new Date(msg.timestamp + "Z").toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
             transcript += `[${time}] ${msg.user_name}: ${msg.text}\n`;
@@ -80,11 +51,60 @@ export async function executeAccessGroupChat(args: any): Promise<string> {
         return transcript;
     }
 
-    // 3. Neither? Return active groups
-    const groups = getActiveGroups();
-    if (groups.length === 0) return "No group chats recorded.";
+    // 2. Query provided -> Check for Group Title match FIRST
+    if (query) {
+        const normalizedQuery = query.toLowerCase().trim();
+        const fullMatch = allGroups.find(g => g.chat_title.toLowerCase() === normalizedQuery);
+        const fuzzyMatch = fullMatch || allGroups.find(g => 
+            g.chat_title.toLowerCase().includes(normalizedQuery) ||
+            normalizedQuery.includes(g.chat_title.toLowerCase().replace(" chat", ""))
+        );
+
+        if (fuzzyMatch) {
+            console.log(`🎯 Matched query "${query}" to group "${fuzzyMatch.chat_title}" (${fuzzyMatch.chat_id})`);
+            const messages = getRecentGroupMessages(fuzzyMatch.chat_id, safeHours);
+            if (messages.length > 0) {
+                let transcript = `Transcript for group "${fuzzyMatch.chat_title}" (Found via name match for: "${query}", last ${safeHours} hours):\n\n`;
+                messages.slice(-100).forEach(msg => {
+                    const time = new Date(msg.timestamp + "Z").toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+                    transcript += `[${time}] ${msg.user_name}: ${msg.text}\n`;
+                });
+                return transcript;
+            } else {
+                return `Found group "${fuzzyMatch.chat_title}" (ID: ${fuzzyMatch.chat_id}) by name, but it has no messages in the last ${safeHours} hours.`;
+            }
+        }
+
+        // 3. No Title match? Try Keyword Search in message text
+        let sql = `
+            SELECT chat_id, chat_title, user_name, text, timestamp 
+            FROM group_logs 
+            WHERE text LIKE ? AND timestamp >= datetime('now', ?)
+        `;
+        const params: any[] = [`%${query}%`, `-${safeHours} hours`];
+        sql += " ORDER BY timestamp DESC LIMIT 50";
+        
+        const rows = database.prepare(sql).all(...params) as any[];
+
+        if (rows.length > 0) {
+            let response = `Found ${rows.length} keyword matches for "${query}" in group logs:\n\n`;
+            rows.forEach(r => {
+                const time = new Date(r.timestamp + "Z").toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+                response += `[${time}] [${r.chat_title}] ${r.user_name}: ${r.text}\n`;
+            });
+            return response;
+        }
+
+        return `No matches (neither by group name nor by message content) found for "${query}" in the last ${safeHours} hours.\n\n` + 
+               "Available Groups: " + allGroups.map(g => `"${g.chat_title}"`).join(", ");
+    }
+
+    // 4. Default Fallback: List all active groups
+    if (allGroups.length === 0) {
+        return "No group chats have been recorded yet. The bot needs to see messages in a group first.";
+    }
     
-    let res = "Available Group Chats (Hint: Use 'query' to search all of them):\n";
-    groups.forEach(g => res += `- "${g.chat_title}" (ID: ${g.chat_id}) - ${g.message_count} messages\n`);
+    let res = "Available Group Chats (Mention a name to see transcript, or a keyword to search content):\n";
+    allGroups.forEach(g => res += `- "${g.chat_title}" (ID: ${g.chat_id}) - ${g.message_count} messages\n`);
     return res;
 }

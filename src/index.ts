@@ -1,48 +1,77 @@
+// Shim for Node.js environment compatibility (v2.26.x requirements)
+if (typeof (global as any).self === "undefined") {
+    (global as any).self = global;
+}
+
 import { config } from "./config.js";
+
 import { client, startClient } from "./bot.js";
-import { logInteraction } from "./logger.js";
 import { diagnostics } from "./diagnostics.js";
 import * as fs from "fs";
 import * as path from "path";
 
 const LOCK_FILE = path.join(process.cwd(), "save", "bot.lock");
 
-// ─── Singleton Lock ─────────────────────────────────────────────────────────
+let heartbeatInterval: NodeJS.Timeout | null = null;
 
 function acquireLock() {
     try {
         const fd = fs.openSync(LOCK_FILE, "wx");
-        fs.writeSync(fd, process.pid.toString());
+        const data = JSON.stringify({ pid: process.pid, heartbeat: Date.now() });
+        fs.writeSync(fd, data);
         fs.closeSync(fd);
     } catch (err: any) {
         if (err.code === "EEXIST") {
             try {
-                const pidStr = fs.readFileSync(LOCK_FILE, "utf-8");
-                const oldPid = parseInt(pidStr);
+                const content = fs.readFileSync(LOCK_FILE, "utf-8");
+                const lock = JSON.parse(content);
+                const oldPid = lock.pid;
+                const lastHeartbeat = lock.heartbeat;
+                const now = Date.now();
                 
-                // If the old PID is not running, overwrite the stale lock
-                if (!diagnostics.isProcessRunning(oldPid)) {
-                    console.log(`  🕯️ Stale lock file found (PID ${oldPid} not running). Overwriting...`);
-                    fs.writeFileSync(LOCK_FILE, process.pid.toString());
-                    return;
-                }
+                // If the old process is not running OR the heartbeat is stale (> 2 mins), take the lock
+                const isRunning = diagnostics.isProcessRunning(oldPid);
+                const isStale = (now - lastHeartbeat) > 120000;
 
-                console.error(`\n❌ ERROR: Another instance is already running (PID: ${oldPid}).`);
-            } catch {
-                console.error(`\n❌ ERROR: Another instance is already running.`);
+                if (!isRunning || isStale) {
+                    const reason = !isRunning ? `PID ${oldPid} not running` : `stale heartbeat`;
+                    console.log(`  🕯️ Stale lock file found (${reason}). Overwriting...`);
+                    fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: now }));
+                } else {
+                    console.error(`\n❌ ERROR: Another instance is already running (PID: ${oldPid}, Last Heartbeat: ${new Date(lastHeartbeat).toLocaleTimeString()}).`);
+                    console.error(`If you are sure it's dead, delete ${LOCK_FILE} and try again.`);
+                    process.exit(1);
+                }
+            } catch (pErr) {
+                console.error(`\n❌ ERROR: Corrupted lock file or another instance is running.`);
+                process.exit(1);
             }
-            console.error(`If you are sure it's dead, delete ${LOCK_FILE} and try again.`);
-            process.exit(1);
+            return;
         }
         throw err;
     }
+
+    // Start heartbeat
+    heartbeatInterval = setInterval(() => {
+        try {
+            fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: Date.now() }));
+        } catch (e) {
+            console.error("⚠️ Failed to update lock heartbeat:", e);
+        }
+    }, 30000);
 }
 
 function releaseLock() {
+    if (heartbeatInterval) clearInterval(heartbeatInterval);
     if (fs.existsSync(LOCK_FILE)) {
-        const pid = fs.readFileSync(LOCK_FILE, "utf-8");
-        if (pid === process.pid.toString()) {
-            fs.unlinkSync(LOCK_FILE);
+        try {
+            const content = fs.readFileSync(LOCK_FILE, "utf-8");
+            const lock = JSON.parse(content);
+            if (lock.pid === process.pid) {
+                fs.unlinkSync(LOCK_FILE);
+            }
+        } catch (e) {
+            // Ignore clean errors
         }
     }
 }
@@ -65,9 +94,7 @@ console.log(`  Allowed:    ${[...config.allowedUserIds].join(", ")}`);
 console.log(`  Mode:       Telegram MTProto userbot (long-polling)`);
 
 import { cleanupOldGroupMessages } from "./chat_logger.js";
-cleanupOldGroupMessages(7); // Keep last 7 days of group chat logs
-
-console.log();
+cleanupOldGroupMessages(7); 
 
 // ─── Graceful Shutdown ──────────────────────────────────────────────────────
 
@@ -97,12 +124,21 @@ process.on("unhandledRejection", (reason) => {
 
 import { startScheduler } from "./scheduler.js";
 import { startWebServer } from "./web-server.js";
+import { VoIPManager } from "./voip-manager.js";
 
 async function boot() {
     try {
         await startClient();
         startScheduler();
-        startWebServer();
+        startWebServer(client);
+
+        // Start autonomous model scouting
+        import("./orchestrator.js").then(m => m.startScoutingLoop(client));
+
+        // Start VoIP Sidecar in the background
+        VoIPManager.getInstance().startSidecar().catch(err => {
+            console.error("⚠️ [VOIP] Failed to auto-start sidecar:", err);
+        });
     } catch (err) {
         console.error("❌ Failed to start Gravity Claw:", err);
         process.exit(1);

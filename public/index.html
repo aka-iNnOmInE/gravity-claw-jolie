@@ -17,58 +17,138 @@
             --text-dim: #a0a0aa;
         }
 
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
         body {
             margin: 0;
-            padding: 0;
+            padding: 15px; /* Slightly reduced */
             font-family: 'Outfit', sans-serif;
             background-color: var(--bg);
             color: var(--text);
+            min-height: 100vh;
             display: flex;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
         }
 
-        .container {
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
             width: 100%;
-            max-width: 600px;
-            text-align: center;
-            padding: 20px;
+            margin: 0 auto;
+        }
+
+        @media (min-width: 1200px) {
+            .dashboard-grid {
+                grid-template-columns: 360px 800px minmax(360px, 1fr);
+                grid-template-rows: auto;
+                align-items: start;
+            }
+        }
+
+        .column-status, .column-interaction, .column-communication {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 100%;
+        }
+
+        .nested-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            width: 100%;
+        }
+
+        .widget {
+            background: rgba(22, 22, 26, 0.4);
+            backdrop-filter: blur(12px);
+            border-radius: 20px;
+            padding: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            position: relative;
+            cursor: default;
+            transition: box-shadow 0.3s, border-color 0.3s, transform 0.2s;
+            width: 100%; /* Default to full column width */
+            min-height: 100px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #interaction-zone {
+            min-height: 400px; /* Reduced for vertical fit */
+        }
+
+        .widget-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto; /* Ensure content inside widget can scroll */
+            padding-right: 5px; /* Space for scrollbar */
+        }
+
+        .resize-handle {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            width: 15px;
+            height: 15px;
+            cursor: nwse-resize;
+            background: linear-gradient(135deg, transparent 50%, var(--text-dim) 50%);
+            border-radius: 0 0 4px 0;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 10;
+        }
+
+        body.drag-enabled .resize-handle {
+            opacity: 0.5;
+        }
+
+        .widget-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            cursor: move;
+            user-select: none;
+        }
+
+        .widget.dragging {
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6), 0 0 20px var(--accent-glow);
+            border-color: var(--accent) !important; /* Force accent during drag */
+            border-style: dashed !important;
+            z-index: 1000;
         }
 
         h1 {
             font-weight: 600;
             letter-spacing: -1px;
-            margin-bottom: 40px;
+            margin: 0 0 15px 0;
             background: linear-gradient(135deg, #fff 0%, var(--accent) 100%);
             -webkit-background-clip: text;
             background-clip: text;
             -webkit-text-fill-color: transparent;
-        }
-
-        .status-badge {
-            display: inline-block;
-            padding: 6px 14px;
-            border-radius: 20px;
-            background: rgba(255, 255, 255, 0.05);
-            font-size: 0.8rem;
-            color: var(--text-dim);
-            margin-bottom: 2rem;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
         }
 
         .orb-container {
             position: relative;
             width: 200px;
             height: 200px;
-            margin: 0 auto 40px;
+            margin: 0 auto 20px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
 
+        /* Rest of existing orb styles... */
         .orb {
             width: 100px;
             height: 100px;
@@ -79,58 +159,31 @@
             cursor: pointer;
             z-index: 2;
         }
+        .orb.listening { transform: scale(1.3); background: #ff7675; animation: pulse 1.5s infinite; }
+        .orb.thinking { animation: rotate 2s linear infinite; border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; }
+        @keyframes pulse { 0% { transform: scale(1.3); } 50% { transform: scale(1.4); } 100% { transform: scale(1.3); } }
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-        .orb.listening {
-            transform: scale(1.3);
-            background: #ff7675;
-            box-shadow: 0 0 70px rgba(255, 118, 117, 0.5);
-            animation: pulse 1.5s infinite;
-        }
+        .visualizer { position: absolute; width: 180px; height: 180px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0.2; transition: all 0.3s; }
+        .listening .visualizer { opacity: 0.5; transform: scale(1.2); border-color: #ff7675; }
 
-        .orb.thinking {
-            animation: rotate 2s linear infinite;
-            border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%;
-        }
-
-        @keyframes pulse {
-            0% { transform: scale(1.3); }
-            50% { transform: scale(1.4); }
-            100% { transform: scale(1.3); }
-        }
-
-        @keyframes rotate {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-        }
-
-        .visualizer {
-            position: absolute;
-            width: 180px;
-            height: 180px;
-            border: 2px solid var(--accent);
-            border-radius: 50%;
-            opacity: 0.2;
-            transition: all 0.3s;
-        }
-
-        .listening .visualizer {
-            opacity: 0.5;
-            transform: scale(1.2);
-            border-color: #ff7675;
+        .output-shell {
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 18px;
+            padding: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.2);
+            min-height: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
         }
 
         #output {
-            min-height: 100px;
-            background: var(--card);
-            border-radius: 24px;
-            padding: 24px;
-            line-height: 1.6;
-            font-size: 1.1rem;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-            border: 1px solid rgba(255,255,255,0.05);
             opacity: 0;
-            transform: translateY(20px);
-            transition: all 0.5s;
+            transform: translateY(10px);
+            transition: opacity 0.5s, transform 0.5s;
         }
 
         #output.visible {
@@ -138,54 +191,113 @@
             transform: translateY(0);
         }
 
-        .user-text {
-            color: var(--text-dim);
-            font-size: 0.9rem;
-            margin-bottom: 12px;
-            font-style: italic;
+        .toolbar {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 2000;
         }
 
-        .controls {
-            margin-top: 2rem;
+        .tool-btn {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
             color: var(--text-dim);
-            font-size: 0.9rem;
+            padding: 8px 15px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            backdrop-filter: blur(5px);
+            transition: all 0.2s;
         }
 
-        kbd {
-            background: #333;
+        .tool-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .tool-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+
+        /* Mini Switch Styles */
+        .switch-mini { position: relative; display: inline-block; width: 34px; height: 18px; }
+        .switch-mini input { opacity: 0; width: 0; height: 0; }
+        .slider-mini { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(255,255,255,0.1); transition: .4s; border-radius: 18px; }
+        .slider-mini:before { position: absolute; content: ""; height: 12px; width: 12px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider-mini { background-color: var(--accent); }
+        input:checked + .slider-mini:before { transform: translateX(16px); }
+
+        .tool-btn-mini {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: var(--text-dim);
             padding: 2px 6px;
-            border-radius: 4px;
-            font-family: monospace;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tool-btn-mini:hover { background: rgba(255,255,255,0.1); color: #fff; border-color: var(--accent); }
+        .tool-btn-mini.active { background: var(--accent); color: #fff; }
+
+        /* Classic Audio Player Buttons */
+        .audio-control-btn {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.1);
             color: #fff;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
         }
 
-        /* Persistent Report Box */
+        .audio-control-btn:hover {
+            transform: scale(1.1);
+            background: rgba(255,255,255,0.15);
+            border-color: var(--accent);
+            box-shadow: 0 0 15px var(--accent-glow);
+        }
+
+        .audio-control-btn:active {
+            transform: scale(0.95);
+        }
+
+        #btn-play-pause.playing {
+            background: var(--accent);
+            color: #000;
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        #btn-stop:hover {
+            background: #ff7675;
+            color: #fff;
+            box-shadow: 0 0 15px rgba(255, 118, 117, 0.4);
+        }
+
         #report-box {
             position: fixed;
             top: 20px;
-            left: 5%; /* Fallback for small screens */
-            left: calc(50% - min(45%, 250px)); /* Centers the max-500px box */
-            width: 90%;
-            max-width: 500px;
+            right: 20px;
+            width: 400px;
             background: rgba(22, 22, 26, 0.95);
             backdrop-filter: blur(10px);
             border: 1px solid var(--accent);
             border-radius: 20px;
             padding: 20px;
             box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-            z-index: 100;
+            z-index: 1500;
             opacity: 0;
             pointer-events: none;
-            transition: opacity 0.4s, transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            text-align: left;
-            max-height: 70vh;
+            transition: opacity 0.4s;
+            max-height: 80vh;
             overflow-y: auto;
         }
-
-        #report-box.visible {
-            opacity: 1;
-            pointer-events: all;
-        }
+        #report-box.visible { opacity: 1; pointer-events: all; }
 
         #report-box h2 {
             margin-top: 0;
@@ -214,30 +326,424 @@
             white-space: pre-wrap;
             color: var(--text);
         }
+
+        /* Glassmorphism Classes */
+        .glass-widget {
+            background: rgba(255, 255, 255, 0.03) !important;
+            backdrop-filter: blur(12px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37) !important;
+        }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding: 8px 12px;
+            background: rgba(255,255,255,0.02);
+            border-radius: 12px;
+        }
+
+        .metric-title {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+
+        .metric-value {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+
+        .pulse-dot.green { background: #55efc4; box-shadow: 0 0 10px #55efc4; }
+        .pulse-dot.yellow { background: #fdcb6e; box-shadow: 0 0 10px #fdcb6e; }
+        .pulse-dot.red { background: #ff7675; box-shadow: 0 0 10px #ff7675; }
+
+        /* Stability Monitoring Styles */
+        .stability-monitor {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .progress-container {
+            margin-bottom: 12px;
+        }
+
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin-bottom: 5px;
+            text-transform: uppercase;
+        }
+
+        .progress-bar-bg {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            transition: width 0.3s ease, background 0.3s ease;
+        }
+
+        .progress-bar-fill.warning { background: #fdcb6e; }
+        .progress-bar-fill.critical { background: #ff7675; }
+
+        #stability-alert {
+            display: none;
+            background: rgba(255, 118, 117, 0.1);
+            border: 1px solid #ff7675;
+            color: #ff7675;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            margin-top: 15px;
+            line-height: 1.4;
+        }
+
+        #stability-alert strong { display: block; margin-bottom: 4px; }
+
+        /* Unified Layout Menu */
+        .layout-controls-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+
+        .tool-submenu {
+            position: absolute;
+            bottom: calc(100% + 15px);
+            right: 0;
+            background: rgba(22, 22, 26, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 12px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 200px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.5);
+            z-index: 2001;
+            transform: translateY(10px);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            opacity: 0;
+        }
+
+        .tool-submenu.visible {
+            display: flex;
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .tool-submenu .tool-btn {
+            width: 100%;
+            text-align: left;
+            justify-content: flex-start;
+            background: rgba(255,255,255,0.03);
+            border-color: rgba(255,255,255,0.05);
+        }
+
+        .tool-submenu .tool-btn:hover {
+            background: var(--accent-glow);
+            border-color: var(--accent);
+        }
+
+        .tool-submenu .menu-label {
+            font-size: 0.65rem;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+            padding-left: 5px;
+        }
+
+        /* Activity Chart Styles */
+        .activity-chart {
+            width: 100%;
+            height: 80px;
+            display: flex;
+            align-items: flex-end;
+            gap: 2px;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .activity-bar {
+            flex: 1;
+            background: var(--accent);
+            opacity: 0.3;
+            border-radius: 1px 1px 0 0;
+            transition: height 0.3s ease, opacity 0.3s;
+            min-height: 2px;
+        }
+        .activity-bar:hover {
+            opacity: 1;
+            background: #fff;
+        }
+        .activity-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.55rem;
+            color: var(--text-dim);
+            margin-top: 5px;
+            text-transform: uppercase;
+        }
     </style>
 </head>
 <body>
-    <div id="report-box">
-        <h2><span>System Information</span> <span class="close-report" onclick="closeReport()">&times;</span></h2>
+    <div id="report-box" class="widget">
+        <div class="widget-header">
+            <span>System Protokoll</span>
+            <span class="close-report" onclick="closeReport()">&times;</span>
+        </div>
         <div id="report-content"></div>
+        <div class="resize-handle"></div>
     </div>
 
-    <div class="container">
-        <div class="status-badge" id="conn-status">📡 Initialisiere Verbindung...</div>
-        <h1>Jolie Live</h1>
+    <h1>Jolie Live</h1>
 
-        <div class="orb-container" id="orb-box">
-            <div class="visualizer"></div>
-            <div class="orb" id="mic-btn"></div>
+    <div class="dashboard-grid">
+        <!-- Column 1: Status & Strategy -->
+        <div class="column-status" style="display: flex; flex-direction: column; gap: 15px;">
+            <div id="manager-dashboard" class="widget">
+                <div class="widget-header">
+                    <h3 style="font-size: 0.85rem; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; margin: 0;">🛠️ Manager Dashboard</h3>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr; gap: 10px; font-size: 0.8rem;">
+                    <div class="stat-card">
+                        <div style="color: var(--text-dim); font-size: 0.65rem; text-transform: uppercase;">Activity & Instance</div>
+                        <div id="dash-task" style="font-weight: 600;">Ready...</div>
+                    </div>
+                    <div class="stat-card">
+                        <div style="color: var(--text-dim); font-size: 0.65rem; text-transform: uppercase;">Modell & Status</div>
+                        <div id="dash-status">Online</div>
+                    </div>
+                </div>
+
+                <div id="cron-container" style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px;">
+                    <h4 style="font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; margin: 0 0 8px 0;">⏰ Jobs</h4>
+                    <ul id="cron-list" style="margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--text); max-height: 80px; overflow-y: auto;">
+                        <li style="color: var(--text-dim); font-style: italic;">Loading schedule...</li>
+                    </ul>
+                </div>
+
+                <div class="stability-monitor" style="margin-top: 10px; padding-top: 10px;">
+                    <div class="progress-container">
+                        <div class="progress-label" style="font-size: 0.7rem;">
+                            <span>🧠 Memory</span>
+                            <span id="memory-val">0%</span>
+                        </div>
+                        <div class="progress-bar-bg">
+                            <div id="memory-bar" class="progress-bar-fill"></div>
+                        </div>
+                    </div>
+                    <div class="progress-container">
+                        <div class="progress-label" style="font-size: 0.7rem;">
+                            <span>⚙️ Steps</span>
+                            <span id="step-val">0 / 15</span>
+                        </div>
+                        <div class="progress-bar-bg">
+                            <div id="step-bar" class="progress-bar-fill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="plan-container" style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px;">
+                    <h4 style="font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; margin: 0 0 8px 0;">📓 Plan</h4>
+                    <ul id="plan-list" style="margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--text);">
+                        <li style="color: var(--text-dim); font-style: italic;">No active plan.</li>
+                    </ul>
+                </div>
+                
+                <div id="stability-alert" style="margin-top: 10px; padding: 8px;">
+                    <span id="alert-text">Warning: Capacity.</span>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
+
+            <div id="economy-widget" class="widget">
+                <div class="widget-header">
+                    <h3 style="font-size: 0.85rem; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; margin: 0;">💰 Economy</h3>
+                </div>
+                <div class="economy-container" style="display: grid; grid-template-columns: 1fr; gap: 8px; font-size: 0.8rem; color: var(--text);">
+                    <div class="stat-item" style="display: flex; justify-content: space-between;">
+                        <span class="label" style="color: var(--text-dim);">Balance:</span>
+                        <span id="credits-value" class="value" style="font-weight: 600;">$0.00</span>
+                    </div>
+                    <div class="stat-item" style="display: flex; justify-content: space-between;">
+                        <span id="active-model-name" class="value" style="font-weight: 600; font-size: 0.7rem; opacity: 0.8;">Loading...</span>
+                    </div>
+                    <div id="active-model-prices" style="font-size: 0.7rem; color: var(--text-dim); display: flex; justify-content: space-between;">
+                        <span>In: <span id="active-in-price" style="color: var(--text);">$0.00</span></span>
+                        <span>Out: <span id="active-out-price" style="color: var(--text);">$0.00</span></span>
+                    </div>
+                    <div class="budget-controls" style="margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 8px;">
+                        <div style="font-size: 0.65rem; color: var(--accent); margin-bottom: 5px;">🛑 PREIS-LOCKED</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <input type="number" id="max-input-price" step="0.1" style="background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 4px; padding: 2px 5px; font-size: 0.75rem;">
+                            <input type="number" id="max-output-price" step="0.1" style="background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 4px; padding: 2px 5px; font-size: 0.75rem;">
+                        </div>
+                        <button id="update-budget" style="width: 100%; margin-top: 5px; background: var(--accent); color: #000; border: none; border-radius: 4px; padding: 4px; font-size: 0.7rem; font-weight: 600; cursor: pointer;">Lock</button>
+                    </div>
+                    <div id="model-history-container" style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 8px;">
+                        <div style="font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; margin-bottom: 5px;">🕒 Last Models</div>
+                        <div id="model-history-list" style="display: flex; flex-wrap: wrap; gap: 4px;">
+                            <span style="font-size: 0.6rem; color: var(--text-dim); font-style: italic;">No history...</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
+
+            <div id="activity-monitor" class="widget glass-widget">
+                <div class="widget-header">
+                    <h3 style="font-size: 0.85rem; color: var(--accent); text-transform: uppercase;">📈 Activity (24h)</h3>
+                </div>
+                <div class="activity-container">
+                    <div id="activity-chart" class="activity-chart">
+                        <!-- Bars injected via JS -->
+                    </div>
+                    <div class="activity-labels">
+                        <span id="start-time">-24h</span>
+                        <span style="opacity: 0.5;">Workload</span>
+                        <span id="end-time">Now</span>
+                    </div>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
+
+            <div id="health-widget" class="widget glass-widget">
+                <div class="widget-header">
+                    <h3 style="font-size: 0.85rem; color: var(--accent); text-transform: uppercase;">🏥 Health</h3>
+                </div>
+                <div class="health-container">
+                    <div class="metric-row" style="padding: 5px 10px; margin-bottom: 8px;">
+                        <span class="metric-title">Latency</span>
+                        <span class="metric-value" style="font-size: 0.8rem;"><span class="pulse-dot green" id="latency-dot"></span><span id="latency-val">-- ms</span></span>
+                    </div>
+                    <div class="metric-row" style="padding: 5px 10px; margin-bottom: 8px;">
+                        <span class="metric-title">Uptime</span>
+                        <span id="uptime-val" class="metric-value" style="font-size: 0.8rem;">0s</span>
+                    </div>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
         </div>
 
-        <div id="output">
-            <div class="user-text" id="user-display"></div>
-            <div id="ai-display">...</div>
+        <!-- Column 2: Interaction -->
+        <div class="column-interaction" style="display: flex; flex-direction: column; gap: 15px;">
+            <div id="interaction-zone" class="widget">
+                <div class="widget-header">
+                    <h3 style="font-size: 0.9rem; color: var(--accent); text-transform: uppercase;">🗨️ Communication</h3>
+                </div>
+                <div class="widget-content">
+                    <div class="output-shell" style="min-height: 180px;">
+                        <div id="output" style="text-align: center;">
+                            <div class="user-text" id="user-display" style="font-style: italic; color: var(--text-dim); margin-bottom: 10px; font-size: 0.85rem;"></div>
+                            <div id="ai-display" style="font-size: 1.1rem; line-height: 1.5;">Ready.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
+
+            <div id="voice-widget" class="widget">
+                <div class="widget-header">
+                    <div class="status-badge" id="conn-status" style="font-size: 0.7rem; color: var(--text-dim);">📡 Online</div>
+                </div>
+                <div class="widget-content" style="text-align: center; padding: 10px 0;">
+                    <div class="orb-container" id="orb-box" style="width: 120px; height: 120px; margin-bottom: 10px;">
+                        <div class="visualizer" style="width: 110px; height: 110px;"></div>
+                        <div class="orb" id="mic-btn" style="width: 70px; height: 70px;"></div>
+                    </div>
+                    <div class="controls" style="color: var(--text-dim); font-size: 0.65rem;">
+                        <kbd>SPACE</kbd> to Speak
+                    </div>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
         </div>
 
-        <div class="controls">
-            Halte <kbd>Leertaste</kbd> oder klicke den Orb zum Sprechen
+        <!-- Column 3: History & Tools -->
+        <div class="column-communication" style="display: flex; flex-direction: column; gap: 15px;">
+            <div id="chat-widget" class="widget" style="height: 450px;">
+                <div class="widget-header">
+                    <h3 style="font-size: 0.85rem;">💬 Chat (Live)</h3>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div id="audio-controls" style="display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.3); padding: 4px 10px; border-radius: 12px;">
+                            <button id="btn-play-pause" class="audio-control-btn" style="width: 28px; height: 28px; font-size: 0.8rem;">▶️</button>
+                            <button id="btn-stop" class="audio-control-btn" style="width: 28px; height: 28px; font-size: 0.7rem;">⏹️</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="chat-log" style="flex: 1; overflow-y: auto; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 10px; margin-bottom: 10px; font-size: 0.85rem; display: flex; flex-direction: column; gap: 8px;"></div>
+                <div id="chat-input-area" style="display: flex; gap: 8px;">
+                    <input type="text" id="chat-input" placeholder="Message..." style="flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 6px 12px; border-radius: 15px; font-size: 0.85rem; outline: none;">
+                    <button id="chat-send" style="background: var(--accent); color: #000; border: none; padding: 6px 12px; border-radius: 15px; cursor: pointer; font-size: 0.8rem; font-weight: 600;">Send</button>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
+
+            <div class="nested-grid">
+                <div id="channel-monitor" class="widget" style="min-height: 180px;">
+                    <div class="widget-header">
+                        <h4 style="font-size: 0.75rem; color: var(--accent); margin: 0;">📡 Channels</h4>
+                    </div>
+                    <div id="channel-list" style="font-size: 0.7rem;"></div>
+                    <div class="resize-handle"></div>
+                </div>
+                <div id="skills-widget" class="widget" style="min-height: 180px;">
+                    <div class="widget-header">
+                        <h4 style="font-size: 0.75rem; color: var(--accent); margin: 0;">🧬 Skills</h4>
+                    </div>
+                    <div id="skills-list" style="font-size: 0.7rem;"></div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="toolbar">
+        <a href="docs.html" target="_blank" class="tool-btn" style="text-decoration: none; display: flex; align-items: center; gap: 5px; color: var(--text-dim);">
+            <span>📚 Docs</span>
+        </a>
+        <div class="layout-controls-wrapper">
+            <div id="layout-submenu" class="tool-submenu">
+                <div class="menu-label">Modus & Ordnung</div>
+                <button class="tool-btn" id="toggle-drag">🔓 Customize Layout</button>
+                <button class="tool-btn" id="apply-default" style="color: #a29bfe;">🚀 Load Default Layout</button>
+                
+                <div class="menu-label" style="margin-top: 8px;">🌟 Favorit (Gold-Standard)</div>
+                <div style="display: flex; gap: 5px;">
+                    <button class="tool-btn" id="save-fav" style="font-size: 0.75rem; flex: 1;">Speichern</button>
+                    <button class="tool-btn" id="restore-fav" style="font-size: 0.75rem; flex: 1;">Laden</button>
+                </div>
+                
+                <div class="menu-label" style="margin-top: 8px;">🔬 Test-Labor (Sandbox)</div>
+                <div style="display: flex; gap: 5px;">
+                    <button class="tool-btn" id="save-test" style="font-size: 0.75rem; flex: 1;">Sichern</button>
+                    <button class="tool-btn" id="restore-test" style="font-size: 0.75rem; flex: 1;">Laden</button>
+                </div>
+            </div>
+            <button class="tool-btn active" id="toggle-layout-menu" style="font-weight: 600; border-width: 2px;">🎮 Control Layout</button>
         </div>
     </div>
 

@@ -12,7 +12,8 @@ function requireEnv(name: string): string {
     return value;
 }
 
-function parseUserIds(raw: string): Set<number> {
+function parseIds(raw: string | undefined): Set<number> {
+    if (!raw) return new Set();
     const ids = raw
         .split(",")
         .map((s) => s.trim())
@@ -20,12 +21,7 @@ function parseUserIds(raw: string): Set<number> {
         .map(Number);
 
     if (ids.some(isNaN)) {
-        console.error(`❌ ALLOWED_USER_IDS must be comma-separated numbers.`);
-        process.exit(1);
-    }
-
-    if (ids.length === 0) {
-        console.error(`❌ ALLOWED_USER_IDS must contain at least one user ID.`);
+        console.error(`❌ IDs must be comma-separated numbers. Got: ${raw}`);
         process.exit(1);
     }
 
@@ -50,14 +46,31 @@ export const config = {
     groqApiKey: requireEnv("GROQ_API_KEY"),
 
     /** Set of Telegram user IDs allowed to interact with the bot */
-    allowedUserIds: parseUserIds(requireEnv("ALLOWED_USER_IDS")),
+    allowedUserIds: parseIds(requireEnv("ALLOWED_USER_IDS")),
+
+    /** Set of Telegram chat IDs where the bot is allowed to react (can be private or group) */
+    allowedChatIds: parseIds(process.env.ALLOWED_CHAT_IDS),
+
+    /** NEW: Groups to monitor for reading only (No unsolicited posting) */
+    monitoredGroupIds: parseIds(process.env.MONITORED_GROUP_IDS),
+
+    /** NEW: Authorized newsletter recipients */
+    newsletterRecipientIds: parseIds(process.env.NEWSLETTER_RECIPIENT_IDS),
 
     /** Max iterations the agent loop can run before force-stopping */
     maxAgentIterations: Number(process.env.MAX_AGENT_ITERATIONS) || 15,
 
     /** Model to use (OpenRouter format) */
-    model: process.env.OPENROUTER_MODEL || "arcee-ai/trinity-large-preview:free",
+    model: process.env.OPENROUTER_MODEL || "anthropic/claude-3.5-haiku",
 
     /** TTS enabled by default? */
     ttsEnabledDefault: process.env.TTS_ENABLED_DEFAULT === "true",
-} as const;
+};
+
+// ─── Startup Diagnostics ───────────────────────────────────────────────────
+console.log("  🔍 Config Loaded:");
+console.log(`     API_ID:      ${config.telegramApiId ? "SET ✅" : "MISSING ❌"}`);
+console.log(`     Allowed IDs: ${[...config.allowedUserIds].join(", ")}`);
+console.log(`     Allowed Ch:  ${[...config.allowedChatIds].join(", ")}`);
+console.log(`     Session:     ${config.telegramSession ? "SET ✅" : "MISSING (Login Required)"}`);
+

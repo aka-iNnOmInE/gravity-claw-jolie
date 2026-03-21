@@ -2,103 +2,186 @@ import express from "express";
 import http from "http";
 import { Server } from "socket.io";
 import path from "path";
+import fs from "fs";
 import { transcribeAudio, generateAudio } from "./llm.js";
 import { runAgent } from "./agent.js";
-import { client } from "./bot.js";
-import { logInteraction } from "./logger.js";
 import { config } from "./config.js";
+import { globalUserSettings, saveSettings } from "./settings.js";
+import { dashEvents } from "./dash-events.js";
+import { modelsManager } from "./models_manager.js";
+import { processInteraction, modelHistory } from "./orchestrator.js";
+import { MaintenanceManager } from "./maintenance_manager.js";
+import { TelegramClient } from "telegram";
+import { diagnostics } from "./diagnostics.js";
+import { getOpenRouterAnalytics } from "./tools/manage-models.js";
+import { activityManager } from "./activity_manager.js";
 
-export function startWebServer() {
+let ioServer: Server | null = null;
+
+// The emitDashUpdate now happens via dashEvents.on elsewhere or we can keep the helper 
+// but it's better to just use the one from dash-events.ts everywhere.
+// For backward compatibility within this file if needed:
+export function emitDashUpdate(data: any) {
+    if (ioServer) ioServer.emit("dash_update", data);
+}
+
+export function startWebServer(client: TelegramClient) {
     const app = express();
     const server = http.createServer(app);
-    const io = new Server(server);
+    ioServer = new Server(server);
+    const io = ioServer;
 
     const PORT = 3000;
     const PUBLIC_DIR = path.join(process.cwd(), "public");
 
     app.use(express.static(PUBLIC_DIR));
     
-    // 💓 Health-Check Endpoint for Watchdog
-    // 💓 Health-Check Endpoint for Watchdog (Checks local + Telegram)
+    // Listen to internal dashboard events and broadcast to web clients
+    dashEvents.on("dash_update", (data) => {
+        if (ioServer) ioServer.emit("dash_update", data);
+    });
+
     app.get("/health", (req, res) => {
         if (!client || !client.connected) {
-            console.warn("  🏥 Health-Check: Telegram Disconnected");
             return res.status(503).send("Telegram Disconnected");
         }
-        // console.log("  🏥 Health-Check: OK"); // Keep it silent unless debugging
         res.status(200).send("OK");
     });
 
     io.on("connection", (socket) => {
         console.log("🌐 [WEB] New client connected");
 
-        // Send initial state
         socket.emit("system_status", { 
             telegramOnline: client && client.connected 
         });
 
-        socket.on("voice_input", async (data: { audio: string; format: string }) => {
-            console.log("🎙️ [WEB] Received voice input");
-            
+        // Emit initial settings
+        const uid = Object.keys(globalUserSettings)[0] as unknown as number;
+        if (uid && globalUserSettings[uid]) {
+            socket.emit("budget_sync", {
+                input: globalUserSettings[uid].maxInputPrice,
+                output: globalUserSettings[uid].maxOutputPrice,
+                syncEnabled: globalUserSettings[uid].telegramSyncEnabled,
+                budgetLocked: globalUserSettings[uid].budgetLocked
+            });
+        }
+
+        // Emit initial activity data
+        socket.emit("activity_sync", { data: activityManager.get24hActivity() });
+
+        // Emit initial model history
+        socket.emit("dash_update", { modelHistory });
+
+        socket.on("chat_input", async (data: { text: string }) => {
+            console.log(`💬 [WEB] Received chat input: "${data.text}"`);
             try {
-                // 1. Transcribe
-                const text = await transcribeAudio(data.audio, data.format);
-                socket.emit("transcription", { text });
-
-                if (!text) return;
-
                 const primaryUserId = Array.from(config.allowedUserIds)[0] || 0;
-                logInteraction({
+                const settings = globalUserSettings[primaryUserId];
+                
+                // 1. Process via Unified Orchestrator
+                const agentResponse = await processInteraction({
+                    chatId: primaryUserId,
                     userId: primaryUserId,
                     userName: "Web User",
-                    role: "user",
-                    text: `[Web Voice] ${text}`,
+                    text: data.text,
+                    source: "web",
+                    client
                 });
 
-                // 2. Run agent
-                const agentResponse = await runAgent(primaryUserId, text);
-
-                logInteraction({
-                    userId: primaryUserId,
-                    userName: "Web User",
-                    role: "assistant",
-                    text: agentResponse.text,
-                    modelId: agentResponse.modelId,
-                });
-
-                // 3. Generate Audio for response (use speech-version if available)
-                const speechText = agentResponse.speech || agentResponse.text;
-                const audioBuffer = await generateAudio(speechText);
-                const audioBase64 = audioBuffer.toString("base64");
-
-                // 4. Send back as text + audio
+                // 3. Emit response to Dashboard
                 socket.emit("agent_response", {
                     text: agentResponse.text,
-                    audio: audioBase64,
                     modelId: agentResponse.modelId,
                     speech: agentResponse.speech
                 });
 
             } catch (error: any) {
-                console.error("❌ [WEB] Processing error:", error);
+                console.error("❌ [WEB] Chat error:", error);
                 socket.emit("error", { message: error.message });
             }
         });
 
-        socket.on("disconnect", () => {
-            console.log("🌐 [WEB] Client disconnected");
+        socket.on("toggle_telegram_sync", (data: { enabled: boolean }) => {
+            const uid = Object.keys(globalUserSettings)[0] as unknown as number;
+            if (uid) {
+                if (!globalUserSettings[uid]) globalUserSettings[uid] = { ttsEnabled: true };
+                globalUserSettings[uid].telegramSyncEnabled = data.enabled;
+                saveSettings();
+                console.log(`🔄 Telegram Sync ${data.enabled ? 'Enabled' : 'Disabled'} for user ${uid}`);
+            }
+        });
+        socket.on("toggle_budget_lock", (data: { locked: boolean }) => {
+            const uid = Object.keys(globalUserSettings)[0] as unknown as number;
+            if (uid && globalUserSettings[uid]) {
+                globalUserSettings[uid].budgetLocked = data.locked;
+                saveSettings();
+                console.log(`🔒 Budget Lock ${data.locked ? 'Active' : 'Inactive'} for user ${uid}`);
+            }
+        });
+
+
+        socket.on("set_budget", (data: { input: number; output: number; userId?: number }) => {
+            if (data.input < 0 || data.output < 0) return;
+            const uid = data.userId || Object.keys(globalUserSettings)[0] as unknown as number;
+            if (!globalUserSettings[uid]) globalUserSettings[uid] = { ttsEnabled: true };
+            
+            globalUserSettings[uid].maxInputPrice = data.input;
+            globalUserSettings[uid].maxOutputPrice = data.output;
+            globalUserSettings[uid].budgetLocked = true;
+            saveSettings();
+            
+            const bestModel = modelsManager.getBestModel(new Set(), false, uid);
+            const modelInfo = bestModel ? modelsManager.getModelInfo(bestModel) : null;
+            
+            io.emit("dash_update", {
+                credits: modelsManager.getCredits(),
+                activeModel: bestModel || "None",
+                activeModelPrices: modelInfo ? { input: modelInfo.inputPrice || 0, output: modelInfo.outputPrice || 0 } : { input: 0, output: 0 }
+            });
+        });
+
+        socket.on("voice_input", async (data: { audio: string; format: string }) => {
+            console.log(`🎙️ [WEB] Received voice input (${data.format}, ${Math.round(data.audio.length / 1024)} KB)`);
+            try {
+                const text = await transcribeAudio(data.audio, data.format);
+                socket.emit("transcription", { text });
+                if (!text) return;
+
+                const primaryUserId = Array.from(config.allowedUserIds)[0] || 0;
+                const agentResponse = await processInteraction({
+                    chatId: primaryUserId,
+                    userId: primaryUserId,
+                    userName: "Web User (Voice)",
+                    text: text,
+                    source: "web",
+                    client
+                });
+
+                const speechText = agentResponse.speech || agentResponse.text;
+                const audioBuffer = await generateAudio(speechText);
+                
+                socket.emit("agent_response", {
+                    text: agentResponse.text,
+                    audio: audioBuffer.toString("base64"),
+                    modelId: agentResponse.modelId,
+                    speech: agentResponse.speech
+                });
+            } catch (error: any) {
+                console.error("❌ [WEB] Voice error:", error);
+                socket.emit("error", { message: error.message });
+            }
         });
     });
+
+    // 4. Start/Update Maintenance Manager with IO server
+    MaintenanceManager.getInstance().start(client, io);
+
+    // 5. Periodic Activity Refresh (Every 10 min)
+    setInterval(() => {
+        if (ioServer) ioServer.emit("activity_sync", { data: activityManager.get24hActivity() });
+    }, 10 * 60 * 1000);
 
     server.listen(PORT, () => {
         console.log(`\n🚀 [WEB] Interface is running at http://localhost:${PORT}`);
-        console.log(`📡 [WEB] Ready for live voice interaction!\n`);
     });
-
-    // 📡 Broadcast Telegram status to all clients periodically
-    setInterval(() => {
-        io.emit("system_status", { 
-            telegramOnline: client && client.connected 
-        });
-    }, 5000);
 }

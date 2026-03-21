@@ -20,10 +20,36 @@ class DiagnosticsManager {
      */
     trace(module: string, step: number | string, message: string, data?: any) {
         const timestamp = new Date().toISOString();
-        const entry = `[${timestamp}] [${module.toUpperCase()}_Trace_${step}] ${message}${data ? ' | Data: ' + JSON.stringify(data) : ''}\n`;
+        let dataStr = "";
+        if (data) {
+            try {
+                // Safe stringify to prevent circular reference errors or extreme blocking
+                const cache = new Set();
+                dataStr = " | Data: " + JSON.stringify(data, (key, value) => {
+                    if (typeof value === 'object' && value !== null) {
+                        if (cache.has(value)) return "[Circular]";
+                        cache.add(value);
+                    }
+                    // Limit string length in data fields
+                    if (typeof value === "string" && value.length > 500) return value.substring(0, 500) + "...";
+                    return value;
+                });
+            } catch (e) {
+                dataStr = " | Data: [Serialization Error]";
+            }
+        }
         
-        console.log(`  🔍 ${entry.trim()}`);
-        fs.appendFileSync(DIAG_LOG, entry);
+        const entry = `[${timestamp}] [${module.toUpperCase()}_Trace_${step}] ${message}${dataStr}\n`;
+        
+        // Log to console for real-time monitoring
+        console.log(`  🔍 ${entry.trim().substring(0, 200)}${entry.length > 200 ? "..." : ""}`);
+        
+        try {
+            // Use synchronous write still to ensure trace is flushed, but wrap in try-catch to prevent crash
+            fs.appendFileSync(DIAG_LOG, entry);
+        } catch (e) {
+            console.warn("  ⚠️ [DIAG] Trace write failed (Log file might be locked):", e instanceof Error ? e.message : e);
+        }
     }
 
     /**
@@ -36,7 +62,7 @@ class DiagnosticsManager {
     /**
      * Scans the system for all running node.exe processes (Windows).
      */
-    getProcessAudit(): { count: number; pids: number[] } {
+    getProcessAudit(): { count: number; pids: number[]; namedPids: { pid: number; name: string }[] } {
         try {
             const output = execSync('tasklist /FI "IMAGENAME eq node.exe" /FO CSV /NH', { encoding: "utf-8" });
             const lines = output.trim().split("\n").filter(l => l.includes("node.exe"));
@@ -45,9 +71,16 @@ class DiagnosticsManager {
                 return parseInt(parts[1]);
             }).filter(pid => !isNaN(pid));
             
-            return { count: pids.length, pids };
-        } catch {
-            return { count: 1, pids: [process.pid] };
+            const currentPid = process.pid;
+            const namedPids = pids.map(pid => ({
+                pid,
+                name: pid === currentPid ? "Main Bot (Active)" : "Others (Stale/Sidecar)"
+            }));
+
+            return { count: pids.length, pids, namedPids };
+        } catch (err) {
+            console.warn("  ⚠️ [DIAG] Process audit failed:", err instanceof Error ? err.message : err);
+            return { count: 0, pids: [], namedPids: [] };
         }
     }
 
@@ -72,6 +105,43 @@ class DiagnosticsManager {
         
         // Give time for file write before exit
         setTimeout(() => process.exit(1), 500);
+    }
+    /**
+     * Returns a logger object compatible with GramJS.
+     */
+    getGramJSLogger(): any {
+        const parent = this;
+        return {
+            log: (level: string, message: string) => {
+                // Only log to file to prevent console spam
+                const timestamp = new Date().toISOString();
+                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_${level.toUpperCase()}] ${message}\n`);
+                
+                // Only log errors to console
+                if (level === "error") {
+                    console.error(`  ❌ [GRAMJS_ERROR] ${message}`);
+                }
+            },
+            debug: (message: string) => {
+                const timestamp = new Date().toISOString();
+                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_DEBUG] ${message}\n`);
+            },
+            info: (message: string) => {
+                const timestamp = new Date().toISOString();
+                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_INFO] ${message}\n`);
+            },
+            warn: (message: string) => {
+                const timestamp = new Date().toISOString();
+                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_WARN] ${message}\n`);
+            },
+            error: (message: string) => {
+                const timestamp = new Date().toISOString();
+                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_ERROR] ${message}\n`);
+                console.error(`  ❌ [GRAMJS_ERROR] ${message}`);
+            },
+            canSend: (level: string) => true,
+            isLevelEnabled: (level: string) => true,
+        };
     }
 }
 

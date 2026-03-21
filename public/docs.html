@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jolie | Documentation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-glow: rgba(99, 102, 241, 0.5);
+            --bg: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --border: rgba(255, 255, 255, 0.1);
+            --text-main: #f1f5f9;
+            --text-dim: #94a3b8;
+            --accent: #818cf8;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background: var(--bg);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.15) 0, transparent 50%);
+            color: var(--text-main);
+            font-family: 'Inter', sans-serif;
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 280px;
+            height: 100vh;
+            position: fixed;
+            left: 0;
+            top: 0;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--border);
+            padding: 2rem;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--accent);
+        }
+
+        .nav-list {
+            list-style: none;
+        }
+
+        .nav-item {
+            margin-bottom: 0.5rem;
+        }
+
+        .nav-link {
+            display: block;
+            padding: 0.75rem 1rem;
+            color: var(--text-dim);
+            text-decoration: none;
+            border-radius: 12px;
+            transition: all 0.3s ease;
+            font-size: 0.95rem;
+        }
+
+        .nav-link:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .nav-link.active {
+            color: white;
+            background: var(--primary);
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        /* Main Content */
+        main {
+            flex: 1;
+            margin-left: 280px;
+            padding: 4rem;
+            max-width: 1200px;
+        }
+
+        .hero {
+            margin-bottom: 4rem;
+        }
+
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 3rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            background: linear-gradient(to right, #fff, var(--accent));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            color: var(--text-dim);
+            font-size: 1.25rem;
+            max-width: 700px;
+        }
+
+        section {
+            padding: 3rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        h2::before {
+            content: '';
+            width: 4px;
+            height: 24px;
+            background: var(--primary);
+            border-radius: 4px;
+        }
+
+        p {
+            margin-bottom: 1.5rem;
+            color: var(--text-dim);
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .card {
+            background: var(--card-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border);
+            padding: 1.5rem;
+            border-radius: 20px;
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: var(--accent);
+        }
+
+        .card h3 {
+            margin-bottom: 1rem;
+            color: var(--accent);
+        }
+
+        .status-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            background: var(--card-bg);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .status-table th, .status-table td {
+            text-align: left;
+            padding: 1rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .status-table th {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-main);
+            font-weight: 600;
+        }
+
+        .badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 100px;
+            font-size: 0.8rem;
+            background: rgba(34, 197, 94, 0.2);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.3);
+        }
+
+        code {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.2rem 0.4rem;
+            border-radius: 4px;
+            color: var(--accent);
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        pre {
+            background: #000;
+            padding: 1.5rem;
+            border-radius: 12px;
+            overflow-x: auto;
+            margin: 1.5rem 0;
+            border: 1px solid var(--border);
+        }
+
+        pre code {
+            background: none;
+            padding: 0;
+            color: #ddd;
+        }
+
+        footer {
+            margin-top: 4rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border);
+            text-align: center;
+            color: var(--text-dim);
+            font-size: 0.9rem;
+        }
+
+        .tip {
+            background: rgba(99, 102, 241, 0.1);
+            border-left: 4px solid var(--primary);
+            padding: 1rem 1.5rem;
+            margin: 2rem 0;
+            border-radius: 0 12px 12px 0;
+        }
+
+        @media (max-width: 900px) {
+            .sidebar { width: 0; padding: 0; overflow: hidden; }
+            main { margin-left: 0; padding: 2rem; }
+            h1 { font-size: 2.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="logo">🪐 Gravity Claw</div>
+        <nav>
+            <ul class="nav-list">
+                <li class="nav-item"><a href="#overview" class="nav-link active">Overview</a></li>
+                <li class="nav-item"><a href="#features" class="nav-link">Core Features</a></li>
+                <li class="nav-item"><a href="#architecture" class="nav-link">Architecture</a></li>
+                <li class="nav-item"><a href="#scouting" class="nav-link">Model Scouting</a></li>
+                <li class="nav-item"><a href="#setup" class="nav-link">Installation</a></li>
+                <li class="nav-item"><a href="#governance" class="nav-link">Audit & Safety</a></li>
+            </ul>
+        </nav>
+        <div style="margin-top: auto; color: var(--text-dim); font-size: 0.8rem;">
+            v0.2.7-dev
+        </div>
+    </aside>
+
+    <main>
+        <header class="hero">
+            <h1>Project Gravity Claw (Jolie)</h1>
+            <p class="subtitle">The proactive, autonomous AI agent hub for maximum efficiency and transparency.</p>
+        </header>
+
+        <section id="overview">
+            <h2>Overview</h2>
+            <p>Welcome to the official documentation of <strong>Gravity Claw</strong>. This project embodies the vision of a "Shared Surface" – a seamless workspace between human and AI.</p>
+            <p>Jolie is not just reactive; she acts proactively in the background to take work off your hands and constantly improve herself.</p>
+            
+            <div class="tip">
+                <strong>Strategic Core:</strong> "The show must go on." The system is designed for absolute autonomy and resilience.
+            </div>
+        </section>
+
+        <section id="features">
+            <h2>Core Features</h2>
+            <table class="status-table">
+                <thead>
+                    <tr>
+                        <th>Feature</th>
+                        <th>Description</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Multi-Modality</strong></td>
+                        <td>Processing of text, image, and voice messages.</td>
+                        <td><span class="badge">Active</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Model Scouting</strong></td>
+                        <td>Autonomous evaluation of models during idle times.</td>
+                        <td><span class="badge">Active</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Live Dashboard</strong></td>
+                        <td>Real-time web interface with performance metrics.</td>
+                        <td><span class="badge">Active</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Newsletter</strong></td>
+                        <td>Daily Summary (06:30 AM) of Telegram groups.</td>
+                        <td><span class="badge">Active</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="architecture">
+            <h2>Architecture & Technology</h2>
+            <p>Gravity Claw is based on a hybrid micro-service infrastructure.</p>
+            <div class="card-grid">
+                <div class="card">
+                    <h3>Node.js Core</h3>
+                    <p>The orchestrator manages the workflow, the agent memory, and the MTProto client (GramJS).</p>
+                </div>
+                <div class="card">
+                    <h3>Python Sidecar</h3>
+                    <p>Specialized in VoIP and binary audio processing via Telethon for stable voice calls.</p>
+                </div>
+                <div class="card">
+                    <h3>Vector Memory</h3>
+                    <p>Persistent long-term memory via SQLite to store context and user preferences.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="scouting">
+            <h2>Model Scouting (Economy)</h2>
+            <p>To optimize costs, Jolie tests registered models in three disciplines during idle times:</p>
+            <ul>
+                <li><strong>Logic:</strong> Solving technical problems and code.</li>
+                <li><strong>Summarization:</strong> Efficiency in message summaries.</li>
+                <li><strong>Creative:</strong> Text variance and storytelling quality.</li>
+            </ul>
+            <p>Jolie automatically selects the model with the best current rating for the corresponding category for each task.</p>
+        </section>
+
+        <section id="setup">
+            <h2>Installation & Setup</h2>
+            <p>Gravity Claw requires Node.js v20+ and Python v3.10+.</p>
+            <pre><code># Clone repository
+git clone https://github.com/.../gravity-claw
+cd gravity-claw
+
+# Install dependencies
+npm install
+
+# Start
+npm run dev</code></pre>
+            <p>Configuration is handled centrally via <code>config.ts</code> or the <code>.env</code> file.</p>
+        </section>
+
+        <section id="governance">
+            <h2>Audit & Safety</h2>
+            <p>Transparency is crucial in AI development. Jolie documents every action:</p>
+            <div class="card-grid">
+                <div class="card">
+                    <h3>Communication Journal</h3>
+                    <p>Complete documentation of all milestones in <code>save/audit/communication_journal.md</code>.</p>
+                </div>
+                <div class="card">
+                    <h3>Price Guard</h3>
+                    <p>Real-time monitoring of API costs with automatic safe-stop when limits are exceeded.</p>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            &copy; 2026 Gravity Claw Project - Documentation v0.2.7
+        </footer>
+    </main>
+
+    <script>
+        // Smooth scrolling and active link highlighting
+        document.querySelectorAll('.nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+            });
+        });
+
+        // Intersection Observer for active scroll state
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const id = entry.target.getAttribute('id');
+                    document.querySelectorAll('.nav-link').forEach(link => {
+                        link.classList.toggle('active', link.getAttribute('href') === '#' + id);
+                    });
+                }
+            });
+        }, { threshold: 0.5 });
+
+        document.querySelectorAll('section').forEach(section => observer.observe(section));
+    </script>
+</body>
+</html>

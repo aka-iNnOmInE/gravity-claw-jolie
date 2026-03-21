@@ -1,0 +1,171 @@
+import { runAgent, type AgentResponse, type ImageInfo } from "./agent.js";
+import { config } from "./config.js";
+import { getSystemStatusReport } from "./status_info.js";
+import { getSystemHelpText } from "./help_info.js";
+import { globalUserSettings } from "./settings.js";
+import { emitDashUpdate, dashEvents } from "./dash-events.js";
+import { diagnostics } from "./diagnostics.js";
+import { logInteraction } from "./logger.js";
+import { TelegramClient } from "telegram";
+import { activityManager } from "./activity_manager.js";
+import { modelScout } from "./model_scout.js";
+import { modelsManager } from "./models_manager.js";
+import { BudgetExceededError } from "./llm.js";
+
+let isScouting = false;
+let userTaskActive = false;
+let lastBudgetReminder = 0;
+export let modelHistory: string[] = [];
+
+export interface InteractionParams {
+    chatId: number;
+    userId: number;
+    userName: number | string;
+    text: string;
+    source: "telegram" | "web";
+    imageInfo?: ImageInfo;
+    replyTo?: number;
+    client?: TelegramClient; // Passed from bot.ts or web-server.ts to avoid circular deps
+}
+
+/**
+ * Centrally processes all user interactions from Telegram and the Web Dashboard.
+ * Ensures consistent command handling and message synchronization.
+ */
+export async function processInteraction(params: InteractionParams): Promise<AgentResponse> {
+    userTaskActive = true; 
+    const { chatId, userId, userName, text, source, imageInfo, replyTo, client } = params;
+    
+    // Detect Task Category
+    const category = detectTaskCategory(text);
+    
+    const normalizedText = text.trim().toLowerCase();
+    const settings = globalUserSettings[userId] || { ttsEnabled: true, telegramSyncEnabled: false };
+
+    diagnostics.trace("ORCHESTRATOR", "Interaction", `Processing "${text.slice(0, 30)}..." from ${source}`);
+
+    let response: AgentResponse;
+
+    // 1. Handled Internal Commands
+    if (normalizedText === "/status" || normalizedText === "status") {
+        const report = await getSystemStatusReport(settings.ttsEnabled);
+        response = { text: report.text, speech: report.speech, modelId: "internal/status" };
+    } else if (normalizedText === "/help" || normalizedText === "help") {
+        const help = getSystemHelpText();
+        response = { text: help.text, speech: help.speech, modelId: "internal/help" };
+    } else {
+        // 2. Default to Agent (with category-aware model selection)
+        response = await runAgent(chatId, text, imageInfo, userId, category, undefined, client);
+    }
+
+    // 3. Sync Logic (Mirroring)
+    if (settings.telegramSyncEnabled && client && client.connected) {
+        if (source === "web") {
+            // From Web -> Mirror to Telegram
+            await client.sendMessage(userId, { message: text }).catch(() => null);
+            await client.sendMessage(userId, { message: response.text }).catch(() => null);
+        } else {
+            // From Telegram -> Mirror to Dashboard
+            emitDashUpdate({ 
+                chatMessage: { 
+                    role: 'assistant', 
+                    text: response.text, 
+                    type: 'text',
+                    sender: 'Jolie',
+                    timestamp: Date.now() 
+                } 
+            });
+        }
+    }
+
+    // Always mirror USER message to Dashboard if it came from Telegram (for live view)
+    if (source === "telegram") {
+        emitDashUpdate({ 
+            chatMessage: { 
+                role: 'user', 
+                text: text || (imageInfo ? "[Bild]" : "[Event]"), 
+                type: imageInfo ? 'image' : 'text',
+                sender: String(userName),
+                timestamp: Date.now() 
+            } 
+        });
+    }
+
+    // 4. Log the interaction
+    logInteraction({ userId, userName: String(userName), role: "user", text: text || (imageInfo ? "[Photo]" : "[Event]") });
+    logInteraction({ userId, userName: String(userName), role: "assistant", text: response.text, modelId: response.modelId });
+
+    // Update History
+    if (!response.modelId.startsWith("internal/")) {
+        modelHistory = [response.modelId, ...modelHistory.filter(m => m !== response.modelId)].slice(0, 5);
+        emitDashUpdate({ modelHistory });
+    }
+
+    userTaskActive = false;
+    return response;
+}
+
+/**
+ * Starts the autonomous model scouting loop.
+ * Checks for idle status every 15 minutes.
+ */
+export function startScoutingLoop(client?: TelegramClient) {
+    console.log("📡 [SCOUT] Autonomous scouting loop initialized.");
+    
+    // Check every 15 minutes
+    setInterval(async () => {
+        if (userTaskActive) return;
+        if (isScouting) return;
+
+        if (activityManager.isIdle()) {
+            const candidate = modelsManager.getScoutingCandidate(true); // Free only
+            if (candidate) {
+                isScouting = true;
+                console.log(`📡 [SCOUT] System idle. Starting benchmark for ${candidate}...`);
+                
+                // Scouting will naturally yield if userTaskActive becomes true 
+                // because modelScout uses chat() which respects our global state if we add it.
+                // For now, it's a single turn so it's short.
+                await modelScout.scoutModel(candidate);
+                
+                isScouting = false;
+            }
+        }
+    }, 15 * 60 * 1000); 
+
+    // Handle QA budget requests from modelScout
+    dashEvents.on("qa_budget_required", (data: { modelId: string, category: string }) => {
+        if (client) {
+            requestBudgetReminder(data.modelId, data.category, client);
+        }
+    });
+}
+
+/**
+ * Sends a Telegram notification asking for a budget increase for QA.
+ */
+export async function requestBudgetReminder(modelId: string, category: string, client?: TelegramClient) {
+    if (!client) return;
+    const now = Date.now();
+    if (now - lastBudgetReminder < 6 * 60 * 60 * 1000) return; // Only once every 6 hours
+
+    const msg = `🔔 **Jolie-Audit: Budget benötigt**\n\n` +
+                `Ich habe das Modell **${modelId.split('/').pop()}** in der Kategorie **${category}** getestet. ` +
+                `Um die Qualität abschließend zu bewerten, benötige ich kurzzeitig Zugang zum Gold-Standard (Claude 3.5 Sonnet). ` +
+                `Deine aktuellen Preis-Limits verhindern dies jedoch.\n\n` +
+                `Möchtest du das Limit kurzzeitig anheben, um meine Datenbank zu verfeinern?`;
+    
+    const primaryUserId = Array.from(config.allowedUserIds)[0] || 0;
+    if (primaryUserId) {
+        client.sendMessage(primaryUserId, { message: msg }).catch(console.error);
+        lastBudgetReminder = now;
+    }
+}
+
+function detectTaskCategory(text: string): "logic" | "summarization" | "creative" | undefined {
+    const t = text.toLowerCase();
+    if (t.includes("zusammenfass") || t.includes("summar") || t.includes("kürze")) return "summarization";
+    if (t.includes("code") || t.includes("logik") || t.includes("rätsel") || t.includes("rechn") || t.includes("falsch")) return "logic";
+    if (t.includes("schreib") || t.includes("story") || t.includes("gedicht") || t.includes("kreativ")) return "creative";
+    return undefined;
+}

@@ -20,6 +20,19 @@ export function getSystemHelpText(): { text: string; speech: string } {
 
     return {
         text: helpText,
-        speech: "Hier ist die Hilfe-Übersicht mit allen Befehlen. Soll ich sie dir im Detail vorlesen?"
+        speech: "Hier ist die Hilfe-Übersicht mit allen Befehlen. Soll ich sie dir kurz zusammenfassend vorlesen?"
     };
+}
+
+/**
+ * Generates a human-friendly spoken summary of the help text.
+ */
+export function getSystemHelpSummary(): string {
+    return [
+        "Gerne! Ich habe drei Hauptbereiche für dich.",
+        "Erstens: Mit dem Status-Befehl zeige ich dir meine technische Gesundheit, die genutzten Modelle und wie viele Credits wir diesen Monat noch haben.",
+        "Zweitens: Über den Voice-Befehl kannst du meine Sprachausgabe jederzeit ein- oder ausschalten.",
+        "Und Drittens: Im Web-Interface zeigt dir eine kleine Status-LED oben links, ob ich gerade online bin. Bei Grün ist alles in Ordnung.",
+        "Hast du zu einem dieser Punkte noch eine genauere Frage?"
+    ].join(" ");
 }

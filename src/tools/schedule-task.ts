@@ -1,4 +1,4 @@
-import { addScheduledTask, getAllTasks, removeScheduledTask } from "../scheduler.js";
+import { addScheduledTask, getAllTasks, removeScheduledTask, validateCronSpacing } from "../scheduler.js";
 
 // Input parameters schema for the LLM
 export const scheduleTaskInputSchema = {
@@ -30,17 +30,18 @@ export async function executeScheduleTask(input: Record<string, unknown>): Promi
     const { name, cronExpression, prompt } = input as { name: string; cronExpression: string; prompt: string };
 
     try {
-        console.log(`\n[TOOL] Scheduling background task: ${name} (${cronExpression})`);
-        
-        // Validate cron expression loosely
-        const parts = cronExpression.split(" ");
-        if (parts.length !== 5 && parts.length !== 6) {
-            return `Error: You provided an invalid cron expression '${cronExpression}'. It must have 5 or 6 space-separated fields. Please try again with a standard cron format (e.g., '0 7 * * *').`;
+        const spacing = validateCronSpacing(cronExpression);
+        if (!spacing.valid) {
+            let errorMsg = `⚠️ **Kollisions-Warnung (Cron-Governance):** ${spacing.reason}`;
+            if (spacing.alternative) {
+                errorMsg += `\n\n**Vorschlag:** Nutze \`${spacing.alternative}\` für einen sicheren Abstand.`;
+            }
+            return errorMsg;
         }
 
         const task = addScheduledTask(name, cronExpression, prompt);
         
-        return `Successfully scheduled task '${name}' (Background ID: ${task.id}). It will execute according to the cron schedule: ${cronExpression}. Let the user know the task has been armed.`;
+        return `✅ Aufgabe '${name}' wurde erfolgreich geplant (ID: ${task.id}).\nZeitplan: \`${cronExpression}\`\nNächste Ausführung: Sichergestellt durch Cron-Governance.`;
     } catch (error: any) {
         console.error("❌ Failed to schedule task:", error);
         return `Error scheduling task: ${error.message || "Unknown error"}`;

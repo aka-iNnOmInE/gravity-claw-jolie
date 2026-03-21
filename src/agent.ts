@@ -1,16 +1,20 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.js";
-import { chat, type Message } from "./llm.js";
+import { chat, type Message, BudgetExceededError } from "./llm.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { getAllTools, executeTool } from "./tools/index.js";
 import { searchMemories } from "./vector_store.js";
-import { getSystemStatusReport } from "./status_info.js";
-import { getSystemHelpText } from "./help_info.js";
+import { diagnostics } from "./diagnostics.js";
+import { getSystemStatusReport, getSystemStatusSummary } from "./status_info.js";
+import { getSystemHelpText, getSystemHelpSummary } from "./help_info.js";
 import { modelsManager } from "./models_manager.js";
+import { getActiveGroups } from "./chat_logger.js";
 
 // ─── Conversation History ───────────────────────────────────────────────────
 
 /** In-memory conversation history per chat. Keyed by Telegram chat ID. */
+import { TelegramClient } from "telegram";
+
 const conversations = new Map<number, Message[]>();
 
 const MAX_HISTORY_LENGTH = 50; // keep last N messages to avoid token overflow
@@ -26,6 +30,8 @@ export interface AgentResponse {
     text: string;
     modelId: string;
     speech?: string; // Polite spoken version
+    forceSpeech?: boolean; // Always play even if global toggle is off
+    targetChatId?: number; // Optional: redirect response to a different chat (e.g. PM)
 }
 
 export interface ImageInfo {
@@ -43,48 +49,75 @@ function trimHistory(history: Message[]): void {
 
 /**
  * Run the agentic loop for a user message.
- *
- * Flow:
- *   1. Append user message to history
- *   2. Retrieve relevant memories from vector DB
- *   3. Call LLM with tools + memory context
- *   4. If LLM returns tool_use → execute tool → append result → loop
- *   5. If LLM returns end_turn → return final text
- *   6. Safety: max iterations limit
  */
 export async function runAgent(
     chatId: number,
     userMessage: string,
-    imageInfo?: ImageInfo
+    imageInfo?: ImageInfo,
+    senderId?: number,
+    category?: "logic" | "summarization" | "creative",
+    chatTitle?: string,
+    client?: TelegramClient
 ): Promise<AgentResponse> {
     const history = getHistory(chatId);
-    let systemPrompt = buildSystemPrompt();
+    let systemPrompt = buildSystemPrompt(userMessage);
+
+    // ── Context Enrichment ───────────────────────────────────────────────────
+    if (chatTitle) {
+        systemPrompt += `\n\n## Current Context\n- Du befindest dich gerade im Chat: "${chatTitle}" (ID: ${chatId})`;
+    }
+
+    const allGroups = getActiveGroups();
+    if (allGroups.length > 0) {
+        const groupList = allGroups.map(g => `- "${g.chat_title}" (ID: ${g.chat_id})`).join("\n");
+        systemPrompt += `\n\n## Known Groups\nDu hast Zugriff auf folgende Gruppen / Chats:\n${groupList}\n\nNutze diese Informationen, wenn der User dich bittet, etwas in eine andere Gruppe zu posten oder einen Chat zusammenzufassen.`;
+    }
+
+    // ── Semantic Voice & Routing Control ───────────────────────────────────────────
+    const normalized = userMessage.trim().toLowerCase().replace(/[.,!?]/g, "");
     
-    // 🧠 Context for Reading Aloud
+    // Voice
+    const isVoiceEnable = normalized.includes("voice on") || normalized.includes("stimme an") || normalized.includes("sprachausgabe an");
+    const isVoiceDisable = normalized.includes("voice off") || normalized.includes("stimme aus") || normalized.includes("sprachausgabe aus");
+    const isReadRequest = normalized.startsWith("lies") || normalized === "ja" || normalized === "bitte" || normalized.includes("vorlesen");
+    
+    // Routing (PM vs Group)
+    const wantsPM = /\b(per pm|privat antworten|als pn|schick mir das privat|per pn)\b/i.test(normalized);
+    const wantsGroup = /\b(im chat|hier antworten|in der gruppe|öffentlich antworten)\b/i.test(normalized);
+
+    if (isVoiceEnable || isVoiceDisable) {
+        const newState = isVoiceEnable;
+        const text = newState ? "Gerne! Ich habe die Sprachausgabe jetzt für dich eingeschaltet. ✅" : "Alles klar, ich antworte ab jetzt nur noch per Nachricht. 🔇";
+        return { text, modelId: "internal/voice-toggle", speech: text, forceSpeech: true };
+    }
+    
     systemPrompt += `\n- Wenn der User "Lies vor" oder "Ja" als Antwort auf einen Statusbericht oder eine Hilfe-Ansicht sagt, lies den Bericht (der in der Historie steht) zusammenfassend vor.
 - WICHTIG: Überspringe beim Vorlesen technische Details wie IDs in Klammern, Hash-Werte oder lange Pfade. Lies nur die menschenlesbaren Informationen vor.
 - FREUNDLICHE PRÄZISION: Antworte präzise und auf den Punkt, aber immer in einem vollständigen, freundlichen Satz. Wenn der User nach einer "Adresse" fragt, nenne die Adresse eingebettet in eine nette Formulierung (z.B. 'Hier ist die gewünschte Adresse: ...'). Gib jedoch weiterhin keine ungefragten Zusatzinfos wie Öffnungszeiten oder Menüdetails, es sei denn, es ist für die direkte Beantwortung der Frage zwingend erforderlich.`;
+
+    if (wantsPM && senderId) {
+        systemPrompt += `\n- HINWEIS: Der User möchte, dass du ihm privat (per PM) antwortest. Bestätige dies kurz in deiner Antwort.`;
+    } else if (wantsGroup) {
+        systemPrompt += `\n- HINWEIS: Der User möchte, dass du hier im Chat antwortest.`;
+    }
     
-    const relevantMemories = await searchMemories(userMessage, 10);
     const tools = getAllTools();
-    
-    // Choose model based on whether we have an image
-    const initialModel = modelsManager.getBestModel(new Set(), !!imageInfo);
+    const initialModel = modelsManager.getBestModel(new Set(), !!imageInfo, senderId, category);
 
-    // ── Immediate Technical Commands ─────────────────────────────────────
-    const normalized = userMessage.trim().toLowerCase().replace(/[.,!?]/g, "");
-    if (normalized.includes("status")) {
-        const report = await getSystemStatusReport(true);
-        history.push({ role: "assistant", content: report.text });
-        return { text: report.text, speech: report.speech, modelId: "internal/system-report" };
-    }
-    if (normalized.includes("help")) {
-        const report = getSystemHelpText();
-        history.push({ role: "assistant", content: report.text });
-        return { text: report.text, speech: report.speech, modelId: "internal/help-info" };
+    if (isReadRequest && history.length > 0) {
+        const lastAssistant = [...history].reverse().find(m => m.role === "assistant");
+        if (lastAssistant && typeof lastAssistant.content === "string") {
+            if (lastAssistant.content.includes("System Status")) {
+                const speech = getSystemStatusSummary();
+                return { text: "Ich lese dir den Statusbericht kurz zusammengefasst vor...", speech, forceSpeech: true, modelId: "internal/reader" };
+            }
+            if (lastAssistant.content.includes("Jolie - Dein Steuerzentrum") || lastAssistant.content.includes("Hilfe & Befehle")) {
+                const speech = getSystemHelpSummary();
+                return { text: "Ich erkläre dir kurz die wichtigsten Befehle...", speech, forceSpeech: true, modelId: "internal/reader" };
+            }
+        }
     }
 
-    // ── Semantic Memory Retrieval ────────────────────────────────────────
     try {
         const relevantMemories = await searchMemories(userMessage, 10);
         if (relevantMemories.length > 0) {
@@ -92,13 +125,11 @@ export async function runAgent(
                 .map(m => `- [${m.section}] ${m.text} (relevance: ${(m.score * 100).toFixed(0)}%)`)
                 .join("\n");
             systemPrompt += `\n\n---\n\n## Relevant Memories (from vector search)\n${memoryBlock}`;
-            console.log(`  🧠 Found ${relevantMemories.length} relevant memories for: "${userMessage.slice(0, 50)}..."`);
         }
     } catch (err: any) {
-        console.warn(`  ⚠️ Memory search failed (continuing without): ${err.message}`);
+        console.warn(`  ⚠️ Memory search failed: ${err.message}`);
     }
 
-    // Add user message to history
     if (imageInfo) {
         history.push({ 
             role: "user", 
@@ -121,108 +152,139 @@ export async function runAgent(
     let iterations = 0;
     let lastUsedModel = "";
 
+    // 📊 Initial Dashboard Update
+    const memoryUsage = (history.length / MAX_HISTORY_LENGTH) * 100;
+    await executeTool("update_dashboard", { 
+        task: "Analysiere Anfrage...",
+        memory: memoryUsage,
+        step: 1,
+        max_steps: config.maxAgentIterations
+    }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
+
     while (iterations < config.maxAgentIterations) {
         iterations++;
-        const currentModel = iterations === 1 ? initialModel : modelsManager.getBestModel(new Set(), !!imageInfo);
-        console.log(`  ⚙️  Agent iteration ${iterations}/${config.maxAgentIterations} (Model: ${currentModel})`);
+        
+        // 📊 Iteration Update
+        await executeTool("update_dashboard", { 
+            memory: memoryUsage,
+            step: iterations,
+            max_steps: config.maxAgentIterations
+        }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
 
-        const response = await chat(history, systemPrompt, tools, currentModel);
-
-        lastUsedModel = response.modelId;
-
-        // Log usage
-        console.log(
-            `  📊 Tokens: ${response.usage.inputTokens} in, ${response.usage.outputTokens} out`
-        );
-
-        // 🧹 Memory Optimization: Purge image data from history immediately after sending to LLM
-        for (const msg of history) {
-            if (Array.isArray(msg.content)) {
-                for (const block of msg.content) {
-                    if ((block as any).type === "image" && (block as any).source?.data && !(block as any).source.data.startsWith("[IMAGE")) {
-                        const size = Math.round((block as any).source.data.length * 0.75 / 1024);
-                        (block as any).source.data = `[IMAGE_DATA_REMOVED_FOR_HISTORY_${size}KB]`;
-                        console.log(`  🧹 Purged ${size}KB image data from history.`);
-                    }
-                }
-            }
+        const currentModel = iterations === 1 ? initialModel : modelsManager.getBestModel(new Set(), !!imageInfo, senderId, category);
+        
+        if (!currentModel && !initialModel) {
+             // Handle no-model start
+             const consultation = modelsManager.getConsultationInfo(senderId);
+             const bestNext = consultation[0];
+             let msg = "⚠️ **Budget-Limit erreicht!**\nIch konnte zum Start keine kostenlosen Modelle erreichen.";
+             if (bestNext) {
+                 msg += `\n\nSoll ich ausnahmsweise auf ein bezahltes Modell wie **${bestNext.id}** ausweichen? (Kosten ca. $${bestNext.inputPrice}/1M Token).`;
+             }
+             return { text: msg, modelId: "internal/budget-negotiation" };
         }
 
-        // Add assistant response to history
+        console.log(`  ⚙️  Agent iteration ${iterations}/${config.maxAgentIterations} (Model: ${currentModel})`);
+
+        const onFallback = (failedModel: string, status: number | string, nextModel: string | null) => {
+            const isRateLimit = status === 429;
+            const statusMsg = isRateLimit ? "überlastet (429)" : `fehlgeschlagen (${status})`;
+            console.log(`  🔄 Fallback: ${failedModel} ${statusMsg}. Nächstes: ${nextModel || 'Keines'}`);
+            
+            // Proactive notification for budget lock
+            if (senderId && client) {
+                const consultation = modelsManager.getConsultationInfo(senderId);
+                const bestPaid = consultation[0];
+                let notifyMsg = `⚠️ **Modell-Engpass:** Das Gratis-Modell \`${failedModel.split('/').pop()}\` ist ${statusMsg}. `;
+                
+                if (nextModel) {
+                    notifyMsg += `Ich versuche es jetzt mit \`${nextModel.split('/').pop()}\` (Free). `;
+                } else {
+                    notifyMsg += `Es sind keine weiteren Gratis-Modelle mehr verfügbar. `;
+                }
+
+                if (bestPaid && iterations === 1) { // Only suggest once per turn
+                    notifyMsg += `\n\nDu kannst die Warteschlange überspringen, indem du kurzzeitig ein bezahltes Modell wie **${bestPaid.id}** freigibst (Dashboard oder /budget).`;
+                }
+
+                client.sendMessage(senderId, { message: notifyMsg }).catch(() => null);
+            }
+        };
+
+        let response;
+        try {
+            response = await chat(history, systemPrompt, tools, currentModel || undefined, new Set(), onFallback);
+        } catch (error: any) {
+            if (error instanceof BudgetExceededError) {
+                const consultation = modelsManager.getConsultationInfo(senderId);
+                const bestNext = consultation[0];
+                let msg = "⚠️ **Budget-Limit erreicht!**\nIch konnte keine kostenlosen Modelle erreichen (wegen Rate-Limits oder Ausfällen).";
+                if (bestNext) {
+                    msg += `\n\nSoll ich ausnahmsweise auf ein bezahltes Modell wie **${bestNext.id}** ausweichen? (Kosten ca. $${bestNext.inputPrice}/1M Token). Antworte mit "Ja", wenn ich fortfahren darf.`;
+                } else {
+                    msg += "\nAktuell sind keine anderen Modelle innerhalb deiner Preisvorgaben verfügbar. Bitte passe dein Budget im Dashboard an.";
+                }
+                return { text: msg, modelId: "internal/budget-negotiation" };
+            }
+            throw error; // Let other errors bubble up
+        }
+        
+        lastUsedModel = response.modelId;
+        console.log(`  📊 Tokens: ${response.usage.inputTokens} in, ${response.usage.outputTokens} out`);
         history.push({ role: "assistant", content: response.content });
 
-        // Check if the assistant wants to use tools
         const toolUseBlocks = response.content.filter(
             (block): block is Anthropic.ToolUseBlock => block.type === "tool_use"
         );
 
-        // No tool calls → we're done
         if (toolUseBlocks.length === 0 || response.stopReason === "end_turn") {
-            return finalizeAgentResponse(history, extractText(response.content), lastUsedModel);
+            const final = finalizeAgentResponse(history, extractText(response.content), lastUsedModel);
+            if (wantsPM && senderId) final.targetChatId = senderId;
+            modelsManager.markAsSuccess(lastUsedModel);
+            return final;
         }
 
-        // Execute each tool and build tool result messages
-        const toolResults: Anthropic.ToolResultBlockParam[] = [];
-
-        for (const toolUse of toolUseBlocks) {
-            console.log(`  🔧 Tool call: ${toolUse.name}(${JSON.stringify(toolUse.input)})`);
-
+        const toolResults = await Promise.all(toolUseBlocks.map(async (toolUse) => {
+            diagnostics.trace("AGENT", "ToolCall", `Calling ${toolUse.name}...`, toolUse.input);
             try {
-                const result = await executeTool(
-                    toolUse.name,
-                    toolUse.input as Record<string, unknown>
-                );
-                console.log(`  ✅ Tool result: ${result.slice(0, 200)}`);
-                toolResults.push({
-                    type: "tool_result",
-                    tool_use_id: toolUse.id,
-                    content: result,
-                });
+                const result = await executeTool(toolUse.name, toolUse.input as Record<string, unknown>);
+                diagnostics.trace("AGENT", "ToolResult", `Tool ${toolUse.name} returned ${result.length} chars.`);
+                return { type: "tool_result" as const, tool_use_id: toolUse.id, content: result };
             } catch (error) {
-                const errMsg =
-                    error instanceof Error ? error.message : "Unknown tool error";
+                const errMsg = error instanceof Error ? error.message : "Unknown tool error";
                 console.error(`  ❌ Tool error: ${errMsg}`);
-                toolResults.push({
-                    type: "tool_result",
-                    tool_use_id: toolUse.id,
-                    content: `Error: ${errMsg}`,
-                    is_error: true,
-                });
+                return { type: "tool_result" as const, tool_use_id: toolUse.id, content: `Error: ${errMsg}`, is_error: true };
             }
-        }
-
-        // Add tool results as a user message (Claude's API convention)
+        }));
         history.push({ role: "user", content: toolResults });
+
+        // Update dashboard for next pass
+        await executeTool("update_dashboard", { 
+            task: `Verarbeite Tool-Ergebnisse (Schritt ${iterations + 1})...`,
+            memory: memoryUsage,
+            step: Math.min(iterations + 1, config.maxAgentIterations),
+            max_steps: config.maxAgentIterations
+        }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
     }
 
-    // Safety limit reached
-    console.warn(
-        `  ⚠️  Agent hit max iterations (${config.maxAgentIterations}). This is likely a tool loop.`
-    );
-    trimHistory(history);
-
-    // Try to extract any text from the last response
+    console.warn(`  ⚠️ Agent hit max iterations (${config.maxAgentIterations}).`);
     const lastMsg = history[history.length - 1];
-    if (lastMsg?.role === "assistant" && Array.isArray(lastMsg.content)) {
-        const text = extractText(lastMsg.content as Anthropic.ContentBlock[]);
-        if (text) return { text: text + "\n\n(Hinweis: Ich habe mein internes Limit für Arbeitsschritte erreicht und musste die Verarbeitung hier abbrechen.)", modelId: lastUsedModel };
+    let tailText = "";
+    if (lastMsg?.role === "assistant") {
+        const text = extractText(Array.isArray(lastMsg.content) ? lastMsg.content : []);
+        if (text) tailText = text;
     }
 
-    // Trim history to stay within context window
-    trimHistory(history);
+    const errorText = "Entschuldige, ich bin in eine Verarbeitungsschleife geraten (Max-Iterations erreicht).";
+    const finalText = tailText ? `${tailText}\n\n---\n⚠️ ${errorText}` : errorText;
+    const final: AgentResponse = { text: finalText, modelId: lastUsedModel };
+    if (wantsPM && senderId) final.targetChatId = senderId;
 
-    return {
-        text: "Entschuldige, ich bin in eine Verarbeitungsschleife geraten (Max-Iterations erreicht). Das passiert meistens bei sehr großen Datenmengen oder unklaren Aufgaben. Bitte versuche die Anfrage in kleinere Schritte aufzuteilen.",
-        modelId: lastUsedModel
-    };
+    trimHistory(history);
+    return final;
 }
 
-/** 
- * Clean up the final response before returning it to the user.
- * We also use this time to purge any remaining image data from the latest response in history.
- */
 function finalizeAgentResponse(history: Message[], text: string, modelId: string): AgentResponse {
-    // Purge image data from all history messages before finishing
     for (const msg of history) {
         if (Array.isArray(msg.content)) {
             for (const block of msg.content) {
@@ -233,12 +295,10 @@ function finalizeAgentResponse(history: Message[], text: string, modelId: string
             }
         }
     }
-    
     trimHistory(history);
     return { text, modelId };
 }
 
-/** Extract text from Claude content blocks */
 function extractText(content: Anthropic.ContentBlock[]): string {
     return content
         .filter((block): block is Anthropic.TextBlock => block.type === "text")

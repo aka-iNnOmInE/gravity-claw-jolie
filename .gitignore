@@ -14,6 +14,18 @@ build/
 
 # Local Data & Logs
 save/
+!save/audit/
+!save/audit/*.md
+!save/audit/*.json
+!save/model_ratings.json
+save/*.sqlite
+save/*.db
+save/*.log
+save/*.mp3
+save/*.txt
+save/*.lock
+save/memory/
+save/context/
 *.log
 tmp/
 

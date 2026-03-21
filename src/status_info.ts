@@ -1,6 +1,6 @@
 import { modelsManager } from "./models_manager.js";
 import { getLogSize } from "./logger.js";
-import { getTavilyUsage, TAVILY_CREDIT_LIMIT } from "./usage_tracker.js";
+import { getTavilyUsage, TAVILY_CREDIT_LIMIT, getGoogleMapsUsage } from "./usage_tracker.js";
 import { getMemorySizes } from "./memory.js";
 import { getMemoryStats } from "./vector_store.js";
 import { getAllTasks } from "./scheduler.js";
@@ -13,9 +13,21 @@ import { diagnostics } from "./diagnostics.js";
 export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text: string; speech: string }> {
     const preferredModel = modelsManager.getBestModel();
     const failedCount = modelsManager.getFailedModelsCount();
-    const logSize = getLogSize();
+    // --- Robust Metrics Collection ---
+    const collect = (fn: () => any, fallback: any) => {
+        try { return fn(); } catch (e) { 
+            console.warn("  ⚠️ [STATUS] Metric collection failure:", e instanceof Error ? e.message : e);
+            return fallback; 
+        }
+    };
+
+    const logSize = collect(() => getLogSize(), "Unbekannt");
     const ttsStatus = ttsEnabled ? "Aktiviert ✅" : "Deaktiviert ❌";
-    const tavilyUsage = getTavilyUsage();
+    const tavilyUsage = collect(() => getTavilyUsage(), 0);
+    const mapsUsage = collect(() => getGoogleMapsUsage(), 0);
+    const memory = collect(() => getMemorySizes(), { user: "??", memory: "??" });
+    const vdb = collect(() => getMemoryStats(), { count: 0, dbSize: "0 B" });
+    const audit = collect(() => diagnostics.getProcessAudit(), { count: 0, namedPids: [] });
     
     // Get active tasks safely
     let tasksList = "";
@@ -36,10 +48,11 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
         `⏳ **Cool-off:** ${failedCount} Modelle pausiert`,
         `🔊 **Sprachausgabe:** ${ttsStatus}`,
         `📁 **Log-Größe:** \`${logSize}\``,
-        `🌐 **Tavily Credits:** \`${tavilyUsage} / ${TAVILY_CREDIT_LIMIT}\``,
-        `🧠 **Gedächtnis:** user.md \`${getMemorySizes().user}\` | memory.md \`${getMemorySizes().memory}\``,
-        `🗄️ **Vektor-DB:** \`${getMemoryStats().count}\` Einträge (\`${getMemoryStats().dbSize}\`)`,
-        `🛡️ **Process Guard:** \`${diagnostics.getProcessAudit().count}\` Instanz(en) aktiv (PID: ${process.pid})`,
+        `🌐 **Tavily Credits:** \`${tavilyUsage} / ${TAVILY_CREDIT_LIMIT}\` verbraucht`,
+        `🗺️ **Maps Requests:** \`${mapsUsage}\` (monatlich)`,
+        `🧠 **Gedächtnis:** user.md \`${memory.user}\` | memory.md \`${memory.memory}\``,
+        `🗄️ **Vektor-DB:** \`${vdb.count}\` Einträge (\`${vdb.dbSize}\`)`,
+        `🛡️ **Process Guard:** \`${audit.count}\` aktive Instanz(en) (${audit.namedPids.map((p: any) => `${p.name} [\`${p.pid}\`]`).join(", ")})`,
         `⏰ **Geplante Tasks:**${tasksList}`,
         "",
         "Tipp: Nutze /voice um die Sprache zu ändern.",
@@ -47,6 +60,29 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
 
     return {
         text: report,
-        speech: "Hier ist dein aktueller Statusbericht. Möchtest du, dass ich ihn dir vorlese?"
+        speech: "Hier ist dein aktueller Statusbericht. Möchtest du, dass ich ihn dir kurz zusammenfassend vorlese?"
     };
+}
+
+/**
+ * Generates a human-friendly spoken summary of the status.
+ */
+export function getSystemStatusSummary(): string {
+    const preferredModel = modelsManager.getBestModel();
+    const failedCount = modelsManager.getFailedModelsCount();
+    const tavilyUsage = getTavilyUsage();
+    const mapsUsage = getGoogleMapsUsage();
+    const processCount = diagnostics.getProcessAudit().count;
+    const taskCount = getAllTasks().filter(t => t.is_active === 1).length;
+
+    const parts = [
+        `Alles klar, ich fasse für dich zusammen.`,
+        `Ich arbeite aktuell mit dem Modell ${preferredModel.split('/').pop()?.replace(/-|_/g, ' ')}.`,
+        failedCount > 0 ? `Zur Zeit pausieren ${failedCount} Modelle im Cool-off.` : `Alle meine Backup-Systeme sind einsatzbereit.`,
+        `Diesen Monat habe ich ${tavilyUsage} Tavily Suchanfragen und ${mapsUsage} Google Maps Abfragen für dich durchgeführt.`,
+        `Sicherheit geht vor: Ich bin zur Zeit in ${processCount} Instanz${processCount === 1 ? '' : 'en'} aktiv.`,
+        taskCount > 0 ? `Außerdem habe ich ${taskCount} automatisierte Tasks für dich im Planer.` : `Es sind aktuell keine automatisierten Aufgaben geplant.`
+    ];
+
+    return parts.join(" ") + " Hast du dazu noch Fragen?";
 }

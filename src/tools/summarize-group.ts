@@ -1,7 +1,7 @@
 // ─── Summarize Group Tool ───────────────────────────────────────────────────
 // Reads recent messages from a Telegram group and generates a summary.
 
-import { getActiveGroups, getRecentGroupMessages } from "../chat_logger.js";
+import { getActiveGroups, getRecentGroupMessages, getGroupMetrics } from "../chat_logger.js";
 
 export const summarizeGroupTool = {
     name: "get_group_summary",
@@ -26,49 +26,40 @@ export const summarizeGroupTool = {
 
 export async function executeSummarizeGroup(args: any): Promise<string> {
     const { chat_id, hours = 24 } = args;
+    const safeHours = Math.min(Math.max(1, hours), 72);
 
-    // If no chat_id provided, return a list of groups we have logs for
+    // 1. Overview Mode: No chat_id provided -> Return activity counts for all known groups
     if (!chat_id) {
-        const groups = getActiveGroups();
-        if (groups.length === 0) {
-            return "No group chats are currently being logged. The bot needs to be added to a group and Privacy Mode must be disabled.";
+        const metrics = getGroupMetrics(safeHours);
+        if (metrics.length === 0) {
+            return "No activity recorded in any Telegram groups in the last 24 hours.";
         }
-        
-        let response = "Available groups:\n";
-        groups.forEach(g => {
-            response += `- "${g.chat_title}" (ID: ${g.chat_id}) - ${g.message_count} messages logged\n`;
+        let res = `Telegram Activity Overview (Last ${safeHours} hours):\n\n`;
+        metrics.forEach(m => {
+            res += `- "${m.chat_title}" (${m.chat_id}): ${m.count} messages\n`;
         });
-        response += "\nCall this tool again with one of these chat_ids to get its messages.";
-        return response;
+        return res;
     }
 
-    // Fetch messages for the specified group
-    const safeHours = Math.min(Math.max(1, hours), 72);
+    // 2. Specific Chat Mode: chat_id provided -> Return transcript for summarization
     const messages = getRecentGroupMessages(chat_id, safeHours);
-
     if (messages.length === 0) {
         return `No messages found for group ${chat_id} in the last ${safeHours} hours.`;
     }
 
-    const title = messages[0].chat_title;
-    console.log(`  📜 Retrieved ${messages.length} messages from "${title}" for summarization.`);
+    const title = messages[0]?.chat_title || `Group ${chat_id}`;
+    const allText = messages.map(m => m.text).join(" ");
+    const wordCount = allText.split(/\s+/).filter(w => w.length > 0).length;
 
-    let transcript = `Transcript for group "${title}" (last ${safeHours} hours):\n\n`;
+    let response = `Summary for group "${title}" (ID: ${chat_id})\n`;
+    response += `Activity Level: ${messages.length} messages in the last ${safeHours} hours.\n`;
+    response += `Total Source Words: ${wordCount} words.\n\n`;
+    response += "Key Discussions & Highlights:\n";
     
-    // Format transcript: [HH:MM] User: Message
-    // LIMIT transcript size to avoid breaking model context (max ~100 messages)
-    const limitedMessages = messages.slice(-100);
-    if (messages.length > 100) {
-        transcript += `⚠️ (Zeige nur die letzten 100 von ${messages.length} Nachrichten)\n\n`;
-    }
-
-    limitedMessages.forEach(msg => {
-        const time = new Date(msg.timestamp + "Z").toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-        transcript += `[${time}] ${msg.user_name}: ${msg.text}\n`;
+    // Pass raw messages to LLM for detailed extraction
+    messages.slice(-100).forEach(msg => {
+        response += `- [${msg.user_name}]: ${msg.text}\n`;
     });
 
-    transcript += `\n--- END OF TRANSCRIPT ---\n`;
-    transcript += `INSTRUCTION FOR CLAUDE: Summarize the above transcript. Highlight key topics discussed, any decisions made, and unresolved questions. Be concise and use Markdown.`;
-
-    return transcript;
+    return response;
 }

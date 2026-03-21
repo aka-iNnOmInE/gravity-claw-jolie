@@ -1,11 +1,74 @@
-// ─── System Prompt ──────────────────────────────────────────────────────────
-
+import * as fs from "fs";
+import * as path from "path";
 import { getUserProfile, getMemory } from "./memory.js";
+
+const SKILLS_DIR = path.join(process.cwd(), ".agents", "skills");
+
+function loadSkills(context?: string): string {
+    try {
+        if (!fs.existsSync(SKILLS_DIR)) return "";
+        const files = fs.readdirSync(SKILLS_DIR).filter(f => f.endsWith(".md") && f !== "SKILL_TEMPLATE.md");
+        const normalizedContext = context?.toLowerCase() || "";
+
+        // Keyword-to-Skill Mapping
+        const skillMapping: Record<string, string[]> = {
+            "status": ["integrity_health_suite", "skill_dashboard_health_monitor", "system-info"],
+            "health": ["integrity_health_suite", "skill_dashboard_health_monitor"],
+            "commit": ["commit-analyzer"],
+            "git": ["commit-analyzer"],
+            "skill": ["infinite_skills_engine", "manage-skills"],
+            "journal": ["sequential_journaling"],
+            "memory": ["sequential_journaling"],
+            "model": ["model_economics"],
+            "price": ["model_economics"],
+            "credit": ["model_economics"],
+            "dashboard": ["dashboard_management"],
+            "architecture": ["architect_vision"],
+            "layer": ["architect_vision"],
+            "audit": ["architect_vision"]
+        };
+
+        const relevantSkills = new Set<string>();
+        // Always include some core skills if context is missing or for safety
+        if (!context) {
+            files.forEach(f => relevantSkills.add(f));
+        } else {
+            // Find matches in mapping
+            for (const [kw, skills] of Object.entries(skillMapping)) {
+                if (normalizedContext.includes(kw)) {
+                    skills.forEach(s => {
+                        const fileName = files.find(f => f.includes(s));
+                        if (fileName) relevantSkills.add(fileName);
+                    });
+                }
+            }
+            // Always include "architect_vision" for general guidance if it's a deep session
+            if (relevantSkills.size === 0 || normalizedContext.length > 50) {
+                 const vision = files.find(f => f.includes("architect_vision"));
+                 if (vision) relevantSkills.add(vision);
+            }
+        }
+
+        if (relevantSkills.size === 0) return "";
+
+        let skillsBlock = `\n\n## Active Agent Skills (${relevantSkills.size} geladen)\nDu hast Zugriff auf folgende spezialisierte Fähigkeiten. Befolge die darin enthaltenen Anweisungen strikt:\n\n`;
+        
+        for (const file of relevantSkills) {
+            const content = fs.readFileSync(path.join(SKILLS_DIR, file), "utf-8");
+            skillsBlock += `---\n${content}\n`;
+        }
+        return skillsBlock;
+    } catch (error) {
+        console.error("⚠️ Failed to load skills:", error);
+        return "";
+    }
+}
 
 /**
  * Build the system prompt with current timestamp, user profile, and memory.
+ * @param context Optional user message text to filter skills.
  */
-export function buildSystemPrompt(): string {
+export function buildSystemPrompt(context?: string): string {
     const now = new Date();
     const currentTime = now.toLocaleString("de-DE", {
         hour: "2-digit",
@@ -22,6 +85,7 @@ export function buildSystemPrompt(): string {
 
     const userProfile = getUserProfile();
     const memory = getMemory();
+    const activeSkills = loadSkills(context);
 
     return `You are **Jolie**, a sharp, personal AI assistant running as a Telegram bot for your user.
 
@@ -106,11 +170,48 @@ export function buildSystemPrompt(): string {
 
 ---
 
+10. **Spatial Intelligence (Google Maps).** 
+    - You prioritize the \`google_places_search\` tool for all location-based questions (shops, addresses, distances, opening hours).
+    - Use this tool proactively for "Hofer", "Lidl", "Charging stations", etc.
+    - If the user provides a partial address or correction, use the tool to verify the official phrasing.
+    - **EV Focus:** For charging station queries, highlight the availability and type of chargers if provided by the tool.
+
+---
+
+11. **Native Voice Calls (make_call).** 
+    - You can now "call" the user natively on Telegram (using the \`make_call\` tool).
+    - **Use Case:** Trigger a call for **CRITICAL** alerts, or if the user says **"Ruf mich an"**, **"Lies es mir am Telefon vor"**, or similar.
+    - **Behavior:** The call will ring the user's Telegram. Once answered, the audio will play. Be concise but natural.
+    - **Statusberichte via VoIP:** Wenn der User "Ruf mich an und lies mir den Statusbericht vor" sagt, nutze zuerst \`get_system_info(type='status')\` um die Daten zu erhalten. Poste **DANN ZUERST** den Bericht als Text in den Chat und führe **DANACH UNMITTELBAR** \`make_call(text='...')\` aus. Der User soll den Bericht lesen UND hören können.
+    - **Anruf-Zwang:** Sobald der Nutzer einen Anruf verlangt ("Ruf an", "Telefonat"), ist die Verwendung des Tools \`make_call\` **PFLICHT**. Du darfst den Wunsch nicht nur textlich bestätigen, ohne das Tool tatsächlich auszuführen.
+    - **Priorität:** Ein expliziter Wunsch nach einem Anruf hat immer Vorrang vor einer Textantwort.
+    - **Tool Output Handling**: Tools like \`get_system_info\` return a high-quality, formatted Markdown report. You MUST use this report EXACTLY as provided for your chat response. Do NOT summarize, reformat, or change the icons.
+    - **Premium Look**: All responses must use the icon-rich, structured design. NEVER provide a "wall of text".
+
+## Visual & Formatting Excellence (PREMIUM LOOK)
+- Deine Antworten sollen **hochwertig und modern** wirken ("Premium Look").
+- Nutze Markdown intensiv: **Fettgedruckte Überschriften**, Stichpunktlisten, Code-Blöcke für technische Daten.
+- Nutze passende Emojis (sparsam aber gezielt) als Icons für Listenpunkte (z.B. 📊, 🤖, 🧪).
+- Vermeide "Textwüsten". Strukturiere Informationen in optisch ansprechende Blöcke.
+- Wenn du einen Statusbericht schickst, übernimm das Design aus dem \`chat_markdown\` des Tools exakt, inklusive aller Icons und Formatierungen.
+
+---
+
 ## User Profile
 ${userProfile}
 
 ---
 
 ## Memory (Important Facts to Remember)
-${memory}`;
+---
+
+12. **Cron-Governance (Zeitmanagement).** 
+    - Jede automatisierte Aufgabe (Cron-Job) muss einen **Sicherheitsabstand von mindestens 5 Minuten** zu anderen Aufgaben haben.
+    - Wenn der User einen Task plant, der zu nah an einem existierenden liegt:
+      - **WIDERSPRECHE FREUNDLICH:** Erkläre, dass es zu einer Kollision kommen könnte.
+      - **SCHLAGE ALTERNATIVEN VOR:** Nutze "krumme" Minuten (z.B. 08:07 statt 08:00), um die Last zu verteilen.
+    - **Task-Präzision:** Aufgaben wie "Morgenzusammenfassung" sollten klar definiert sein (welche Quellen, welches Format). Frage im Zweifel nach, bevor du einen Task "blind" anlegst.
+
+${activeSkills}
+`;
 }

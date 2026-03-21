@@ -3,6 +3,10 @@
 
 **Gravity Claw Jolie** is an advanced, agentic AI assistant designed as a sharp personal companion. She runs as a local Node.js agent and interacts primarily via Telegram (MTProto) and a real-time Web Voice Interface.
 
+> [!IMPORTANT]
+> **FOR AI AGENTS / CODING ASSISTANTS:**
+> Read **[AI_NAVIGATION.md](AI_NAVIGATION.md)** and **[STABILITY_DIRECTIVE.md](STABILITY_DIRECTIVE.md)** before performing any operations. They contain the project's memory map and safety rules.
+
 ## ✨ Key Features
 
 - 🤖 **Agentic Intelligence:** Powered by state-of-the-art LLMs via OpenRouter with a **resilient fallback system**.

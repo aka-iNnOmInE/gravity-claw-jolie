@@ -96,6 +96,20 @@ export function getActiveGroups(): { chat_id: string; chat_title: string; messag
 }
 
 /**
+ * Get message counts for all groups in the last X hours.
+ */
+export function getGroupMetrics(hours: number = 24): { chat_id: string; chat_title: string; count: number }[] {
+    const database = getChatLoggerDB();
+    return database.prepare(`
+        SELECT chat_id, chat_title, COUNT(*) as count
+        FROM group_logs
+        WHERE timestamp >= datetime('now', ?)
+        GROUP BY chat_id
+        ORDER BY count DESC
+    `).all(`-${hours} hours`) as { chat_id: string; chat_title: string; count: number }[];
+}
+
+/**
  * Delete messages older than X days to save space.
  * Call this periodically (e.g., on startup).
  */

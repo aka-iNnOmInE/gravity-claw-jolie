@@ -1,0 +1,312 @@
+[
+  {
+    "id": 1804,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773959676,
+    "hasMedia": false
+  },
+  {
+    "id": 1802,
+    "text": "",
+    "date": 1773959291,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1801,
+    "text": "",
+    "date": 1773959140,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1800,
+    "text": "",
+    "date": 1773957845,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1799,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773957745,
+    "hasMedia": false
+  },
+  {
+    "id": 1797,
+    "text": "",
+    "date": 1773955448,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1796,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773955331,
+    "hasMedia": false
+  },
+  {
+    "id": 1794,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773955245,
+    "hasMedia": false
+  },
+  {
+    "id": 1792,
+    "text": "",
+    "date": 1773954820,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1791,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773954635,
+    "hasMedia": false
+  },
+  {
+    "id": 1789,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773954491,
+    "hasMedia": false
+  },
+  {
+    "id": 1787,
+    "fromId": "7664605115",
+    "text": "",
+    "date": 1773954205,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1786,
+    "fromId": "7664605115",
+    "text": "📊 System Status\n🤖 Modell: anthropic/claude-3.5-haiku\n⏳ Cool-off: 0 Modelle pausiert\n🔊 Sprachausgabe: Aktiviert ✅\n📁 Log-Größe: 416.81 KB\n🌐 Tavily Credits: 112 / 1000 verbraucht\n🗺️ Maps Requests: 5 (monatlich)\n🧠 Gedächtnis: user.md 5.3 KB | memory.md 7.6 KB\n🗄️ Vektor-DB: 117 Einträge (1008.0 KB)\n🛡️ Process Guard: 3 aktive Instanz(en) (PIDs: 31484, 60932, 62984)\n⏰ Geplante Tasks:\n  • Morgenzusammenfassung (0 8 * * *)\n  • Morgenzusammenfassung (5 8 * * *)\n  • IUC-AT Morgenzusammenfassung (10 8 * * *)\n\nTipp: Nutze /voice um die Sprache zu ändern.",
+    "date": 1773954204,
+    "hasMedia": false
+  },
+  {
+    "id": 1785,
+    "text": "/status",
+    "date": 1773954202,
+    "hasMedia": false
+  },
+  {
+    "id": 1784,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773953630,
+    "hasMedia": false
+  },
+  {
+    "id": 1782,
+    "text": "Kannst du mir bitte die Koordinaten geben, wo ich mich gerade befinde",
+    "date": 1773930891,
+    "hasMedia": false
+  },
+  {
+    "id": 1781,
+    "fromId": "7664605115",
+    "text": "Heute ist Donnerstag, der 19. März 2026.",
+    "date": 1773910119,
+    "hasMedia": false
+  },
+  {
+    "id": 1780,
+    "text": "Welches Datum ist heute?",
+    "date": 1773910114,
+    "hasMedia": false
+  },
+  {
+    "id": 1779,
+    "text": "",
+    "date": 1773910061,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1778,
+    "fromId": "7664605115",
+    "text": "",
+    "date": 1773910046,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1777,
+    "fromId": "7664605115",
+    "text": "📊 System Status\n🤖 Modell: anthropic/claude-3.5-haiku\n⏳ Cool-off: 0 Modelle pausiert\n🔊 Sprachausgabe: Aktiviert ✅\n📁 Log-Größe: 416.37 KB\n🌐 Tavily Credits: 112 / 1000 verbraucht\n🗺️ Maps Requests: 5 (monatlich)\n🧠 Gedächtnis: user.md 5.3 KB | memory.md 7.6 KB\n🗄️ Vektor-DB: 117 Einträge (1008.0 KB)\n🛡️ Process Guard: 3 aktive Instanz(en) (PIDs: 48316, 46352, 65396)\n⏰ Geplante Tasks:\n  • Morgenzusammenfassung (0 8 * * *)\n  • Morgenzusammenfassung (5 8 * * *)\n  • IUC-AT Morgenzusammenfassung (10 8 * * *)\n\nTipp: Nutze /voice um die Sprache zu ändern.",
+    "date": 1773910045,
+    "hasMedia": false
+  },
+  {
+    "id": 1776,
+    "text": "/status",
+    "date": 1773910043,
+    "hasMedia": false
+  },
+  {
+    "id": 1775,
+    "text": "",
+    "date": 1773910012,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1774,
+    "fromId": "7664605115",
+    "text": "",
+    "date": 1773909978,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1773,
+    "fromId": "7664605115",
+    "text": "📊 System Status\n🤖 Modell: anthropic/claude-3.5-haiku\n⏳ Cool-off: 0 Modelle pausiert\n🔊 Sprachausgabe: Aktiviert ✅\n📁 Log-Größe: 416.25 KB\n🌐 Tavily Credits: 112 / 1000 verbraucht\n🗺️ Maps Requests: 5 (monatlich)\n🧠 Gedächtnis: user.md 5.3 KB | memory.md 7.6 KB\n🗄️ Vektor-DB: 117 Einträge (1008.0 KB)\n🛡️ Process Guard: 3 aktive Instanz(en) (PIDs: 48316, 46352, 65396)\n⏰ Geplante Tasks:\n  • Morgenzusammenfassung (0 8 * * *)\n  • Morgenzusammenfassung (5 8 * * *)\n  • IUC-AT Morgenzusammenfassung (10 8 * * *)\n\nTipp: Nutze /voice um die Sprache zu ändern.",
+    "date": 1773909977,
+    "hasMedia": false
+  },
+  {
+    "id": 1772,
+    "text": "/status",
+    "date": 1773909975,
+    "hasMedia": false
+  },
+  {
+    "id": 1771,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773909912,
+    "hasMedia": false
+  },
+  {
+    "id": 1769,
+    "fromId": "7664605115",
+    "text": "",
+    "date": 1773909753,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1768,
+    "fromId": "7664605115",
+    "text": "📊 System Status\n🤖 Modell: anthropic/claude-3.5-haiku\n⏳ Cool-off: 0 Modelle pausiert\n🔊 Sprachausgabe: Aktiviert ✅\n📁 Log-Größe: 416.13 KB\n🌐 Tavily Credits: 112 / 1000 verbraucht\n🗺️ Maps Requests: 5 (monatlich)\n🧠 Gedächtnis: user.md 5.3 KB | memory.md 7.6 KB\n🗄️ Vektor-DB: 117 Einträge (1008.0 KB)\n🛡️ Process Guard: 3 aktive Instanz(en) (PIDs: 38468, 61124, 44660)\n⏰ Geplante Tasks:\n  • Morgenzusammenfassung (0 8 * * *)\n  • Morgenzusammenfassung (5 8 * * *)\n  • IUC-AT Morgenzusammenfassung (10 8 * * *)\n\nTipp: Nutze /voice um die Sprache zu ändern.",
+    "date": 1773909752,
+    "hasMedia": false
+  },
+  {
+    "id": 1767,
+    "text": "/status",
+    "date": 1773909750,
+    "hasMedia": false
+  },
+  {
+    "id": 1766,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773909630,
+    "hasMedia": false
+  },
+  {
+    "id": 1764,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773909511,
+    "hasMedia": false
+  },
+  {
+    "id": 1762,
+    "fromId": "7664605115",
+    "text": "",
+    "date": 1773909453,
+    "hasMedia": true,
+    "mediaType": "MessageMediaDocument"
+  },
+  {
+    "id": 1761,
+    "fromId": "7664605115",
+    "text": "📊 System Status\n🤖 Modell: anthropic/claude-3.5-haiku\n⏳ Cool-off: 0 Modelle pausiert\n🔊 Sprachausgabe: Aktiviert ✅\n📁 Log-Größe: 416.02 KB\n🌐 Tavily Credits: 112 / 1000 verbraucht\n🗺️ Maps Requests: 5 (monatlich)\n🧠 Gedächtnis: user.md 5.3 KB | memory.md 7.6 KB\n🗄️ Vektor-DB: 117 Einträge (1008.0 KB)\n🛡️ Process Guard: 3 aktive Instanz(en) (PIDs: 42424, 9316, 53316)\n⏰ Geplante Tasks:\n  • Morgenzusammenfassung (0 8 * * *)\n  • Morgenzusammenfassung (5 8 * * *)\n  • IUC-AT Morgenzusammenfassung (10 8 * * *)\n\nTipp: Nutze /voice um die Sprache zu ändern.",
+    "date": 1773909452,
+    "hasMedia": false
+  },
+  {
+    "id": 1760,
+    "text": "/status",
+    "date": 1773909450,
+    "hasMedia": false
+  },
+  {
+    "id": 1759,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773909257,
+    "hasMedia": false
+  },
+  {
+    "id": 1757,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773909038,
+    "hasMedia": false
+  },
+  {
+    "id": 1755,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773908608,
+    "hasMedia": false
+  },
+  {
+    "id": 1753,
+    "text": "/status",
+    "date": 1773908530,
+    "hasMedia": false
+  },
+  {
+    "id": 1752,
+    "fromId": "7664605115",
+    "text": "Es gibt keine Kalendereinträge für heute. Die nächsten Termine sind:\n\n*   27.03.2026 18:30: Generalversammlung 2026\n*   02.04.2026 19:00: Reservierung am Jack´s Burger\n*   03.04.2026: LOMBARDY GRAN TRAIL\n*   16.04.2026 08:15: AMS Kontrollmeldetermin\n*   14.10.2026 08:00: Rezeptgebührenbefreiung endet 14.10.2026\n\nSoll ich dir diese Zusammenfassung vorlesen?",
+    "date": 1773904206,
+    "hasMedia": false
+  },
+  {
+    "id": 1751,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773904047,
+    "hasMedia": false
+  },
+  {
+    "id": 1749,
+    "text": "/status",
+    "date": 1773902454,
+    "hasMedia": false
+  },
+  {
+    "id": 1748,
+    "text": "Test 123",
+    "date": 1773902102,
+    "hasMedia": false
+  },
+  {
+    "id": 1747,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773901642,
+    "hasMedia": false
+  },
+  {
+    "id": 1745,
+    "fromId": "7664605115",
+    "text": "🚀 Gravity Claw Deep-Diagnostic Boot: Online.",
+    "date": 1773901553,
+    "hasMedia": false
+  }
+]

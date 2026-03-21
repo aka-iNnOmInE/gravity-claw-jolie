@@ -3,17 +3,17 @@ import { config } from "../config.js";
 
 export const sendTelegramMessageTool = {
     name: "send_telegram_message",
-    description: "Sendet eine Textnachricht über Telegram an den User. Nutze dies, wenn der User im Web-Interface bittet, ihm etwas (wie Links, Adressen oder Zusammenfassungen) 'auf das Handy' oder 'per Telegram' zu schicken.",
+    description: "Sendet eine Textnachricht über Telegram an einen User oder eine Gruppe. Nutze dies, wenn der User bittet, etwas in eine andere Gruppe zu posten oder 'per Telegram' zu schicken.",
     inputSchema: {
         type: "object",
         properties: {
             text: {
                 type: "string",
-                description: "Der Inhalt der Nachricht, die an Telegram gesendet werden soll.",
+                description: "Der Inhalt der Nachricht.",
             },
-            userId: {
-                type: "number",
-                description: "Optional: Die numerische User-ID. Falls nicht angegeben, wird der Hauptnutzer verwendet.",
+            chatId: {
+                type: "string",
+                description: "Optional: Die numerische User-ID oder Gruppen-ID (z.B. -100...). Falls nicht angegeben, wird der Hauptnutzer verwendet.",
             },
         },
         required: ["text"],
@@ -22,13 +22,13 @@ export const sendTelegramMessageTool = {
 
 export async function executeSendTelegramMessage(args: any): Promise<string> {
     const text = args.text;
-    const userIdArg = args.userId;
+    const chatIdArg = args.chatId;
     
     // Default to the first allowed user if no ID is provided
-    const targetUserId = userIdArg || Array.from(config.allowedUserIds)[0];
+    const targetChatId = chatIdArg || Array.from(config.allowedUserIds)[0];
 
-    if (!targetUserId) {
-        return "❌ Error: No target user ID found. Please specify a userId or ensure an allowed user is configured.";
+    if (!targetChatId) {
+        return "❌ Error: No target chat ID found.";
     }
 
     if (!client || !client.connected) {
@@ -36,8 +36,8 @@ export async function executeSendTelegramMessage(args: any): Promise<string> {
     }
 
     try {
-        await client.sendMessage(targetUserId, { message: text });
-        return `✅ Message successfully sent to Telegram user ${targetUserId}.`;
+        await client.sendMessage(targetChatId, { message: text });
+        return `✅ Message successfully sent to Telegram chat ${targetChatId}.`;
     } catch (error: any) {
         console.error("❌ Failed to send Telegram message:", error);
         return `❌ Error sending message: ${error.message}`;

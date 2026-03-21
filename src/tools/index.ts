@@ -47,7 +47,15 @@ import { accessGroupChatTool, executeAccessGroupChat } from "./access-group-chat
 import { scheduleTaskTool, executeScheduleTask, listTasksTool, executeListTasks, deleteTaskTool, executeDeleteTask } from "./schedule-task.js";
 import { googleCalendarListTool, executeGoogleCalendarList, googleCalendarAddTool, executeGoogleCalendarAdd } from "./google-calendar.js";
 import { googleGmailListTool, executeGoogleGmailList, googleGmailSendTool, executeGoogleGmailSend } from "./google-gmail.js";
+import { googlePlacesTool, executeGooglePlacesSearch } from "./google-maps.js";
 import { sendTelegramMessageTool, executeSendTelegramMessage } from "./send-telegram.js";
+import { getOpenRouterAnalytics, setModelPriority } from "./manage-models.js";
+import { makeCallTool } from "./voip.js";
+import { systemInfoTool } from "./system-info.js";
+import { CheckpointTool } from "./checkpoint.js";
+import { UpdateDashboardTool } from "./update-dashboard.js";
+import { manageSkillsTool } from "./manage-skills.js";
+import { summarizeGroupTool, executeSummarizeGroup } from "./summarize-group.js";
 
 registerTool(getCurrentTimeTool);
 registerTool({
@@ -96,4 +104,19 @@ registerTool({
 registerTool({
     ...sendTelegramMessageTool,
     execute: executeSendTelegramMessage
+});
+
+registerTool({
+    ...googlePlacesTool,
+    execute: executeGooglePlacesSearch
+});
+
+registerTool(makeCallTool);
+registerTool(systemInfoTool);
+registerTool(new CheckpointTool());
+registerTool(new UpdateDashboardTool());
+registerTool(manageSkillsTool);
+registerTool({
+    ...summarizeGroupTool,
+    execute: executeSummarizeGroup
 });
