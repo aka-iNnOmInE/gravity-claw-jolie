@@ -57,51 +57,7 @@ async function executeMakeCall(input: Record<string, unknown>): Promise<string> 
     // 1. Trigger Sidecar Call (Async Signaling)
     const sidecarResultPromise = voip.makeCall(peerId, tempPath);
     
-    // 🎤 Phase 42: Send Voice Message as proactive fallback
-    try {
-      const { Api } = await import("telegram/tl/index.js");
-      const client = voip.getClient();
-      
-      if (!client) {
-        toolLog("ERROR: GramJS Client NOT found in VoIPManager!");
-      } else {
-        toolLog(`Proactive Step: Resolving entity for ${peerId}...`);
-        
-        let targetId: any = peerId;
-        if (typeof peerId === "string" && /^-?\d+$/.test(peerId)) {
-          targetId = BigInt(peerId);
-        }
-
-        // Force Entity Resolution to prevent "Can't find peer" errors
-        const entity = await client.getEntity(targetId).catch(() => targetId);
-        
-        toolLog(`Entity resolved. Sending loud notification...`);
-
-        // 🔔 Loud Notification Alert
-        await Promise.race([
-          client.sendMessage(entity, {
-            message: "🎙️ **Audio-Bericht (Backup):** Da der Live-Anruf in Privat-Chats oft eingeschränkt ist, habe ich dir den Bericht hier als Sprachnachricht gesendet. Bitte unten abspielen! 👇"
-          }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Notification timeout")), 5000))
-        ]).catch(e => toolLog(`Notification failed/timed out: ${e.message}`));
-
-        toolLog(`Sending Voice Message file...`);
-
-        // 🎙️ Send Voice File
-        const sendResult = await Promise.race([
-          client.sendFile(entity, {
-            file: tempPath,
-            voice: true,
-            attributes: [new Api.DocumentAttributeAudio({ voice: true, duration: 0 })]
-          }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("File send timeout")), 15000))
-        ]);
-        
-        toolLog(`Voice message send status: ${sendResult ? "SUCCESS" : "FAIL"}`);
-      }
-    } catch (ve: any) {
-      toolLog(`BACKUP LOGIC FAILED: ${ve.message}\nStack: ${ve.stack}`);
-    }
+    // Sidecar will handle the call signaling asynchronously
 
     const sidecarResult = await sidecarResultPromise;
     toolLog(`Sidecar signaling result: ${sidecarResult}`);
@@ -113,7 +69,7 @@ async function executeMakeCall(input: Record<string, unknown>): Promise<string> 
       } catch (e) {}
     }, 60000);
 
-    return `Call initiated. Status: ${sidecarResult}. Backup voice message also sent to chat.`;
+    return `Call initiated. Status: ${sidecarResult}.`;
   } catch (error: any) {
     toolLog(`FATAL ERROR: ${error.message}`);
     return `Failed to initiate call: ${error.message}`;

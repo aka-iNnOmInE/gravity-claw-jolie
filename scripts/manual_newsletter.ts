@@ -1,58 +1,45 @@
-import { TelegramClient } from "telegram";
-import { StringSession } from "telegram/sessions";
+import { client, startClient, executeScheduledTask } from "../src/bot.js";
 import { config } from "../src/config.js";
-import { runAgent } from "../src/agent.js";
+import { FragmentService } from "../src/fragment_service.js";
+import { getTaskById } from "../src/scheduler.js";
 import Database from "better-sqlite3";
+import path from "path";
 
-async function manualTrigger() {
-    // Read refined prompt from DB
-    const db = new Database("save/scheduler.sqlite");
-    const task = db.prepare('SELECT prompt FROM scheduled_tasks WHERE name = ?').get('Telegram Newsletter');
-    const prompt = (task as any).prompt;
+async function runManual() {
+    console.log("🚀 Running Streamlined Manual Newsletter (v4.13)...");
+    process.env.NON_INTERACTIVE = "true";
 
-    const client = new TelegramClient(
-        new StringSession(config.telegramSession),
-        config.telegramApiId,
-        config.telegramApiHash,
-        { connectionRetries: 5 }
-    );
+    try {
+        const DB_PATH = path.resolve(process.cwd(), "save/group_logs.sqlite");
+        const db = new Database(DB_PATH);
+        console.log("🧹 Clearing old fragments...");
+        db.prepare("DELETE FROM newsletter_fragments").run();
 
-    await client.connect();
-    console.log("✅ Connected to Telegram");
-    console.log("📝 Using Refined Prompt from DB:\n", prompt);
+        await startClient();
+        console.log("✅ Jolie initialized.");
 
-    const primaryUserId = Array.from(config.allowedUserIds)[0];
-    const recipients = Array.from(config.newsletterRecipientIds).length > 0 
-        ? Array.from(config.newsletterRecipientIds) 
-        : [primaryUserId];
-
-    console.log(`🚀 Executing manual newsletter for recipients: ${recipients.join(", ")}`);
-
-    // SAFETY CHECK: Ensure NONE of the recipients are in the MONITORED_GROUP_IDS
-    for (const rid of recipients) {
-        if (config.monitoredGroupIds.has(rid)) {
-            console.error(`🚨 FATAL SAFETY BREACH: Recipient ${rid} is in MONITORED_GROUP_IDS! Aborting.`);
-            process.exit(1);
+        const fragService = FragmentService.getInstance();
+        const now = new Date();
+        
+        // Generate fragments for last 24 hours in 4h blocks
+        console.log("🧱 Generating Fragments (Last 24h)...");
+        for (let i = 6; i >= 1; i--) {
+            const start = new Date(now.getTime() - i * 4 * 60 * 60 * 1000);
+            const end = new Date(now.getTime() - (i - 1) * 4 * 60 * 60 * 1000);
+            await fragService.generateFragment(start, end);
         }
+
+        console.log("🗞️ Final Assembly (v4.13)...");
+        const task = getTaskById(17);
+        if (!task) throw new Error("Task #17 (Newsletter) not found!");
+        
+        await executeScheduledTask(task.prompt, task.name);
+        console.log("✨ Manual run COMPLETE.");
+
+    } catch (e: any) {
+        console.error("❌ Manual run failed:", e.message);
     }
-
-    const response = await runAgent(recipients[0], `[MANUAL TRIGGER: Scheduled task "Telegram Newsletter"]\n${prompt}`, undefined, primaryUserId, "ManualTrigger");
-
-    for (const target of recipients) {
-        try {
-            await client.sendMessage(target, { message: response.text });
-            console.log(`✅ Sent to ${target}`);
-        } catch (err: any) {
-            console.error(`❌ Failed to send to ${target}:`, err.message);
-        }
-    }
-
-    await client.disconnect();
-    db.close();
     process.exit(0);
 }
 
-manualTrigger().catch(err => {
-    console.error("❌ Fatal error:", err);
-    process.exit(1);
-});
+runManual();

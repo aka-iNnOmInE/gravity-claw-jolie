@@ -19,6 +19,10 @@ export interface DashUpdateData {
     uptime?: number;
     integrity?: string;
     modelHistory?: string[];
+    voipStatus?: string;
+    dbStatus?: string;
+    guardianStatus?: string;
+    modelQuotas?: Record<string, { bars: number; label: string; refreshMin: number; tier: string; specialty: string; droughtUntil?: number }>;
 }
 
 class DashboardEmitter extends EventEmitter {}

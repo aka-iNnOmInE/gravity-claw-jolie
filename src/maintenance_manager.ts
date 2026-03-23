@@ -4,8 +4,14 @@ import { emitDashUpdate } from "./dash-events.js";
 import { modelsManager } from "./models_manager.js";
 import { getOpenRouterAnalytics } from "./tools/manage-models.js";
 import { config } from "./config.js";
+import { VoIPManager } from "./voip-manager.js";
 import * as fs from "fs";
 import * as path from "path";
+import Database from "better-sqlite3";
+import { getModelQuotas, AG_MODEL_REGISTRY } from "./usage_tracker.js";
+import { getAllTasks } from "./scheduler.js";
+import { diagnostics } from "./diagnostics.js";
+import { canLog } from "./bot.js";
 
 export class MaintenanceManager {
     private static instance: MaintenanceManager;
@@ -16,6 +22,7 @@ export class MaintenanceManager {
     private lastCreditSync: number = 0;
     private isStarted: boolean = false;
     private channels: any[] = [];
+    private lastLagCheck: number = Date.now();
 
     private constructor() {}
 
@@ -31,7 +38,10 @@ export class MaintenanceManager {
         if (io) this.io = io;
         if (channels) this.channels = channels;
 
-        if (this.isStarted) return;
+        if (this.isStarted) {
+            console.log("  🔄 [MAINTENANCE] Manager re-synced with IO/Channels.");
+            return;
+        }
         this.isStarted = true;
 
         console.log("  🛠️ [MAINTENANCE] Manager started.");
@@ -44,32 +54,125 @@ export class MaintenanceManager {
 
         // 🔴 5m Loop: Credit Sync
         setInterval(() => this.creditSync(), 5 * 60 * 1000);
+
+        // 🛡️ 1s Loop: Event Loop Lag Sentinel
+        setInterval(() => this.monitorLag(), 1000);
+    }
+
+    private monitorLag() {
+        const now = Date.now();
+        const delta = now - this.lastLagCheck;
+        const lag = delta - 1000; // Expected 1000ms
+        
+        if (lag > 2000) {
+            const msg = `⚠️ [PERF] Heavy Event Loop Lag detected: ${lag}ms (Actual: ${delta}ms)`;
+            console.warn(msg);
+            diagnostics.trace("SYSTEM", "Lag", msg, { lagMs: lag, actualDelta: delta });
+        }
+        
+        this.lastLagCheck = now;
     }
 
     private async fastUpdate() {
-        const bestModel = modelsManager.getBestModel();
-        const modelInfo = modelsManager.getModelInfo(bestModel);
-        const skills = this.getSkills();
-        
-        let integrity = "Exzellent";
-        if (skills.length === 0) integrity = "Warnung: Keine Skills geladen";
-        else if (skills.length < 3) integrity = "OK (Eingeschränkt)";
+        try {
+            const bestModel = modelsManager.getBestModel() ?? "none";
+            const modelInfo = modelsManager.getModelInfo(bestModel);
+            const skills = this.getSkills();
+            
+            let integrity = "Exzellent";
+            if (skills.length === 0) integrity = "Warnung: Keine Skills geladen";
+            else if (skills.length < 3) integrity = "OK (Eingeschränkt)";
 
-        emitDashUpdate({
-            skills,
-            integrity,
-            channels: this.channels,
-            credits: modelsManager.getCredits(),
-            activeModel: bestModel,
-            activeModelPrices: modelInfo ? { input: modelInfo.inputPrice || 0, output: modelInfo.outputPrice || 0 } : undefined,
-            uptime: Math.floor(Date.now() / 1000) - this.startupTime,
-            latency: this.lastLatencyMs
-        });
+            // ─── Deep Health Probes ────────────────────────────────
+            let voipStatus = "Offline";
+            try {
+                const alive = await VoIPManager.getInstance().ping();
+                voipStatus = alive ? "Online" : "Offline";
+            } catch { voipStatus = "Offline"; }
 
-        if (this.io) {
-            this.io.emit("system_status", { 
-                telegramOnline: this.client && this.client.connected 
-            });
+            let dbStatus = "OK";
+            try {
+                const dbPath = path.join(process.cwd(), "save", "memory.sqlite");
+                if (fs.existsSync(dbPath)) {
+                    const db = new Database(dbPath);
+                    db.pragma("quick_check");
+                    db.close();
+                } else { dbStatus = "Missing"; }
+            } catch { dbStatus = "Error"; }
+
+            let guardianStatus = "Unknown";
+            try {
+                const gLog = path.join(process.cwd(), "save", "audit", "guardian.log");
+                if (fs.existsSync(gLog)) {
+                    const stat = fs.statSync(gLog);
+                    const ageMs = Date.now() - stat.mtimeMs;
+                    guardianStatus = ageMs < 600_000 ? "Active" : "Stale"; // Increased tolerance to 10m
+                } else { guardianStatus = "Not Running"; }
+            } catch { guardianStatus = "Error"; }
+
+            const memUsage = process.memoryUsage();
+            const memoryPercentage = (memUsage.heapUsed / memUsage.heapTotal) * 100;
+            const cronTasks = getAllTasks().filter(t => t.is_active === 1);
+
+            const dashData: any = {
+                skills,
+                integrity,
+                channels: this.channels,
+                credits: modelsManager.getCredits(),
+                activeModel: bestModel,
+                activeModelPrices: modelInfo ? { input: modelInfo.inputPrice || 0, output: modelInfo.outputPrice || 0 } : undefined,
+                uptime: Math.floor(Date.now() / 1000) - this.startupTime,
+                latency: this.lastLatencyMs,
+                memory: memoryPercentage,
+                cronTasks,
+                voipStatus,
+                dbStatus,
+                guardianStatus,
+                modelHistory: modelsManager.getModelHistory(),
+                modelQuotas: (() => {
+                    const quotas = getModelQuotas();
+                    const merged: any = {};
+                    for (const [key, reg] of Object.entries(AG_MODEL_REGISTRY)) {
+                        try {
+                            const modelData = modelsManager.getModelInfo(reg.id);
+                            merged[key] = { 
+                                bars: quotas[key]?.bars ?? 5, 
+                                label: reg.label, 
+                                refreshMin: reg.refreshMin, 
+                                tier: reg.tier,
+                                specialty: reg.specialty,
+                                droughtUntil: modelData ? modelData.droughtUntil : undefined
+                            };
+                        } catch (innerE) {
+                            console.error(`⚠️ [MAINTENANCE] Quota error for ${key}:`, innerE);
+                        }
+                    }
+                    return merged;
+                })()
+            };
+
+            // 💓 Diagnostik-Log für Heinz
+            if (canLog()) {
+                const connIcon = this.client && this.client.connected ? "🟢 [CONNECTED]" : "🔴 [DISCONNECTED]";
+                console.log(`  💓 [MAINTENANCE] ${connIcon} Pulsing Dashboard Update... (Uptime: ${dashData.uptime}s, Latency: ${dashData.latency}ms)`);
+            }
+
+            // Broadcast via Event (Centralized)
+            emitDashUpdate(dashData);
+
+            // Double-Dispatch via direct IO if available (Redundancy)
+            if (this.io) {
+                this.io.emit("dash_update", dashData);
+                this.io.emit("system_status", { 
+                    telegramOnline: this.client && this.client.connected 
+                });
+            }
+        } catch (error) {
+            console.error("❌ [MAINTENANCE] Fatal error in fastUpdate:", error);
+            // Even on fatal error, try to emit status if possible
+            if (this.io) {
+                this.io.emit("system_status", { telegramOnline: this.client && this.client.connected });
+            }
         }
     }
 

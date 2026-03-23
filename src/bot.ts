@@ -1,5 +1,6 @@
 import { TelegramClient, Api } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
+import input from "input";
 import { NewMessage, NewMessageEvent } from "telegram/events/index.js";
 import { config } from "./config.js";
 import { transcribeAudio, generateAudio } from "./llm.js";
@@ -11,9 +12,16 @@ import { emitDashUpdate } from "./dash-events.js";
 import { globalUserSettings, saveSettings } from "./settings.js";
 import { processInteraction } from "./orchestrator.js";
 import { MaintenanceManager } from "./maintenance_manager.js";
+import { logGroupMessage, isMessageLogged } from "./chat_logger.js";
+import { HistoryService } from "./history_service.js";
+import { SummaryService } from "./summary_service.js";
+import { IdentityService } from "./identity_service.js";
+import { ChroniclerService } from "./chronicler_service.js";
+import { VisualIdentityService } from "./visual_identity_service.js";
 import * as fs from "fs";
 import * as path from "path";
-import { logGroupMessage } from "./chat_logger.js";
+import * as os from "os";
+import cron from "node-cron";
 
 // ─── Client Session ──────────────────────────────────────────────────────────
 
@@ -34,6 +42,8 @@ export const client = new TelegramClient(session, config.telegramApiId, config.t
 });
 
 // ─── Bot State ───────────────────────────────────────────────────────────────
+let isLoggingEnabled = false; // 🔇 Mute during login
+export const canLog = () => isLoggingEnabled;
 let lastHeartbeat = Date.now();
 let isWatchdogRestarting = false;
 let cachedMe: Api.User | null = null;
@@ -43,6 +53,35 @@ const interactionBuffers = new Map<number, { events: NewMessageEvent[]; timer: N
 const chatLocks = new Map<number, Promise<void>>();
 let lastLatencyMs: number = -1; // 📡 MTProto Ping Monitor
 
+// 🛡️ Fix #1: Prevent memory leak by pruning handledMessages every 10 minutes
+const MAX_HANDLED_MESSAGES = 500;
+setInterval(() => {
+    if (handledMessages.size > MAX_HANDLED_MESSAGES) {
+        const excess = handledMessages.size - MAX_HANDLED_MESSAGES;
+        const iterator = handledMessages.values();
+        for (let i = 0; i < excess; i++) {
+            handledMessages.delete(iterator.next().value!);
+        }
+        console.log(`🧹 [BOT] Pruned ${excess} old message IDs from dedup cache.`);
+    }
+}, 10 * 60 * 1000);
+
+
+// 🛡️ Global Error Handlers
+process.on("uncaughtException", (err) => {
+    console.error("🔥 CRITICAL: Uncaught Exception:", err);
+});
+process.on("unhandledRejection", (reason, promise) => {
+    console.error("🔥 CRITICAL: Unhandled Rejection at:", promise, "reason:", reason);
+});
+
+// 💓 Heartbeat Logger
+setInterval(() => {
+    if (isLoggingEnabled) {
+        console.log(`💓 [BOT] Heartbeat: ${new Date().toLocaleTimeString()} | Memory: ${Math.round(process.memoryUsage().rss / 1024 / 1024)}MB`);
+    }
+}, 30000);
+
 function debugLog(context: string, message: string) {
     console.log(`[${context}] ${message}`);
 }
@@ -50,66 +89,70 @@ function debugLog(context: string, message: string) {
 export async function startClient(): Promise<void> {
     console.log("  🚀 [START] Jolie is waking up...");
 
-    // 1. Setup Event Handlers
-    client.addEventHandler(async (update: any) => {
-        try {
-            lastHeartbeat = Date.now();
-            const type = update?.className || update?.constructor?.name || "Upd";
-            
-            let msg: any = null;
-            if (type === "UpdateNewMessage" || type === "UpdateNewChannelMessage") {
-                msg = update.message;
-            } else if (type === "UpdateShortMessage" || type === "UpdateShortChatMessage") {
-                msg = update;
-                msg.text = update.message;
-                msg.senderId = update.userId || update.fromId;
-                msg.chatId = update.chatId || update.userId;
-                msg.peerId = update.chatId || update.userId;
-                msg.getSender = async () => client.getEntity(msg.senderId).catch(() => null);
-                msg.getChat = async () => client.getEntity(msg.chatId).catch(() => null);
-            }
-
-            if (msg) {
-                const text = msg.text || msg.message || "Media";
-                const senderId = msg.senderId || msg.fromId?.userId || msg.userId;
-                const messageId = `${msg.chatId || msg.peerId || senderId}_${msg.id}`;
-                
-                if (handledMessages.has(messageId)) return;
-                handledMessages.add(messageId);
-                
-                // Proactive Group Logging (Independent of Startup Time to ensure Newsletter has data)
-                const isGroup = msg.peerId && (msg.peerId.className === "PeerChat" || msg.peerId.className === "PeerChannel");
-                if (isGroup) {
-                    const chat = await msg.getChat().catch(() => null);
-                    const chatTitle = (chat && "title" in chat) ? (chat as Api.Chat).title : "Unknown Group";
-                    logGroupMessage(Number(msg.chatId), chatTitle, "User", text);
-                }
-
-                // 🛡️ Silent Start: Ignore messages sent during downtime for AGENT RESPONSE
-                if (msg.date && msg.date < STARTUP_TIME) {
-                    console.log(`[BOT] Ignoring stale message for response: ${messageId} (from ${new Date(msg.date * 1000).toLocaleTimeString()})`);
-                    return;
-                }
-
-                await handleNewMessage({ message: msg } as any);
-            }
-        } catch (e: any) {
-            console.error("❌ [BOT] Handler Error:", e.message);
-        }
-    });
-
-    // 2. Connection with Timeout
-    console.log("  🔍 [INIT] Connecting MTProto Userbot...");
+    // 2. Connection & Interactive Login
     try {
-        await Promise.race([
-            client.connect(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 30000))
-        ]);
-        cachedMe = await client.getMe() as Api.User;
-        console.log(`  ✅ Logged in as: @${cachedMe.username}`);
-        await client.getDialogs({ limit: 5 }).catch(() => null);
+        isLoggingEnabled = false; // Ensure silent mode
+        await client.start({
+            phoneNumber: async () => {
+                if (process.env.NON_INTERACTIVE) throw new Error("Authentication required (Non-interactive mode)");
+                return await input.text(">>> PLEASE ENTER YOUR PHONE NUMBER (+49...): ");
+            },
+            password: async () => {
+                if (process.env.NON_INTERACTIVE) throw new Error("2FA required (Non-interactive mode)");
+                return await input.text(">>> PLEASE ENTER YOUR 2FA PASSWORD: ");
+            },
+            phoneCode: async () => {
+                if (process.env.NON_INTERACTIVE) throw new Error("Code required (Non-interactive mode)");
+                return await input.text(">>> PLEASE ENTER THE CODE FROM TELEGRAM: ");
+            },
+            onError: (err) => {
+                console.error(`❌ Login Error: ${err.message}`);
+            },
+        });
+
+        isLoggingEnabled = true; // 🔊 Unmute logs after success
+        console.log("\n  ✅ LOGIN SUCCESSFUL! All systems GO.\n");
+
+        // Setup Event Handlers
+        client.addEventHandler(async (update: any) => {
+            try {
+                lastHeartbeat = Date.now();
+                const type = update?.className || update?.constructor?.name || "Upd";
+                
+                let msg: any = null;
+                if (type === "UpdateNewMessage" || type === "UpdateNewChannelMessage") {
+                    msg = update.message;
+                } else if (type === "UpdateShortMessage" || type === "UpdateShortChatMessage") {
+                    msg = update;
+                    msg.text = update.message;
+                    msg.senderId = update.userId || update.fromId;
+                    msg.chatId = update.chatId || update.userId;
+                    msg.peerId = update.chatId || update.userId;
+                    msg.getSender = async () => client.getEntity(msg.senderId).catch(() => null);
+                    msg.getChat = async () => client.getEntity(msg.chatId).catch(() => null);
+                }
+
+                if (msg) {
+                    await handleNewMessage({ message: msg } as any);
+                }
+            } catch (e: any) {
+                console.error("❌ Handler Error:", e.message);
+            }
+        });
+
+        // 🛡️ Phase 14: Connection Watchdog
+        setInterval(async () => {
+            if (!client.connected) {
+                await client.connect();
+            }
+        }, 30000);
+
+        // 📡 Proaktiver Test für Heinz
+        const heinzId = 6313804379;
+        await client.sendMessage(heinzId, { message: "📡 **Jolie ist nun vollständig synchronisiert!** Ich bin bereit für deine Sprachnachricht." }).catch(() => null);
+
     } catch (err: any) {
-        console.error(`  ❌ Connection failed: ${err.message}`);
+        console.error("❌ Connection Critical Error:", err.message);
     }
 
     // 3. Resolve Channel Titles for Dashboard
@@ -145,6 +188,33 @@ export async function startClient(): Promise<void> {
     // 4. Start Maintenance Manager
     MaintenanceManager.getInstance().start(client, undefined, resolvedChannels);
 
+    // 🛡️ Phase 10: Autonomous Gap Detection (Auto-CatchUp)
+    // Run in background to not block bot availability
+    HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds).catch(err => {
+        console.error("❌ [BOT] Gap Recovery failed:", err.message);
+    });
+
+    // 📜 Modul E: Chronicler Backfill Registration (Targeted)
+    await ChroniclerService.getInstance().registerJob("-1001323459693", "EUC AT", "2024-05-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1002420417981", "Local EUC group rides", "2024-10-01T00:00:00Z");
+
+    // Schedule: Every 4 hours (Maintenance & Newsletter)
+    cron.schedule('0 */4 * * *', async () => {
+        console.log(`\n[${new Date().toISOString()}] 🕒 Scheduled Maintenance Cycle Starting...`);
+        
+        // 🔄 Step 1: Gap Recovery (Forward)
+        await HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds);
+        
+        // 📜 Step 2: Chronicler (Backfill 1 week package for EACH job)
+        const targetIds = ["-1001323459693", "-1002420417981"];
+        for (const id of targetIds) {
+            await ChroniclerService.getInstance().runHistoricalBatch(client as any, id);
+        }
+
+        // 🗞️ Step 3: Newsletter Generation
+        await executeScheduledTask("Newsletter");
+    });
+
     console.log("  ✨ [READY] Jolie is online.");
     VoIPManager.getInstance().setClient(client);
 }
@@ -160,6 +230,40 @@ async function handleNewMessage(event: NewMessageEvent) {
         return;
     }
 
+    // 🕵️ Passive Monitoring (Real-time logging for Newsletter)
+    if (config.monitoredGroupIds.has(chatId)) {
+        const chat = await message.getChat();
+        const chatTitle = (chat && "title" in chat) ? (chat as Api.Chat).title : "Unknown Group";
+        const sender = await message.getSender();
+        const senderName = (sender && "username" in (sender as any) && (sender as any).username) 
+            ? `@${(sender as any).username}` 
+            : (sender && "firstName" in (sender as any)) ? (sender as any).firstName : "User";
+        const msgId = message.id;
+
+        if (!isMessageLogged(chatId, msgId)) {
+            const replyTo = message.replyTo as Api.MessageReplyHeader;
+            const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
+            logGroupMessage(chatId, chatTitle, senderName, message.text || "[Media/Other]", undefined, msgId, topicId);
+
+            // 📸 v8.0: Visual Identity Detection (Photo + Caption with Names)
+            if (message.photo && message.text && VisualIdentityService.getInstance().isIdentityCaption(message.text)) {
+                (async () => {
+                    const buffer = await client.downloadMedia(message) as Buffer;
+                    if (buffer) {
+                        const analysis = await VisualIdentityService.getInstance().analyzeVisualIdentity(buffer, message.text);
+                        const heinzId = Array.from(config.allowedUserIds)[0];
+                        if (heinzId) {
+                            await client.sendMessage(heinzId, { message: analysis });
+                        }
+                    }
+                })().catch(err => console.error("❌ Visual Identity Hook failed:", err.message));
+            }
+        }
+    }
+
+    // 🕵️ Diagnostik für Heinz (Modell-Audit)
+    console.log(`💬 [BOT] Inbound from ${userId} in ${chatId}: "${message.text?.slice(0, 50)}"`);
+
     if (!config.allowedUserIds.has(userId)) return;
     
     let buffer = interactionBuffers.get(chatId) || { events: [], timer: null };
@@ -170,16 +274,28 @@ async function handleNewMessage(event: NewMessageEvent) {
     buffer.timer = setTimeout(() => {
         interactionBuffers.delete(chatId);
         const previousLock = chatLocks.get(chatId) || Promise.resolve();
-        chatLocks.set(chatId, (async () => {
+        
+        // 🛡️ Fix #4: Added interaction buffer increase (1500ms) and lock safety timeout
+        const lockPromise = (async () => {
             try {
-                await previousLock;
+                // Wait for the previous interaction to finish, but with a safety cap
+                const timeoutPromise = new Promise((_, reject) => 
+                    setTimeout(() => reject(new Error("Chat lock timeout (60s)")), 60000)
+                );
+                
+                await Promise.race([previousLock, timeoutPromise]);
                 await processMergedInteraction(chatId, buffer.events);
+                
                 for (const ev of buffer.events) {
                     handledMessages.add(`${ev.message.chatId || ev.message.peerId}_${ev.message.id}`);
                 }
-            } catch (err) { console.error(`❌ Chat ${chatId} error:`, err); }
-        })());
-    }, 1200);
+            } catch (err: any) { 
+                console.error(`❌ Chat ${chatId} error:`, err.message); 
+            }
+        })();
+        
+        chatLocks.set(chatId, lockPromise);
+    }, 1500);
 }
 
 async function processMergedInteraction(chatId: number, events: NewMessageEvent[]) {
@@ -196,7 +312,12 @@ async function processMergedInteraction(chatId: number, events: NewMessageEvent[
     for (const e of events) {
         if (e.message.text) combinedText += (combinedText ? "\n" : "") + e.message.text;
         if (e.message.photo) { photoMsg = e.message; type = 'image'; }
-        if (e.message.voice) { voiceMsg = e.message; type = 'voice'; }
+        
+        const isDocument = e.message.media?.className === "MessageMediaDocument";
+        const hasVoiceAttr = (e.message.media as any)?.document?.attributes?.some((a: any) => a.voice);
+        const isVoice = e.message.voice || (isDocument && hasVoiceAttr);
+
+        if (isVoice) { voiceMsg = e.message; type = 'voice'; }
     }
 
     if (voiceMsg) {
@@ -251,25 +372,35 @@ async function sendResponse(chatId: number | string, response: AgentResponse, us
         return null;
     });
 
-    if (!sentMsg) return;
+    if (sentMsg) {
+        console.log(`  ✅ [BOT] Successfully sent to ${chatId}. Message ID: ${sentMsg.id}`);
+    } else {
+        // If sentMsg is null, an error was already logged by the catch block above.
+        // We just return here to prevent further processing for a failed send.
+        return;
+    }
 
     const settings = globalUserSettings[userId] || { ttsEnabled: config.ttsEnabledDefault };
 
     let audioBase64: string | undefined;
     if (response.speech && (settings.ttsEnabled || response.forceSpeech)) {
+        const tempOggPath = path.join(os.tmpdir(), `jolie_voice_${Date.now()}.ogg`);
         try {
             const audio = await generateAudio(response.speech);
             audioBase64 = audio.toString('base64');
+            
+            fs.writeFileSync(tempOggPath, audio);
+            
             await client.sendFile(chatId, { 
-                file: audio, 
+                file: tempOggPath,
                 voice: true, 
-                replyTo: sentMsg.id,
-                attributes: [
-                    new Api.DocumentAttributeAudio({ voice: true, duration: 1 }),
-                    new Api.DocumentAttributeFilename({ fileName: "speech.ogg" })
-                ]
+                replyTo: sentMsg.id
             } as any);
-        } catch (err) { console.error("❌ TTS failed:", err); }
+        } catch (err: any) { 
+            console.error("❌ [BOT] TTS failed:", err.message);
+        } finally {
+            try { if (fs.existsSync(tempOggPath)) fs.unlinkSync(tempOggPath); } catch (e) {}
+        }
     }
 
     // Mirror outgoing response to Dashboard if sync is ON
@@ -295,15 +426,78 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
     
     // Default to authorized newsletter recipients if this is the newsletter task,
     // otherwise fallback to allowedUserIds (never allowedChatIds which might contain groups).
-    let targets = (taskName.includes("Newsletter")) 
+    const isNewsletter = taskName.includes("Newsletter");
+    let targets = isNewsletter 
         ? Array.from(config.newsletterRecipientIds)
         : Array.from(config.allowedUserIds);
 
     if (targets.length === 0) targets = Array.from(config.allowedUserIds);
     
+    let finalPrompt = prompt;
+
+    // 🗞️ Newsletter Modular Pipeline (Modul B + C)
+    if (isNewsletter) {
+        try {
+            const { SummaryService } = await import("./summary_service.js");
+            // Modul B: Get Factual Summaries for all topics (last 24h)
+            const factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24);
+            
+            if (factualSummaries.length > 0) {
+                let factsBlock = "\n\n## VERIFIZIERTE FAKTEN DER LETZTEN 24H:\n";
+                // Ensure RogerEUC is listed first if present
+                const sortedSummaries = [...factualSummaries].sort((a, b) => {
+                    if (a.chatTitle.includes("RogerEUC")) return -1;
+                    if (b.chatTitle.includes("RogerEUC")) return 1;
+                    return 0;
+                });
+
+                sortedSummaries.forEach((s) => {
+                    const topicInfo = s.topicId ? ` (Thema: ${s.topicId})` : "";
+                    factsBlock += `\n[${s.chatTitle}${topicInfo}]\n${s.facts}\n`;
+                });
+
+                const nicknames = ["Jolie", "dein EUC-Baby", "dein kleines Schnuckel", "Jolie-Baby", "dein Community-Baby"];
+                const randomNick = nicknames[Math.floor(Math.random() * nicknames.length)];
+
+                // Modul C: Stylist Prompt
+                finalPrompt = `Du bist ${randomNick} – ein aufgehender Stern der EUC-Community. Erstelle den FINALEN täglichen Newsletter.
+NUTZE AUSSCHLIESSLICH DIE UNTEN GENANNTEN FAKTEN. Erfinde NICHTS hinzu.
+
+STRENGSTE REGELN:
+1. KEINE VORNAMEN (Julian, Daniel, etc. sind verboten!). Nutze Pseudonyme oder allgemeine Bezeichnungen ("User", "EUC-Fan").
+2. Persona: Enthusiastisch, neugierig, "Baby"-Stil (variiere Kosenamen).
+3. Emojis: Hohe Dichte! In JEDEM Satz mindestens 2-3 Emojis. 🍼✨🚲⚡
+4. Reihenfolge: RogerEUC zuerst, dann die anderen Gruppen.
+5. Layout: KEINE Trennstriche (---). Nur Zeilenumbrüche. Überschriften FETT: **📢 Name**.
+6. CTA: Am Ende ein Hinweis, den Channel zu besuchen: "💡 Hinweis von Jolie: Schau für alle Details direkt im Channel vorbei!"
+7. Footer: "Jolie v5.0 | Zeichen: [Anzahl] / 4096"
+
+FAKTEN (MODUL B):${factsBlock}`;
+            } else {
+                finalPrompt = "Es gab heute keine Nachrichten in den Kanälen. Erstelle eine kurze, süße Nachricht von Jolie, die bedauert, dass es so ruhig war, und freue dich auf morgen! 😴🌈🍼";
+            }
+        } catch (err: any) {
+            console.warn("  ⚠️ [BOT] Modular Pipeline (v5.0) failed:", err.message);
+        }
+    }
+
     try {
-        const response = await runAgent(targets[0], prompt, undefined, primaryUserId, "Scheduler", client);
-        logInteraction({ userId: primaryUserId, userName: "Scheduler", role: "assistant", text: response.text, modelId: response.modelId });
+        const response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, undefined, undefined, client);
+        
+        // 🛡️ Final Size Guard for Telegram MTProto (Limit: 4096 bytes, safe at 3950 chars)
+        if (isNewsletter && response.text.length > 3950) {
+            console.warn(`  ⚠️ [BOT] Newsletter too long (${response.text.length}). Truncating...`);
+            response.text = response.text.slice(0, 3900) + "... [Teilweise gekürzt]";
+        }
+        console.log("  🗞️ Newsletter generated successfully. Logging...");
+        const version = "v4.15";
+        logInteraction({ 
+            userId: primaryUserId, 
+            userName: "Scheduler", 
+            role: "assistant", 
+            text: `## **Dorfzeitung (Jolie ${version})**\n\n${response.text}`, 
+            modelId: response.modelId 
+        });
         
         for (const target of targets) {
             try {

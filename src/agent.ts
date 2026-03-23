@@ -238,7 +238,7 @@ export async function runAgent(
         );
 
         if (toolUseBlocks.length === 0 || response.stopReason === "end_turn") {
-            const final = finalizeAgentResponse(history, extractText(response.content), lastUsedModel);
+            const final = finalizeAgentResponse(history, extractText(response.content), lastUsedModel, extractText(response.content));
             if (wantsPM && senderId) final.targetChatId = senderId;
             modelsManager.markAsSuccess(lastUsedModel);
             return final;
@@ -284,7 +284,7 @@ export async function runAgent(
     return final;
 }
 
-function finalizeAgentResponse(history: Message[], text: string, modelId: string): AgentResponse {
+function finalizeAgentResponse(history: Message[], text: string, modelId: string, speech?: string): AgentResponse {
     for (const msg of history) {
         if (Array.isArray(msg.content)) {
             for (const block of msg.content) {
@@ -296,7 +296,7 @@ function finalizeAgentResponse(history: Message[], text: string, modelId: string
         }
     }
     trimHistory(history);
-    return { text, modelId };
+    return { text, modelId, speech: speech || text };
 }
 
 function extractText(content: Anthropic.ContentBlock[]): string {

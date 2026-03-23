@@ -70,6 +70,16 @@ export class VoIPManager {
         myId = process.env.TELEGRAM_USER_ID;
     }
 
+    // 🛡️ Fix #3: Robust session string retrieval (Opus missed the file fallback)
+    let sessionString = (config as any).telegramSession || process.env.TELEGRAM_SESSION_STRING || "";
+    if (!sessionString) {
+        const SESSION_FILE = path.join(process.cwd(), "save", "session_string.txt");
+        if (fs.existsSync(SESSION_FILE)) {
+            sessionString = fs.readFileSync(SESSION_FILE, "utf-8").trim();
+            diagnostics.trace("VOIP", 0, "Session string loaded from save/session_string.txt");
+        }
+    }
+
     // Clear old log
     const logFile = path.resolve("save", "sidecar.log");
     try { fs.writeFileSync(logFile, ""); } catch(e) {}
@@ -83,7 +93,7 @@ export class VoIPManager {
       detached: false,
       env: { 
         ...process.env, 
-        TELEGRAM_SESSION_STRING: (config as any).telegramSession || process.env.TELEGRAM_SESSION_STRING,
+        TELEGRAM_SESSION_STRING: sessionString,
         TELEGRAM_USER_ID: myId, 
         PYTHONIOENCODING: 'utf-8' 
       }

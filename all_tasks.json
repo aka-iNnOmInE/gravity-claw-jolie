@@ -1,0 +1,18 @@
+[
+  {
+    "id": 16,
+    "name": "Geburtstags-Erinnerung",
+    "cron_expr": "0 9 * * *",
+    "prompt": "Prüfe das Benutzerprofil und das Gedächtnis auf heutige Geburtstage von Familienmitgliedern oder Freunden (z.B. Marc am 20.03.). Wenn heute jemand Geburtstag hat, sende eine herzliche Erinnerung und schlage eine nette Nachricht vor.",
+    "is_active": 0,
+    "created_at": "2026-03-20 06:49:54"
+  },
+  {
+    "id": 17,
+    "name": "Telegram Newsletter",
+    "cron_expr": "30 6 * * *",
+    "prompt": "Erstelle eine umfassende Zusammenfassung der Ereignisse in den Telegram-Gruppen der letzten 24h. Nutze das Skill-Template \"Telegram Newsletter\". WICHTIG: Überspringe die Gruppe \"My-Private-Office\" komplett (Privatsphäre)! ANWEISUNGEN: 1. Headlines pro Thema. 2. Crisp 1-2 Sätze pro Summary. 3. Keine Prosa. 4. Wortzähler am Ende: \"Word Count: [Actual] / Target: 2000\".",
+    "is_active": 1,
+    "created_at": "2026-03-21 03:44:11"
+  }
+]

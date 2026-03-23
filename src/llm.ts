@@ -4,6 +4,10 @@ import type { Tool } from "./tools/index.js";
 import { EdgeTTS } from "edge-tts-universal";
 import { modelsManager } from "./models_manager.js";
 import { diagnostics } from "./diagnostics.js";
+import { execSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
 
 // ─── OpenRouter Client (Anthropic-compatible) ──────────────────────────────
 
@@ -388,7 +392,32 @@ export async function chat(
         const isRetryable = status === 403 || status === 404 || status === 429 || status === 500 || status === 503;
 
         if (isRetryable) {
-            modelsManager.markAsFailed(finalModel);
+            // 🛡️ Drought Protection: Set a 1-hour drought for Quota (403/429) errors
+            if (status === 403 || status === 429) {
+                console.log(`⚠️ [LLM] Quota/RateLimit reached for ${finalModel}. Setting 1h drought.`);
+                modelsManager.setDrought(finalModel, 1);
+            } else {
+                modelsManager.markAsFailed(finalModel);
+            }
+
+            // 🛡️ Fix #3: Try Groq direct for compatible models on 403/503
+            if ((status === 403 || status === 503) && config.groqApiKey) {
+                const groqModels: Record<string, string> = {
+                    "meta-llama/llama-3.1-8b-instruct:free": "llama-3.1-8b-instant",
+                    "meta-llama/llama-3-8b-instruct:free": "llama3-8b-8192",
+                    "google/gemma-2-9b-it:free": "gemma2-9b-it",
+                    "mistralai/mistral-7b-instruct:free": "mixtral-8x7b-32768",
+                };
+                const groqId = groqModels[finalModel];
+                if (groqId) {
+                    try {
+                        console.log(`  🔄 [LLM] Trying Groq direct for ${groqId}...`);
+                        return await chatGroq(messages, systemPrompt, tools, groqId);
+                    } catch (groqErr: any) {
+                        console.warn(`  ⚠️ Groq fallback also failed: ${groqErr.message}`);
+                    }
+                }
+            }
 
             // Detect if this is a vision task (has image content)
             const isVisionTask = messages.some(m => 
@@ -408,6 +437,7 @@ export async function chat(
     }
 }
 
+
 /**
  * Transcribe audio data using a multimodal model (Gemini 2.0 Flash).
  */
@@ -415,15 +445,26 @@ export async function transcribeAudio(
     base64Data: string,
     format: string
 ): Promise<string> {
-    console.log(`  🎙️ Transcribing audio (format: ${format}) via Whisper API...`);
+    const logFile = path.join(process.cwd(), "save", "tts_debug.log");
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🎙️ Transcribing audio (format: ${format}) via Whisper API...\n`);
 
-    // Convert base64 back to a Buffer for multipart upload
-    const audioBuffer = Buffer.from(base64Data, "base64");
+    let audioBuffer = Buffer.from(base64Data, "base64");
+    let mimeType = "audio/mpeg";
+    let fileName = "audio.mp3";
+
+    if (format === "ogg" || format === "opus") {
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Transcoding OGG -> WAV for STT...\n`);
+        audioBuffer = await convertOggToWav(audioBuffer);
+        mimeType = "audio/wav";
+        fileName = "audio.wav";
+    }
+
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 📤 Sending ${fileName} (${audioBuffer.length} bytes) to Groq...\n`);
 
     // Build multipart form data
     const formData = new FormData();
-    const blob = new Blob([audioBuffer], { type: "audio/ogg" });
-    formData.append("file", blob, `audio.ogg`);
+    const blob = new Blob([audioBuffer], { type: mimeType });
+    formData.append("file", blob, fileName);
     formData.append("model", "whisper-large-v3");
     formData.append("language", "de"); // Hint: Austrian German
     formData.append("prompt", "Dies ist ein Diktat auf Österreichisch. Bitte exakt transkribieren. Der Name der Assistentin ist Jolie. Mögliche englische IT-Begriffe: fallback, token, status, tool, bot, server, API, debug.");
@@ -559,22 +600,95 @@ function normalizeTextForSpeech(text: string): string {
 }
 
 /**
+ * Transcodes OGG/Opus buffer to WAV for Groq Whisper compatibility.
+ */
+async function convertOggToWav(oggBuffer: Buffer): Promise<Buffer> {
+    const tempId = Math.random().toString(36).substring(7);
+    const inputPath = path.resolve(os.tmpdir(), `stt_input_${tempId}.ogg`);
+    const outputPath = path.resolve(os.tmpdir(), `stt_output_${tempId}.wav`);
+    const logFile = path.join(process.cwd(), "save", "tts_debug.log");
+
+    try {
+        fs.writeFileSync(inputPath, oggBuffer);
+        const cmd = `ffmpeg -y -i "${inputPath}" -ar 16000 -ac 1 "${outputPath}"`;
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 STT Executing: ${cmd}\n`);
+        
+        execSync(cmd, { stdio: 'ignore' });
+
+        if (fs.existsSync(outputPath)) {
+            const wavBuffer = fs.readFileSync(outputPath);
+            fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ STT Transcoding complete: ${wavBuffer.length} bytes.\n`);
+            return wavBuffer;
+        }
+        throw new Error("FFMPEG output file for STT not found.");
+    } catch (err: any) {
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ STT Transcoding failed: ${err.message}\n`);
+        return oggBuffer;
+    } finally {
+        try {
+            if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
+            if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+        } catch (e) {}
+    }
+}
+
+/**
+ * Helper to convert MP3 buffer to OGG/Opus using system ffmpeg.
+ */
+async function convertMp3ToOggOpus(mp3Buffer: Buffer): Promise<Buffer> {
+    const tempId = Math.random().toString(36).substring(7);
+    const inputPath = path.resolve(os.tmpdir(), `tts_input_${tempId}.mp3`);
+    const outputPath = path.resolve(os.tmpdir(), `tts_output_${tempId}.ogg`);
+    const logFile = path.join(process.cwd(), "save", "tts_debug.log");
+
+    try {
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Transcoding stage: writing ${inputPath}...\n`);
+        fs.writeFileSync(inputPath, mp3Buffer);
+        
+        const cmd = `ffmpeg -y -i "${inputPath}" -c:a libopus -b:a 24k -ac 1 -ar 48000 "${outputPath}"`;
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Executing: ${cmd}\n`);
+        
+        execSync(cmd, { stdio: 'ignore' });
+        
+        if (fs.existsSync(outputPath)) {
+            const oggBuffer = fs.readFileSync(outputPath);
+            fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ Transcoding complete: ${oggBuffer.length} bytes.\n`);
+            return oggBuffer;
+        } else {
+            throw new Error("FFMPEG output file not found.");
+        }
+    } catch (err: any) {
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ FFMPEG Conversion failed: ${err.message}\n`);
+        return mp3Buffer; // Fallback to original MP3
+    } finally {
+        try {
+            if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
+            if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+        } catch (e) {}
+    }
+}
+
+/**
  * Generate audio from text using Microsoft Edge TTS (free).
- * Returns a Buffer containing the audio data (MP3).
+ * Returns a Buffer containing the audio data.
  */
 export async function generateAudio(text: string): Promise<Buffer> {
+    const logFile = path.join(process.cwd(), "save", "tts_debug.log");
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🎙️ Starting generation for: "${text.slice(0, 30)}..."\n`);
     try {
         const cleanText = normalizeTextForSpeech(text);
-
-        // "de-DE-KatjaNeural" is a good natural German voice.
         const tts = new EdgeTTS(cleanText || "...", "de-DE-KatjaNeural");
         const result = await tts.synthesize();
         
-        // result.audio is a Blob. In Node.js environment, we can get the ArrayBuffer.
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ Synthesis success, buffer received.\n`);
+        
         const arrayBuffer = await result.audio.arrayBuffer();
-        return Buffer.from(arrayBuffer);
-    } catch (error) {
-        console.error("❌ TTS Error:", error);
+        const mp3Buffer = Buffer.from(arrayBuffer);
+
+        const oggBuffer = await convertMp3ToOggOpus(mp3Buffer);
+        return oggBuffer;
+    } catch (error: any) {
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ Generation Error: ${error.message}\n`);
         throw error;
     }
 }

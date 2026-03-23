@@ -14,6 +14,8 @@ import { BudgetExceededError } from "./llm.js";
 
 let isScouting = false;
 let userTaskActive = false;
+let userTaskLock: Promise<void> = Promise.resolve();
+let userTaskLockResolve: (() => void) | null = null;
 let lastBudgetReminder = 0;
 export let modelHistory: string[] = [];
 
@@ -33,7 +35,9 @@ export interface InteractionParams {
  * Ensures consistent command handling and message synchronization.
  */
 export async function processInteraction(params: InteractionParams): Promise<AgentResponse> {
-    userTaskActive = true; 
+    // 🛡️ Fix #2: Acquire task lock to prevent race conditions with scouting
+    userTaskActive = true;
+    userTaskLock = new Promise(resolve => { userTaskLockResolve = resolve; });
     const { chatId, userId, userName, text, source, imageInfo, replyTo, client } = params;
     
     // Detect Task Category
@@ -48,9 +52,12 @@ export async function processInteraction(params: InteractionParams): Promise<Age
 
     // 1. Handled Internal Commands
     if (normalizedText === "/status" || normalizedText === "status") {
+        console.log(`📋 [ORCHESTRATOR] Status requested by ${userId}`);
         const report = await getSystemStatusReport(settings.ttsEnabled);
+        console.log(`✅ [ORCHESTRATOR] Status report generated (${report.text.length} chars)`);
         response = { text: report.text, speech: report.speech, modelId: "internal/status" };
     } else if (normalizedText === "/help" || normalizedText === "help") {
+        console.log(`❓ [ORCHESTRATOR] Help requested by ${userId}`);
         const help = getSystemHelpText();
         response = { text: help.text, speech: help.speech, modelId: "internal/help" };
     } else {
@@ -102,6 +109,7 @@ export async function processInteraction(params: InteractionParams): Promise<Age
     }
 
     userTaskActive = false;
+    if (userTaskLockResolve) { userTaskLockResolve(); userTaskLockResolve = null; }
     return response;
 }
 
@@ -116,6 +124,10 @@ export function startScoutingLoop(client?: TelegramClient) {
     setInterval(async () => {
         if (userTaskActive) return;
         if (isScouting) return;
+
+        // 🛡️ Wait for any active user task to finish before scouting
+        await userTaskLock;
+        if (userTaskActive) return; // Re-check after await
 
         if (activityManager.isIdle()) {
             const candidate = modelsManager.getScoutingCandidate(true); // Free only
@@ -172,7 +184,7 @@ function detectTaskCategory(text: string): "logic" | "summarization" | "creative
     if (t.includes("zusammenfass") || t.includes("summar") || t.includes("extrakt") || t.includes("kürz") || t.includes("inhalt")) return "summarization";
     
     // Creative & Copywriting
-    if (t.includes("schreib") || t.includes("story") || t.includes("text") || t.includes("kreativ") || t.includes("gedicht") || t.includes("entwurf")) return "creative";
+    if (t.includes("schreib") || t.includes("story") || t.includes("texte") || t.includes("kreativ") || t.includes("gedicht") || t.includes("entwurf") || t.includes("verfass")) return "creative";
     
     return undefined;
 }

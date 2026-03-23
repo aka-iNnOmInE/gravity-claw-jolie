@@ -77,7 +77,7 @@ export function getSystemStatusSummary(): string {
 
     const parts = [
         `Alles klar, ich fasse für dich zusammen.`,
-        `Ich arbeite aktuell mit dem Modell ${preferredModel.split('/').pop()?.replace(/-|_/g, ' ')}.`,
+        `Ich arbeite aktuell mit dem Modell ${(preferredModel || "Kein Modell").split('/').pop()?.replace(/-|_/g, ' ')}.`,
         failedCount > 0 ? `Zur Zeit pausieren ${failedCount} Modelle im Cool-off.` : `Alle meine Backup-Systeme sind einsatzbereit.`,
         `Diesen Monat habe ich ${tavilyUsage} Tavily Suchanfragen und ${mapsUsage} Google Maps Abfragen für dich durchgeführt.`,
         `Sicherheit geht vor: Ich bin zur Zeit in ${processCount} Instanz${processCount === 1 ? '' : 'en'} aktiv.`,

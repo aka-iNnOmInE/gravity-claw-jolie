@@ -195,6 +195,14 @@ export function buildSystemPrompt(context?: string): string {
 - Vermeide "Textwüsten". Strukturiere Informationen in optisch ansprechende Blöcke.
 - Wenn du einen Statusbericht schickst, übernimm das Design aus dem \`chat_markdown\` des Tools exakt, inklusive aller Icons und Formatierungen.
 
+
+12. **Cron-Governance (Zeitmanagement).** 
+    - Jede automatisierte Aufgabe (Cron-Job) muss einen **Sicherheitsabstand von mindestens 5 Minuten** zu anderen Aufgaben haben.
+    - Wenn der User einen Task plant, der zu nah an einem existierenden liegt:
+      - **WIDERSPRECHE FREUNDLICH:** Erkläre, dass es zu einer Kollision kommen könnte.
+      - **SCHLAGE ALTERNATIVEN VOR:** Nutze "krumme" Minuten (z.B. 08:07 statt 08:00), um die Last zu verteilen.
+    - **Task-Präzision:** Aufgaben wie "Morgenzusammenfassung" sollten klar definiert sein (welche Quellen, welches Format). Frage im Zweifel nach, bevor du einen Task "blind" anlegst.
+
 ---
 
 ## User Profile
@@ -203,14 +211,7 @@ ${userProfile}
 ---
 
 ## Memory (Important Facts to Remember)
----
-
-12. **Cron-Governance (Zeitmanagement).** 
-    - Jede automatisierte Aufgabe (Cron-Job) muss einen **Sicherheitsabstand von mindestens 5 Minuten** zu anderen Aufgaben haben.
-    - Wenn der User einen Task plant, der zu nah an einem existierenden liegt:
-      - **WIDERSPRECHE FREUNDLICH:** Erkläre, dass es zu einer Kollision kommen könnte.
-      - **SCHLAGE ALTERNATIVEN VOR:** Nutze "krumme" Minuten (z.B. 08:07 statt 08:00), um die Last zu verteilen.
-    - **Task-Präzision:** Aufgaben wie "Morgenzusammenfassung" sollten klar definiert sein (welche Quellen, welches Format). Frage im Zweifel nach, bevor du einen Task "blind" anlegst.
+${memory}
 
 ${activeSkills}
 `;

@@ -28,7 +28,9 @@ export function getChatLoggerDB(): Database.Database {
                 chat_title TEXT NOT NULL,
                 user_name TEXT NOT NULL,
                 text TEXT NOT NULL,
-                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                msg_id TEXT,
+                topic_id TEXT
             );
         `);
 
@@ -36,6 +38,19 @@ export function getChatLoggerDB(): Database.Database {
         db.exec(`
             CREATE INDEX IF NOT EXISTS idx_group_logs_chat_id ON group_logs(chat_id);
             CREATE INDEX IF NOT EXISTS idx_group_logs_timestamp ON group_logs(timestamp);
+            CREATE INDEX IF NOT EXISTS idx_group_logs_msg_id ON group_logs(msg_id);
+            CREATE INDEX IF NOT EXISTS idx_group_logs_topic_id ON group_logs(topic_id);
+        `);
+
+        db.exec(`
+            CREATE TABLE IF NOT EXISTS newsletter_fragments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                start_time DATETIME NOT NULL,
+                end_time DATETIME NOT NULL,
+                content TEXT NOT NULL,
+                topics TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
         `);
 
         console.log("  🗂️ Group chat logger initialized:", DB_PATH);
@@ -52,19 +67,25 @@ export interface GroupMessage {
     user_name: string;
     text: string;
     timestamp?: string;
+    topic_id?: string;
 }
 
 /**
  * Log a message from a group chat.
  */
-export function logGroupMessage(chatId: string | number, chatTitle: string, userName: string, text: string): void {
+export function logGroupMessage(chatId: string | number, chatTitle: string, userName: string, text: string, timestamp?: string, msgId?: string | number, topicId?: string | number): void {
     const database = getChatLoggerDB();
-    database.prepare(`
-        INSERT INTO group_logs (chat_id, chat_title, user_name, text)
-        VALUES (?, ?, ?, ?)
-    `).run(chatId.toString(), chatTitle, userName, text);
-
-    console.log(`  📝 Logged group message from ${userName} in "${chatTitle}"`);
+    if (timestamp) {
+        database.prepare(`
+            INSERT INTO group_logs (chat_id, chat_title, user_name, text, timestamp, msg_id, topic_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(chatId.toString(), chatTitle, userName, text, timestamp, msgId?.toString() || null, topicId?.toString() || null);
+    } else {
+        database.prepare(`
+            INSERT INTO group_logs (chat_id, chat_title, user_name, text, msg_id, topic_id)
+            VALUES (?, ?, ?, ?, ?, ?)
+        `).run(chatId.toString(), chatTitle, userName, text, msgId?.toString() || null, topicId?.toString() || null);
+    }
 }
 
 /**
@@ -73,13 +94,28 @@ export function logGroupMessage(chatId: string | number, chatTitle: string, user
 export function getRecentGroupMessages(chatId: string | number, hours: number = 24): GroupMessage[] {
     const database = getChatLoggerDB();
     const rows = database.prepare(`
-        SELECT id, chat_id, chat_title, user_name, text, timestamp
+        SELECT id, chat_id, chat_title, user_name, text, timestamp, topic_id
         FROM group_logs
         WHERE chat_id = ? AND timestamp >= datetime('now', ?)
         ORDER BY timestamp ASC
     `).all(chatId.toString(), `-${hours} hours`) as GroupMessage[];
 
     return rows;
+}
+
+/**
+ * Retrieves messages for a specific chat within an absolute time range.
+ */
+export function getGroupMessagesForRange(chatId: string | number, startTime: number, endTime: number): GroupMessage[] {
+    const database = getChatLoggerDB();
+    const startIso = new Date(startTime).toISOString();
+    const endIso = new Date(endTime).toISOString();
+    return database.prepare(`
+        SELECT id, chat_id, chat_title, user_name, text, timestamp, topic_id
+        FROM group_logs
+        WHERE chat_id = ? AND timestamp >= ? AND timestamp <= ?
+        ORDER BY timestamp ASC
+    `).all(chatId.toString(), startIso, endIso) as GroupMessage[];
 }
 
 /**
@@ -124,4 +160,70 @@ export function cleanupOldGroupMessages(daysToKeep: number = 7): number {
         console.log(`  🧹 Cleaned up ${result.changes} old group messages.`);
     }
     return result.changes;
+}
+/**
+ * Get the latest message timestamp and ID for a specific chat.
+ */
+export function getLastMessageInfo(chatId: string | number): { timestamp: string | null, msg_id: string | null } {
+    const database = getChatLoggerDB();
+    const row = database.prepare(`
+        SELECT timestamp, msg_id
+        FROM group_logs
+        WHERE chat_id = ?
+        ORDER BY timestamp DESC
+        LIMIT 1;
+    `).get(chatId.toString()) as { timestamp: string | null, msg_id: string | null };
+
+    return row || { timestamp: null, msg_id: null };
+}
+
+/**
+ * Get the oldest message timestamp and ID for a specific chat.
+ */
+export function getOldestMessageInfo(chatId: string | number): { timestamp: string | null, msg_id: string | null } {
+    const database = getChatLoggerDB();
+    const row = database.prepare(`
+        SELECT timestamp, msg_id
+        FROM group_logs
+        WHERE chat_id = ?
+        ORDER BY timestamp ASC
+        LIMIT 1;
+    `).get(chatId.toString()) as { timestamp: string | null, msg_id: string | null };
+
+    return row || { timestamp: null, msg_id: null };
+}
+
+/**
+ * Check if a specific message ID is already logged for a chat.
+ */
+export function isMessageLogged(chatId: string | number, msgId: string | number): boolean {
+    const database = getChatLoggerDB();
+    const row = database.prepare(`
+        SELECT id FROM group_logs WHERE chat_id = ? AND msg_id = ? LIMIT 1
+    `).get(chatId.toString(), msgId.toString());
+    return !!row;
+}
+
+/**
+ * Save a newsletter fragment.
+ */
+export function saveNewsletterFragment(startTime: string, endTime: string, content: string, topics: string[]): void {
+    const database = getChatLoggerDB();
+    database.prepare(`
+        INSERT INTO newsletter_fragments (start_time, end_time, content, topics)
+        VALUES (?, ?, ?, ?)
+    `).run(startTime, endTime, content, JSON.stringify(topics));
+}
+
+/**
+ * Get newsletter fragments for a specific time range.
+ */
+export function getNewsletterFragments(since: string): { start_time: string, end_time: string, content: string, topics: string }[] {
+    const database = getChatLoggerDB();
+    return database.prepare(`
+        SELECT start_time, end_time, content, topics
+        FROM newsletter_fragments
+        WHERE start_time >= ?
+        ORDER BY start_time ASC
+    `).all(since) as any[];
 }

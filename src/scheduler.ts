@@ -226,4 +226,16 @@ export function startScheduler() {
     emitDashUpdate({ cronTasks: tasks.filter(t => t.is_active === 1) });
 
     console.log(`  ✅ Loaded ${loaded} active scheduled tasks.`);
+
+    // 🗞️ Periodic Newsletter Fragment Generation (Every 4 hours)
+    setInterval(async () => {
+        try {
+            const { FragmentService } = await import("./fragment_service.js");
+            const now = new Date();
+            const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000);
+            await FragmentService.getInstance().generateFragment(fourHoursAgo, now);
+        } catch (err: any) {
+            console.error("❌ [SCHEDULER] Periodic fragment generation failed:", err.message);
+        }
+    }, 4 * 60 * 60 * 1000);
 }

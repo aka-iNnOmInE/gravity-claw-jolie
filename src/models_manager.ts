@@ -19,6 +19,7 @@ interface ModelInfo {
         latency: number;
         successRate: number;
     };
+    droughtUntil?: number; // Timestamp until which the model is unavailable
 }
 
 const MODELS_FILE = path.join(process.cwd(), "save", "models.json");
@@ -27,6 +28,7 @@ const COOL_OFF_MS = 10 * 60 * 1000; // 10 minutes
 class ModelsManager {
     private models: ModelInfo[] = [];
     private failures: Map<string, number> = new Map();
+    private history: string[] = []; // Track recent model usage
     private credits: number = 0;
 
     constructor() {
@@ -149,7 +151,10 @@ class ModelsManager {
         const maxOutput = settings?.maxOutputPrice ?? 999;
         const isBudgetLocked = settings?.budgetLocked || (maxInput === 0 && maxOutput === 0);
 
-        for (const model of sortedModels) {
+        // Ensure we have a valid array of models before looping
+        const modelsToTry = sortedModels || [...this.models];
+
+        for (const model of modelsToTry) {
             if (excludeIds.has(model.id)) continue;
             if (requireVision && !model.vision) continue;
             
@@ -159,6 +164,13 @@ class ModelsManager {
 
             const lastFailure = this.failures.get(model.id);
             if (lastFailure && now - lastFailure < COOL_OFF_MS) continue;
+
+            // 🛡️ Drought Filter: Skip models in long-term lockout
+            if (model.droughtUntil && now < model.droughtUntil) {
+                // console.log(`  🕯️ [MODELS] Skipping ${model.id} due to drought (Remaining: ${Math.round((model.droughtUntil - now) / 60000)}m)`);
+                continue;
+            }
+
             return model.id;
         }
 
@@ -213,6 +225,10 @@ class ModelsManager {
         const model = this.models.find(m => m.id === modelId);
         if (model) {
             model.successCount++;
+            
+            // Track history
+            this.history = [modelId, ...this.history.filter(h => h !== modelId)].slice(0, 10);
+            
             this.sortModels();
             this.saveModels();
         }
@@ -236,6 +252,28 @@ class ModelsManager {
         } else {
             this.models.push({ id: modelId, priority, successCount: 0, failCount: 0 });
             this.sortModels();
+            this.saveModels();
+        }
+    }
+
+    /**
+     * Sets a long-term lockout (drought) for a model.
+     * @param modelId The ID of the model.
+     * @param durationHours How many hours to lock out.
+     */
+    setDrought(modelId: string, durationHours: number) {
+        const model = this.models.find(m => m.id === modelId);
+        if (model) {
+            model.droughtUntil = Date.now() + (durationHours * 60 * 60 * 1000);
+            console.log(`⚠️ [MODELS] Drought set for ${modelId} until ${new Date(model.droughtUntil).toLocaleString()}`);
+            this.saveModels();
+        }
+    }
+
+    clearDrought(modelId: string) {
+        const model = this.models.find(m => m.id === modelId);
+        if (model) {
+            model.droughtUntil = undefined;
             this.saveModels();
         }
     }
@@ -276,6 +314,10 @@ class ModelsManager {
         // For now, we just pick the one with the lowest total usage (success+fail)
         // or one that hasn't been tested yet.
         return candidates.sort((a, b) => (a.successCount + a.failCount) - (b.successCount + b.failCount))[0].id;
+    }
+
+    getModelHistory(): string[] {
+        return this.history;
     }
 }
 

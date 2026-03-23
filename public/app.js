@@ -1,16 +1,19 @@
 const socket = io();
-const micBtn = document.getElementById('mic-btn');
-const orbBox = document.getElementById('orb-box');
-const aiDisplay = document.getElementById('ai-display');
-const userDisplay = document.getElementById('user-display');
-const outputBox = document.getElementById('output');
-const connStatus = document.getElementById('conn-status');
-const reportBox = document.getElementById('report-box');
-const reportContent = document.getElementById('report-content');
-const dashTask = document.getElementById('dash-task');
-const dashRadius = document.getElementById('dash-radius');
-const dashCheckpoint = document.getElementById('dash-checkpoint');
-const dashStatus = document.getElementById('dash-status');
+
+// 🛡️ Defensive DOM Accessors
+const getEl = (id) => document.getElementById(id);
+const micBtn = getEl('mic-btn');
+const orbBox = getEl('orb-box');
+const aiDisplay = getEl('ai-display');
+const userDisplay = getEl('user-display');
+const outputBox = getEl('output');
+const connStatus = getEl('conn-status');
+const reportBox = getEl('report-box');
+const reportContent = getEl('report-content');
+const dashTask = getEl('dash-task');
+const dashStatus = getEl('dash-status');
+const dashRadius = getEl('dash-radius');
+const dashCheckpoint = getEl('dash-checkpoint');
 
 let mediaRecorder;
 let audioChunks = [];
@@ -19,20 +22,40 @@ let currentAudio = null; // 🔊 Track current playback
 let fadeTimer;
 
 // --- Socket Events ---
+let staleTimerInterval = null;
+let disconnectedAt = null;
+
 socket.on('connect', () => {
     connStatus.innerText = '✅ Web-Server Online';
     connStatus.style.color = '#55efc4';
+    // Clear stale mode
+    document.body.classList.remove('stale');
+    disconnectedAt = null;
+    if (staleTimerInterval) { clearInterval(staleTimerInterval); staleTimerInterval = null; }
 });
 
 socket.on('disconnect', () => {
     connStatus.innerText = '❌ Web-Server Offline';
     connStatus.style.color = '#ff7675';
+    // Activate stale mode
+    document.body.classList.add('stale');
+    disconnectedAt = Date.now();
+    const timerEl = document.getElementById('stale-timer');
+    staleTimerInterval = setInterval(() => {
+        if (timerEl && disconnectedAt) {
+            const secs = Math.floor((Date.now() - disconnectedAt) / 1000);
+            const m = Math.floor(secs / 60);
+            const s = secs % 60;
+            timerEl.textContent = `Offline seit ${m}m ${s}s`;
+        }
+    }, 1000);
 });
 
 socket.on('dash_update', (data) => {
-    if (data.task) dashTask.innerText = data.task;
-    // Removing the old radius/checkpoint from the main status field as they have their own widgets if needed
-    if (data.status) dashStatus.innerText = data.status;
+    if (data.task && dashTask) dashTask.innerText = data.task;
+    if (data.status && dashStatus) dashStatus.innerText = data.status;
+    if (data.radius && dashRadius) dashRadius.innerText = data.radius;
+    if (data.checkpoint && dashCheckpoint) dashCheckpoint.innerText = data.checkpoint;
 
     // --- Dynamic Cron List ---
     if (data.cronTasks && Array.isArray(data.cronTasks)) {
@@ -65,16 +88,18 @@ socket.on('dash_update', (data) => {
     if (data.memory !== undefined) {
         const memBar = document.getElementById('memory-bar');
         const memVal = document.getElementById('memory-val');
-        memBar.style.width = `${data.memory}%`;
-        memVal.innerText = `${Math.round(data.memory)}%`;
+        if (memBar) memBar.style.width = `${data.memory}%`;
+        if (memVal) memVal.innerText = `${Math.round(data.memory)}%`;
         
-        memBar.classList.remove('warning', 'critical');
-        if (data.memory > 85) {
-            memBar.classList.add('critical');
-            hasWarning = true;
-            warningMsg = "📍 <strong>Gedächtnis fast voll!</strong> Zeit für eine Zusammenfassung oder einen neuen Thread (Historie leeren), um Kontext-Fehler zu vermeiden.";
-        } else if (data.memory > 60) {
-            memBar.classList.add('warning');
+        if (memBar) {
+            memBar.classList.remove('warning', 'critical');
+            if (data.memory > 85) {
+                memBar.classList.add('critical');
+                hasWarning = true;
+                warningMsg = "📍 <strong>Gedächtnis fast voll!</strong> Zeit für eine Zusammenfassung oder einen neuen Thread.";
+            } else if (data.memory > 60) {
+                memBar.classList.add('warning');
+            }
         }
     }
 
@@ -82,16 +107,18 @@ socket.on('dash_update', (data) => {
         const stepBar = document.getElementById('step-bar');
         const stepVal = document.getElementById('step-val');
         const percent = (data.step / data.max_steps) * 100;
-        stepBar.style.width = `${percent}%`;
-        stepVal.innerText = `${data.step} / ${data.max_steps}`;
+        if (stepBar) stepBar.style.width = `${percent}%`;
+        if (stepVal) stepVal.innerText = `${data.step} / ${data.max_steps}`;
 
-        stepBar.classList.remove('warning', 'critical');
-        if (data.step >= data.max_steps - 3) {
-            stepBar.classList.add('critical');
-            hasWarning = true;
-            warningMsg = "⚠️ <strong>Schleifen-Gefahr!</strong> Ich habe fast das Limit an Schritten erreicht. Bitte teile die Aufgabe in kleinere Häppchen auf oder setze einen `checkpoint`.";
-        } else if (data.step >= data.max_steps / 2) {
-            stepBar.classList.add('warning');
+        if (stepBar) {
+            stepBar.classList.remove('warning', 'critical');
+            if (data.step >= data.max_steps - 3) {
+                stepBar.classList.add('critical');
+                hasWarning = true;
+                warningMsg = "⚠️ <strong>Schleifen-Gefahr!</strong> Limit an Schritten fast erreicht.";
+            } else if (data.step >= data.max_steps / 2) {
+                stepBar.classList.add('warning');
+            }
         }
     }
 
@@ -171,14 +198,18 @@ socket.on('dash_update', (data) => {
 
     if (data.integrity !== undefined) {
         const intStatus = document.getElementById('integrity-status');
+        const intDot = document.getElementById('integrity-dot');
         if (intStatus) {
             intStatus.innerText = data.integrity;
             if (data.integrity === 'Exzellent' || data.integrity === 'OK') {
                 intStatus.style.color = '#55efc4'; // Green
+                if (intDot) intDot.className = 'pulse-dot green';
             } else if (data.integrity.includes('Warnung') || data.integrity.includes('Prüfung')) {
                 intStatus.style.color = '#fdcb6e'; // Yellow
+                if (intDot) intDot.className = 'pulse-dot yellow';
             } else {
                 intStatus.style.color = '#ff7675'; // Red
+                if (intDot) intDot.className = 'pulse-dot red';
             }
         }
     }
@@ -202,6 +233,114 @@ socket.on('dash_update', (data) => {
                 `;
                 skillsList.appendChild(div);
             });
+        }
+    }
+
+    // --- Deep Health: VoIP Sidecar ---
+    if (data.voipStatus !== undefined) {
+        const voipVal = document.getElementById('voip-val');
+        const voipDot = document.getElementById('voip-dot');
+        if (voipVal && voipDot) {
+            voipVal.innerText = data.voipStatus;
+            if (data.voipStatus === 'Online') {
+                voipVal.style.color = '#55efc4';
+                voipDot.className = 'pulse-dot green';
+            } else {
+                voipVal.style.color = '#fdcb6e';
+                voipDot.className = 'pulse-dot yellow';
+            }
+        }
+    }
+
+    // --- Deep Health: Database ---
+    if (data.dbStatus !== undefined) {
+        const dbVal = document.getElementById('db-val');
+        const dbDot = document.getElementById('db-dot');
+        if (dbVal && dbDot) {
+            dbVal.innerText = data.dbStatus;
+            if (data.dbStatus === 'OK') {
+                dbVal.style.color = '#55efc4';
+                dbDot.className = 'pulse-dot green';
+            } else {
+                dbVal.style.color = '#ff7675';
+                dbDot.className = 'pulse-dot red';
+            }
+        }
+    }
+
+    // --- System Quota (Per-Model 5 Bars) ---
+    if (data.modelQuotas !== undefined) {
+        const grid = document.getElementById('quota-model-grid');
+        if (grid) {
+            grid.innerHTML = '';
+            for (const [key, model] of Object.entries(data.modelQuotas)) {
+                const row = document.createElement('div');
+                row.style.cssText = 'display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: rgba(0,0,0,0.15); border-radius: 10px; border: 1px solid var(--border); margin-bottom: 4px;';
+                
+                const now = Date.now();
+                const isDrought = model.droughtUntil && model.droughtUntil > now;
+                
+                // Short label & Specialty
+                let shortName = model.label.replace('(Thinking)', '').replace(' 4.6', '').replace(' 3.1', '').replace('(Medium)', '').trim();
+                const tierIcon = model.tier === 'free' ? '⚡' : '💎';
+                const isCritical = model.bars <= 1 || isDrought;
+
+                // Build 5 dots
+                let dotsHtml = '';
+                if (isDrought) {
+                    const diffMs = model.droughtUntil - now;
+                    const hours = diffMs / (1000 * 60 * 60);
+                    const label = hours > 24 ? `${(hours / 24).toFixed(1)}d` : `${Math.ceil(hours)}h`;
+                    dotsHtml = `<span style="font-size: 0.6rem; color: #ff7675; font-weight: bold; background: rgba(255,118,117,0.1); padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(255,118,117,0.3);">GESPERRT: ${label}</span>`;
+                } else {
+                    for (let i = 1; i <= 5; i++) {
+                        const active = i <= model.bars;
+                        let dotColor = 'rgba(255,255,255,0.08)';
+                        if (active) {
+                            if (model.bars >= 4) dotColor = 'var(--accent)';
+                            else if (model.bars === 3) dotColor = '#fdcb6e';
+                            else if (model.bars === 2) dotColor = '#e17055';
+                            else dotColor = '#ff7675';
+                        }
+                        const glow = active && model.bars >= 4 ? 'box-shadow: 0 0 6px var(--accent-glow);' : '';
+                        dotsHtml += `<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:${dotColor}; ${glow} transition: all 0.5s ease;"></span>`;
+                    }
+                }
+
+                // Specialty Tag
+                const specialtyHtml = `<span style="font-size: 0.55rem; color: #fff; background: rgba(255,255,255,0.1); padding: 1px 4px; border-radius: 3px; font-weight: 600; text-transform: uppercase;">${model.specialty || ''}</span>`;
+                const warningHtml = isCritical ? `<span style="color: #ff7675; font-size: 0.8rem; margin-right: 2px;">⚠️</span>` : '';
+
+                row.innerHTML = `
+                    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 100px; ${isDrought ? 'opacity: 0.6;' : ''}">
+                        <span style="color: var(--text); font-weight: 500; font-size: 0.65rem; white-space: nowrap;">${tierIcon} ${shortName}</span>
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            ${warningHtml}${specialtyHtml}
+                        </div>
+                    </div>
+                    <span style="display: flex; gap: 3px; align-items: center;">${dotsHtml}</span>
+                `;
+                grid.appendChild(row);
+            }
+        }
+    }
+
+    // --- Deep Health: Guardian ---
+    if (data.guardianStatus !== undefined) {
+        const gVal = document.getElementById('guardian-val');
+        const gDot = document.getElementById('guardian-dot');
+        if (gVal && gDot) {
+            gVal.innerText = data.guardianStatus;
+            if (data.guardianStatus === 'Active') {
+                gVal.style.color = '#55efc4';
+                gDot.className = 'pulse-dot green';
+            } else if (data.guardianStatus === 'Stale') {
+                gVal.style.color = '#fdcb6e';
+                gDot.className = 'pulse-dot yellow';
+            } else {
+                gVal.style.color = '#ff7675';
+                gDot.className = 'pulse-dot red';
+            }
         }
     }
 
@@ -310,6 +449,43 @@ socket.on('agent_response', (data) => {
 
 socket.on('activity_sync', (payload) => {
 renderActivity(payload.data);
+});
+
+socket.on('scouting_sync', (ratings) => {
+    if (!ratings || typeof ratings !== 'object') return;
+    const models = Object.values(ratings);
+    const total = models.length;
+    document.getElementById('scout-total').textContent = total;
+
+    // Find last scout time
+    let lastTime = 0;
+    models.forEach(m => { if (m.lastTested > lastTime) lastTime = m.lastTested; });
+    document.getElementById('scout-last-time').textContent = lastTime ? new Date(lastTime).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '—';
+
+    // Find best model per category
+    const categories = ['logic', 'creative', 'summarization'];
+    const displayNames = { logic: 'logic', creative: 'creative', summarization: 'summary' };
+
+    categories.forEach(cat => {
+        const sorted = models
+            .filter(m => m.categoryScores && m.categoryScores[cat] > 0)
+            .sort((a, b) => (b.categoryScores[cat] * b.successRate) - (a.categoryScores[cat] * a.successRate));
+        
+        const displayCat = displayNames[cat];
+        const modelEl = document.getElementById(`scout-${displayCat}-model`);
+        const statsEl = document.getElementById(`scout-${displayCat}-stats`);
+        
+        if (sorted.length > 0) {
+            const best = sorted[0];
+            const shortName = best.modelId.split('/').pop().replace(':free', '');
+            modelEl.textContent = shortName;
+            modelEl.title = best.modelId;
+            statsEl.textContent = `${Math.round(best.averageLatency)}ms · ${Math.round(best.successRate * 100)}%`;
+        } else {
+            modelEl.textContent = '—';
+            statsEl.textContent = 'No data';
+        }
+    });
 });
 
 socket.on('dash_update', (data) => {
@@ -460,16 +636,29 @@ document.addEventListener('click', (e) => {
 
 // Professional Layout Management (Optimized for FullHD 1920x1080)
 const LAYOUT_DEFAULTS = {
-'manager-dashboard': { x: 0, y: 0, w: '100%', h: 'auto' },
-'economy-widget': { x: 15, y: 395, w: 330, h: 220 },
-'activity-monitor': { x: 15, y: 630, w: 330, h: 160 },
-'health-widget': { x: 15, y: 805, w: 330, h: 120 },
-'interaction-zone': { x: 0, y: 0, w: '100%', h: 'auto' },
-'voice-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
-'chat-widget': { x: 0, y: 0, w: '100%', h: '450px' },
-'channel-monitor': { x: 0, y: 0, w: '100%', h: '220px' },
-'skills-widget': { x: 0, y: 0, w: '100%', h: '220px' },
-'report-box': { x: 0, y: 0, w: '400px', h: '400px' }
+    // DESKTOP 1: OPERATIONS (3-Column Grid)
+    'manager-dashboard': { x: 0, y: 0, w: '100%', h: 'auto' },
+    'activity-monitor': { x: 0, y: 0, w: '100%', h: '160px' },
+    'channel-monitor': { x: 0, y: 0, w: '100%', h: '240px' },
+    
+    'interaction-zone': { x: 0, y: 0, w: '100%', h: '280px' },
+    'chat-widget': { x: 0, y: 0, w: '100%', h: '580px' },
+    
+    'voice-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
+    'audio-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
+    'health-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
+    
+    // DESKTOP 2: INFRASTRUCTURE
+    'quota-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
+    'economy-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
+    'scouting-widget': { x: 0, y: 0, w: '100%', h: 'auto' },
+    'skills-widget': { x: 0, y: 0, w: '100%', h: 'auto' }
+};
+
+// Hook for Desktop Switching (can be used to trigger saves/loads)
+window.onDesktopSwitch = (n) => {
+    console.log(`Switched to Desktop ${n}`);
+    // Optional: Auto-save or sync specific grid states
 };
 
 function applyLayout(layout) {
@@ -495,10 +684,21 @@ Object.keys(layout).forEach(id => {
 }
 
 function applyFactoryDefault() {
-if (confirm("Ganz sicher? Das Standard-Layout wird geladen und überschreibt deine aktuelle Anordnung.")) {
-    applyLayout(LAYOUT_DEFAULTS);
-    alert("🚀 Standard-Layout wiederhergestellt!");
-}
+    if (confirm("🚨 Dashboard auf Werkseinstellungen zurücksetzen? Alle individuellen Fenster-Positionen gehen verloren.")) {
+        // Clear all widget positions in localStorage
+        Object.keys(localStorage).forEach(key => {
+            if (key.startsWith('widget_meta_') || key.startsWith('dashboard_layout_')) {
+                localStorage.removeItem(key);
+            }
+        });
+        
+        // Reset all current widget instances
+        Object.values(draggableWidgets).forEach(w => w.reset());
+        
+        applyLayout(LAYOUT_DEFAULTS);
+        alert("🚀 Dashboard auf Werkseinstellungen zurückgesetzt! Lade neu...");
+        location.reload(); 
+    }
 }
 
 function saveGlobalLayout(slot) {
@@ -701,6 +901,9 @@ micBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopRecording()
 
 window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
+        // 🛑 Block recording if user is typing in an input or textarea
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+        
         e.preventDefault();
         startRecording();
     }
@@ -708,6 +911,7 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
     if (e.code === 'Space') {
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
         stopRecording();
     }
 });
@@ -904,7 +1108,8 @@ const widgetsToMakeDraggable = [
     'chat-widget', 
     'channel-monitor', 
     'skills-widget',
-    'report-box'
+    'report-box',
+    'scouting-widget'
 ];
 widgetsToMakeDraggable.forEach(id => {
     const el = document.getElementById(id);

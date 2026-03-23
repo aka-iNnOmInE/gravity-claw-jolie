@@ -13,6 +13,33 @@ class DiagnosticsManager {
         // Ensure log directory exists
         const dir = path.dirname(DIAG_LOG);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+        // 🛡️ Log Rotation: Archive yesterday's log if it's > 1MB
+        this.rotateLogIfNeeded();
+        // Check for rotation every 6 hours
+        setInterval(() => this.rotateLogIfNeeded(), 6 * 60 * 60 * 1000);
+    }
+
+    private rotateLogIfNeeded() {
+        try {
+            if (!fs.existsSync(DIAG_LOG)) return;
+            const stats = fs.statSync(DIAG_LOG);
+            if (stats.size < 1 * 1024 * 1024) return; // Only rotate if > 1MB
+
+            const dateStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+            const archiveDir = path.join(process.cwd(), "save", "logs");
+            if (!fs.existsSync(archiveDir)) fs.mkdirSync(archiveDir, { recursive: true });
+
+            const archivePath = path.join(archiveDir, `diagnostics-${dateStr}.log`);
+            // Don't overwrite if already rotated today
+            if (!fs.existsSync(archivePath)) {
+                fs.renameSync(DIAG_LOG, archivePath);
+                fs.writeFileSync(DIAG_LOG, `[${new Date().toISOString()}] [SYSTEM] Log rotated. Previous log archived to ${archivePath}\n`);
+                console.log(`🔄 [DIAG] Log rotated to ${archivePath} (${(stats.size / 1024).toFixed(0)} KB)`);
+            }
+        } catch (e) {
+            console.warn("⚠️ [DIAG] Log rotation failed:", e instanceof Error ? e.message : e);
+        }
     }
 
     /**
@@ -90,6 +117,20 @@ class DiagnosticsManager {
     isProcessRunning(pid: number): boolean {
         const audit = this.getProcessAudit();
         return audit.pids.includes(pid);
+    }
+
+    /**
+     * Returns the system boot time as a timestamp (UTC).
+     * Uses PowerShell to query the OS.
+     */
+    getSystemBootTime(): number {
+        try {
+            const output = execSync('powershell -Command "[Management.ManagementDateTimeConverter]::ToDateTime((Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToString(\'yyyy-MM-ddTHH:mm:ssZ\')"', { encoding: "utf-8" });
+            return new Date(output.trim()).getTime();
+        } catch (err) {
+            console.warn("  ⚠️ [DIAG] Failed to get system boot time:", err instanceof Error ? err.message : err);
+            return 0; // Fallback to 0 if fails
+        }
     }
 
     /**

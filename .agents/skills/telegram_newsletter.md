@@ -15,7 +15,8 @@ Generate a deeply engaging, humorous, and community-aligned newsletter for the E
 ## Core Rules & "Zero-Compression"
 - **Don't List, Narrate!** 🗣️ Instead of bullet points, write thick, juicy storytelling paragraphs for every group. 
 - **Be Gossipy**: Use 4-6 sentences per "Jewel" or topic. Expand on the "flaxen" (joking) of the community.
-- **STRICTLY First-Name-Only**: Use **ONLY** first names (e.g., "Tom"). **NEVER** use last names (e.g., "Tom Himetzberger" is FORBIDDEN). Nicknames are fine. 🔤
+- **STRICTLY First-Name-Only**: Use **ONLY** first names (e.g., "Tom"). **NEVER** use last names. This is non-negotiable for privacy reasons. 🔤
+- **Privacy Sentinel**: If you encounter a full name in the source data, you MUST strip the last name immediately.
 - **Single Message Limit**: Target **600 words** (max **4000 characters**) to fit in ONE message. 📏
 - **Teaser Disclaimer**: Always end with a hint that this is just a quick overview/teaser and users should check the original channels for full details and context. 📝
 - **Safety**: Hard truncate at 4096 characters if necessary.

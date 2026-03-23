@@ -15,11 +15,22 @@ const LOCK_FILE = path.join(process.cwd(), "save", "bot.lock");
 let heartbeatInterval: NodeJS.Timeout | null = null;
 
 function acquireLock() {
+    const startHeartbeat = () => {
+        heartbeatInterval = setInterval(() => {
+            try {
+                fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: Date.now() }));
+            } catch (e) {
+                console.error("⚠️ Failed to update lock heartbeat:", e);
+            }
+        }, 30000);
+    };
+
     try {
         const fd = fs.openSync(LOCK_FILE, "wx");
         const data = JSON.stringify({ pid: process.pid, heartbeat: Date.now() });
         fs.writeSync(fd, data);
         fs.closeSync(fd);
+        startHeartbeat();
     } catch (err: any) {
         if (err.code === "EEXIST") {
             try {
@@ -28,15 +39,19 @@ function acquireLock() {
                 const oldPid = lock.pid;
                 const lastHeartbeat = lock.heartbeat;
                 const now = Date.now();
+                const bootTime = diagnostics.getSystemBootTime();
                 
-                // If the old process is not running OR the heartbeat is stale (> 2 mins), take the lock
+                // If the old process is not running OR the heartbeat is stale (> 2 mins)
+                // OR the last heartbeat was BEFORE the system boot time, take the lock.
                 const isRunning = diagnostics.isProcessRunning(oldPid);
                 const isStale = (now - lastHeartbeat) > 120000;
+                const wasBeforeBoot = bootTime > 0 && lastHeartbeat < (bootTime - 10000); // 10s grace
 
-                if (!isRunning || isStale) {
-                    const reason = !isRunning ? `PID ${oldPid} not running` : `stale heartbeat`;
-                    console.log(`  🕯️ Stale lock file found (${reason}). Overwriting...`);
+                if (!isRunning || isStale || wasBeforeBoot) {
+                    const reason = wasBeforeBoot ? "Boot-Inconsistency" : (!isRunning ? `PID ${oldPid} not running` : `stale heartbeat`);
+                    console.log(`  🕯️ Stale/Orphaned lock file found (${reason}). Overwriting...`);
                     fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: now }));
+                    startHeartbeat();
                 } else {
                     console.error(`\n❌ ERROR: Another instance is already running (PID: ${oldPid}, Last Heartbeat: ${new Date(lastHeartbeat).toLocaleTimeString()}).`);
                     console.error(`If you are sure it's dead, delete ${LOCK_FILE} and try again.`);
@@ -50,15 +65,6 @@ function acquireLock() {
         }
         throw err;
     }
-
-    // Start heartbeat
-    heartbeatInterval = setInterval(() => {
-        try {
-            fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: Date.now() }));
-        } catch (e) {
-            console.error("⚠️ Failed to update lock heartbeat:", e);
-        }
-    }, 30000);
 }
 
 function releaseLock() {

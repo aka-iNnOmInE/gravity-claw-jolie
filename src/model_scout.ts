@@ -79,13 +79,16 @@ class ModelScout {
             const messages: Message[] = [{ role: "user", content: prompts[category] }];
             const systemPrompt = "You are a benchmarking assistant. Provide concise, accurate responses.";
 
-            // Using a timeout to prevent hanging on bad models
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 30000);
+            // 🛡️ Fix #4: Use Promise.race for effective timeout
+            const timeoutPromise = new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error(`Scout timeout: ${modelId} took >30s`)), 30000)
+            );
 
-            const response: LLMResponse = await chat(messages, systemPrompt, [], modelId);
+            const response: LLMResponse = await Promise.race([
+                chat(messages, systemPrompt, [], modelId),
+                timeoutPromise
+            ]);
 
-            clearTimeout(timeout);
             const latency = Date.now() - startTime;
             
             const text = response.content.filter(c => c.type === 'text').map(t => (t as any).text).join(" ");
@@ -107,6 +110,10 @@ class ModelScout {
             }
 
             console.log(`✅ [SCOUT] ${modelId} tested. Latency: ${latency}ms`);
+            
+            // Emit live update to dashboard
+            dashEvents.emit("scouting_update", this.getAllRatings());
+            
             return true;
 
         } catch (error) {
@@ -147,9 +154,11 @@ class ModelScout {
         const avgLat = r.history.reduce((a, b) => a + (b.latency || 0), 0) / r.history.length;
         r.averageLatency = avgLat;
 
-        // Update category score (simple heuristic for now)
+        // 🛡️ Fix #5: Update category score as normalized average, not simple counter
         if (result.success) {
-            r.categoryScores[result.category]++;
+            const catTests = r.history.filter(h => h.category === result.category);
+            const catSuccesses = catTests.filter(h => h.success).length;
+            r.categoryScores[result.category] = catSuccesses / Math.max(catTests.length, 1);
         }
 
         this.ratings.set(modelId, r);
@@ -184,6 +193,12 @@ class ModelScout {
                 dashEvents.emit("qa_budget_required", { modelId, category });
             }
         }
+    }
+
+    getAllRatings(): Record<string, ModelRating> {
+        const obj: Record<string, ModelRating> = {};
+        this.ratings.forEach((v, k) => obj[k] = v);
+        return obj;
     }
 
     getReport(): string {

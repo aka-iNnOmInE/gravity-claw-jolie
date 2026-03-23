@@ -16,6 +16,15 @@ import { diagnostics } from "./diagnostics.js";
 import { getOpenRouterAnalytics } from "./tools/manage-models.js";
 import { activityManager } from "./activity_manager.js";
 
+// Helper to load scouting ratings for dashboard
+function loadScoutingRatings(): any {
+    const ratingsPath = path.join(process.cwd(), "save", "audit", "model_ratings.json");
+    if (fs.existsSync(ratingsPath)) {
+        return JSON.parse(fs.readFileSync(ratingsPath, "utf-8"));
+    }
+    return {};
+}
+
 let ioServer: Server | null = null;
 
 // The emitDashUpdate now happens via dashEvents.on elsewhere or we can keep the helper 
@@ -33,12 +42,17 @@ export function startWebServer(client: TelegramClient) {
 
     const PORT = 3000;
     const PUBLIC_DIR = path.join(process.cwd(), "public");
-
+    console.log(`\n📂 [WEB] Serving static files from: ${PUBLIC_DIR}`);
     app.use(express.static(PUBLIC_DIR));
     
     // Listen to internal dashboard events and broadcast to web clients
     dashEvents.on("dash_update", (data) => {
         if (ioServer) ioServer.emit("dash_update", data);
+    });
+
+    // Listen for scouting updates and broadcast to web clients
+    dashEvents.on("scouting_update", (data) => {
+        if (ioServer) ioServer.emit("scouting_sync", data);
     });
 
     app.get("/health", (req, res) => {
@@ -70,11 +84,27 @@ export function startWebServer(client: TelegramClient) {
         // Emit initial activity data
         socket.emit("activity_sync", { data: activityManager.get24hActivity() });
 
+        // Emit initial scouting intelligence
+        try {
+            const scoutingData = loadScoutingRatings();
+            socket.emit("scouting_sync", scoutingData);
+        } catch (e) { /* ratings file may not exist yet */ }
+
         // Emit initial model history
         socket.emit("dash_update", { modelHistory });
 
         socket.on("chat_input", async (data: { text: string }) => {
-            console.log(`💬 [WEB] Received chat input: "${data.text}"`);
+            // 🛡️ Fix #10: Input validation
+            if (!data.text || typeof data.text !== "string" || data.text.trim().length === 0) {
+                socket.emit("error", { message: "Empty message." });
+                return;
+            }
+            if (data.text.length > 10000) {
+                socket.emit("error", { message: "Message too long (max 10.000 characters)." });
+                return;
+            }
+            const sanitizedText = data.text.trim();
+            console.log(`💬 [WEB] Received chat input: "${sanitizedText.slice(0, 50)}..."`);
             try {
                 const primaryUserId = Array.from(config.allowedUserIds)[0] || 0;
                 const settings = globalUserSettings[primaryUserId];
