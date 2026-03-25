@@ -669,7 +669,6 @@ async function convertOggToWav(oggBuffer: Buffer): Promise<Buffer> {
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 STT Executing: ffmpeg ${args.join(" ")}\n`);
         
         await new Promise((resolve, reject) => {
-            const { spawn } = require("child_process");
             const child = spawn("ffmpeg", args);
             child.on("close", (code: number) => code === 0 ? resolve(true) : reject(new Error(`Exit ${code}`)));
             child.on("error", reject);
@@ -709,7 +708,6 @@ async function convertMp3ToOggOpus(mp3Buffer: Buffer): Promise<Buffer> {
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Executing: ffmpeg ${args.join(" ")}\n`);
         
         await new Promise((resolve, reject) => {
-            const { spawn } = require("child_process");
             const child = spawn("ffmpeg", args);
             child.on("close", (code: number) => code === 0 ? resolve(true) : reject(new Error(`Exit ${code}`)));
             child.on("error", reject);

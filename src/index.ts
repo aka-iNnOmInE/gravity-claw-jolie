@@ -58,7 +58,9 @@ async function acquireLock() {
                     process.exit(1);
                 }
             } catch (pErr) {
-                console.error(`\n❌ ERROR: Corrupted lock file or another instance is running.`);
+                console.error(`\n❌ ERROR: Failed to validate lock file.`);
+                console.error(`Reason: ${pErr instanceof Error ? pErr.message : String(pErr)}`);
+                console.error(`If you are sure it's dead, delete ${LOCK_FILE} and try again.`);
                 process.exit(1);
             }
             return;

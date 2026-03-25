@@ -91,7 +91,6 @@ class DiagnosticsManager {
      */
     async getProcessAudit(): Promise<{ count: number; pids: number[]; namedPids: { pid: number; name: string }[] }> {
         return new Promise((resolve) => {
-            const { spawn } = require("child_process");
             const child = spawn("tasklist", ["/FI", "IMAGENAME eq node.exe", "/FO", "CSV", "/NH"]);
             let stdout = "";
             
@@ -130,7 +129,6 @@ class DiagnosticsManager {
      */
     async getPidOnPort(port: number): Promise<number | null> {
         return new Promise((resolve) => {
-            const { spawn } = require("child_process");
             const child = spawn("powershell", ["-Command", `Get-NetTCPConnection -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -First 1`]);
             let stdout = "";
             child.stdout.on("data", (data: any) => stdout += data.toString());
@@ -147,7 +145,6 @@ class DiagnosticsManager {
      */
     async killProcess(pid: number): Promise<boolean> {
         return new Promise((resolve) => {
-            const { spawn } = require("child_process");
             const child = spawn("taskkill", ["/F", "/PID", pid.toString()]);
             child.on("close", (code: number | null) => resolve(code === 0));
             child.on("error", () => resolve(false));
@@ -160,7 +157,6 @@ class DiagnosticsManager {
      */
     async getSystemBootTime(): Promise<number> {
         return new Promise((resolve) => {
-            const { spawn } = require("child_process");
             const child = spawn("powershell", ["-Command", "[Management.ManagementDateTimeConverter]::ToDateTime((Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToString('yyyy-MM-ddTHH:mm:ssZ')"]);
             let stdout = "";
             child.stdout.on("data", (data: any) => stdout += data.toString());
