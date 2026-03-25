@@ -117,33 +117,51 @@ export async function processInteraction(params: InteractionParams): Promise<Age
  * Starts the autonomous model scouting loop.
  * Checks for idle status every 15 minutes.
  */
+let lastDiscoveryDate = "";
+
 export function startScoutingLoop(client?: TelegramClient) {
     console.log("📡 [SCOUT] Autonomous scouting loop initialized.");
     
-    // Check every 15 minutes
+    // Check every 5 minutes (Aggressive Nightly or Passive Daytime)
     setInterval(async () => {
         if (userTaskActive) return;
         if (isScouting) return;
+
+        const now = new Date();
+        const dateStr = now.toISOString().split('T')[0];
+        const hour = now.getHours();
+        const minute = now.getMinutes();
+        
+        // Define Nightly Window: 02:00 - 05:30
+        const isNightlyWindow = (hour === 2 || hour === 3 || hour === 4 || (hour === 5 && minute < 30));
+        
+        // 🌟 Once per day at the start of the nightly window: Discover New Models
+        if (isNightlyWindow && lastDiscoveryDate !== dateStr) {
+            lastDiscoveryDate = dateStr;
+            await modelsManager.discoverNewModels().catch(err => console.error("❌ [SCOUT] Auto-discovery failed:", err));
+        }
+
+        // In the nightly window, we scout EVERY 5 minutes.
+        // Outside, we only scout IF idle and it's been at least 15 mins (stochastic 1/3 chance)
+        if (!isNightlyWindow) {
+            if (!activityManager.isIdle()) return;
+            if (Math.random() > 0.33) return; // Reduce frequency during daytime
+        }
 
         // 🛡️ Wait for any active user task to finish before scouting
         await userTaskLock;
         if (userTaskActive) return; // Re-check after await
 
-        if (activityManager.isIdle()) {
-            const candidate = modelsManager.getScoutingCandidate(true); // Free only
-            if (candidate) {
-                isScouting = true;
-                console.log(`📡 [SCOUT] System idle. Starting benchmark for ${candidate}...`);
-                
-                // Scouting will naturally yield if userTaskActive becomes true 
-                // because modelScout uses chat() which respects our global state if we add it.
-                // For now, it's a single turn so it's short.
-                await modelScout.scoutModel(candidate);
-                
-                isScouting = false;
-            }
+        const candidate = modelsManager.getScoutingCandidate(true); // Free only
+        if (candidate) {
+            isScouting = true;
+            console.log(`📡 [SCOUT] ${isNightlyWindow ? "Nightly" : "Passive"} scouting triggered for ${candidate}...`);
+            
+            await modelScout.scoutModel(candidate);
+            
+            isScouting = false;
         }
-    }, 15 * 60 * 1000); 
+    }, 5 * 60 * 1000); 
 
     // Handle QA budget requests from modelScout
     dashEvents.on("qa_budget_required", (data: { modelId: string, category: string }) => {

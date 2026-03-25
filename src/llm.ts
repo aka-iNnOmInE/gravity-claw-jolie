@@ -555,26 +555,83 @@ function normalizeTextForSpeech(text: string): string {
         .replace(/\busw\.\b/gi, 'und so weiter')
         .replace(/\bevtl\.\b/gi, 'eventuell')
         .replace(/\bsog\.\b/gi, 'sogenannte')
-        .replace(/\bzzgl\.\b/gi, 'zuzüglich')
-        .replace(/\bincl\.\b/gi, 'inklusive')
+        .replace(/\binkl\.?\b/gi, 'inklusive')
+        .replace(/\bincl\.?\b/gi, 'inklusive')
         .replace(/\bMwSt\.\b/gi, 'Mehrwertsteuer')
         
-        // 10. Date Normalization (e.g., 03.10. -> dritter Oktober)
-        // Note: We use a simple mapping for months
-        .replace(/(\d{1,2})\.(01|1)\.?/g, '$1. Januar')
-        .replace(/(\d{1,2})\.(02|2)\.?/g, '$1. Februar')
-        .replace(/(\d{1,2})\.(03|3)\.?/g, '$1. März')
-        .replace(/(\d{1,2})\.(04|4)\.?/g, '$1. April')
-        .replace(/(\d{1,2})\.(05|5)\.?/g, '$1. Mai')
-        .replace(/(\d{1,2})\.(06|6)\.?/g, '$1. Juni')
-        .replace(/(\d{1,2})\.(07|7)\.?/g, '$1. Juli')
-        .replace(/(\d{1,2})\.(08|8)\.?/g, '$1. August')
-        .replace(/(\d{1,2})\.(09|9)\.?/g, '$1. September')
-        .replace(/(\d{1,2})\.10\.?/g, '$1. Oktober')
-        .replace(/(\d{1,2})\.11\.?/g, '$1. November')
-        .replace(/(\d{1,2})\.12\.?/g, '$1. Dezember')
+        // 9a. Memory Units (Expansion for natural speech)
+        .replace(/\bKB\b/g, 'Kilo-Beit') // Germanized "Kilobyte" for better "Byte" pronunciation
+        .replace(/\bMB\b/g, 'Megga-Beit')
+        .replace(/\bGB\b/g, 'Gidga-Beit')
+        .replace(/\bTB\b/g, 'Terra-Beit')
+        
+        // 9b. Timezones (Expansion for natural speech)
+        .replace(/\bMEZ\b/g, 'Mitteleuropäische Zeit')
+        .replace(/\bMESZ\b/g, 'Mitteleuropäische Sommerzeit')
+        .replace(/\bCET\b/g, 'Mitteleuropäische Zeit')
+        .replace(/\bCEST\b/g, 'Mitteleuropäische Sommerzeit')
+        .replace(/\bUTC\b/g, 'koordinierte Weltzeit')
 
-        // 11. Phonetic hints
+        // 10. Date & Time Normalization (Optimized for Austrian speech and flow)
+        // Redundancy Killer: "10. Jänner (10.01.1966)" -> "10 Jänner 1966"
+        .replace(/(\d{1,2})\s+([A-Z][a-zä]+)\s+\(\d{1,2}\.\d{1,2}\.(\d{4})\)/g, '$1 $2 $3')
+        
+        .replace(/(\d{1,2})\.(01|1|02|2|03|3|04|4|05|5|06|6|07|7|08|8|09|9|10|11|12)\.?/g, (match, day, month) => {
+            const months: Record<string, string> = {
+                "1": "Jänner", "01": "Jänner", "2": "Februar", "02": "Februar", "3": "März", "03": "März",
+                "4": "April", "04": "April", "5": "Mai", "05": "Mai", "6": "Juni", "06": "Juni",
+                "7": "Juli", "07": "Juli", "8": "August", "08": "August", "9": "September", "09": "September",
+                "10": "Oktober", "11": "November", "12": "Dezember"
+            };
+            const ordinals: Record<string, string> = {
+                "1": "erster", "2": "zweiter", "3": "dritter", "4": "vierter", "5": "fünfter",
+                "6": "sechster", "7": "siebter", "8": "achter", "9": "neunter", "10": "zehnter",
+                "11": "elfter", "12": "zwölfter", "13": "dreizehnter", "14": "vierzehnter", "15": "fünfzehnter",
+                "16": "sechzehnter", "17": "siebzehnter", "18": "achtzehnter", "19": "neunzehnter", "20": "zwanzigster",
+                "21": "einundzwanzigster", "22": "zweiundzwanzigster", "23": "dreiundzwanzigster", "24": "vierundzwanzigster",
+                "25": "fünfundzwanzigster", "26": "sechsundzwanzigster", "27": "siebenundzwanzigster", "28": "achtundzwanzigster",
+                "29": "neunundzwanzigster", "30": "dreißigster", "31": "einunddreißigster"
+            };
+            const d = parseInt(day).toString();
+            const m = parseInt(month).toString();
+            return `${ordinals[d] || day} ${months[m] || month}`;
+        })
+        // Also handle "10. Jänner" (already in text)
+        .replace(/(\d{1,2})\.\s+(Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)/g, (match, day, month) => {
+            const ordinals: Record<string, string> = {
+                "1": "erster", "2": "zweiter", "3": "dritter", "4": "vierter", "5": "fünfter",
+                "6": "sechster", "7": "siebter", "8": "achter", "9": "neunter", "10": "zehnter",
+                "11": "elfter", "12": "zwölfter", "13": "dreizehnter", "14": "vierzehnter", "15": "fünfzehnter",
+                "16": "sechzehnter", "17": "siebzehnter", "18": "achtzehnter", "19": "neunzehnter", "20": "zwanzigster",
+                "21": "einundzwanzigster", "22": "zweiundzwanzigster", "23": "dreiundzwanzigster", "24": "vierundzwanzigster",
+                "25": "fünfundzwanzigster", "26": "sechsundzwanzigster", "27": "siebenundzwanzigster", "28": "achtundzwanzigster",
+                "29": "neunundzwanzigster", "30": "dreißigster", "31": "einunddreißigster"
+            };
+            const d = parseInt(day).toString();
+            return `${ordinals[d] || day} ${month}`;
+        })
+        // Strip parentheses around years or full dates to prevent awkward pauses
+        .replace(/\((\d{1,4}[^)]*)\)/g, ' $1 ')
+        // Time: HH:mm -> HH Uhr mm (e.g. 14:30 -> 14 Uhr 30). Prevents "6 Uhr 15 Uhr" if Uhr already exists.
+        .replace(/\b(\d{1,2}):(\d{2})(\s*Uhr)?\b/gi, (match, hh, mm) => `${hh} Uhr ${mm}`)
+
+        // 11. Phonetic hints & Anglicisms (Tricking the German voice into English pronunciation)
+        .replace(/\bSidecar\b/gi, 'Saidkar')
+        .replace(/\bNewsletter\b/gi, 'Njuslätter')
+        .replace(/\bCredits\b/gi, 'Kräddits')
+        .replace(/\bTask\b/gi, 'Tassk')
+        .replace(/\bTasks\b/gi, 'Tassks')
+        .replace(/\bDashboard\b/gi, 'Deschbord')
+        .replace(/\bVoice\b/gi, 'Wois')
+        .replace(/\bBot\b/gi, 'Bott')
+        .replace(/\bLive\b/gi, 'Laiv')
+        .replace(/\bModel\b/gi, 'Moddell')
+        .replace(/\bModels\b/gi, 'Moddells')
+        .replace(/\bGroup\b/gi, 'Grupp')
+        .replace(/\bSync\b/gi, 'Sink')
+        .replace(/\bVektor-DB\b/gi, 'Wektordebe')
+        
+        // 11b. Specific Brand & Proper Names
         .replace(/\bBurger\b/g, 'Börger')
         .replace(/\bLevel\b/gi, 'Lävvel')
         
@@ -588,15 +645,13 @@ function normalizeTextForSpeech(text: string): string {
         // 13. Simplify URLs
         .replace(/https?:\/\/\S+/gi, 'Link zur Webseite')
         
-        // 14. Final Cleanup: Resolve punctuation collisions and multiple spaces
-        .replace(/\s+/g, ' ')
+        // 14. Final Context-Aware Cleanup (CRITICAL: No artificial pauses! 🚫)
+        .replace(/\s+/g, ' ')           // Collapse all multiple spaces
         .replace(/ ,/g, ',')
         .replace(/,,+/g, ',')
         .replace(/\. \./g, '.')
-        .replace(/ ,/g, ',')
-        .replace(/,\s*,/g, ',')
-        .replace(/, \./g, '.')
-        .trim();
+        .replace(/\.\.\.\./g, '...')   // Fix overlapping dots
+        .trim();                       // Final trim
 }
 
 /**

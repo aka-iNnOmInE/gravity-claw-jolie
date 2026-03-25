@@ -57,7 +57,7 @@ class ActivityManager {
             return Array.from(hourlyScores.entries())
                 .sort((a, b) => a[0] - b[0])
                 .map(([time, score]) => ({
-                    hour: new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    hour: new Date(time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
                     score
                 }));
 
@@ -75,7 +75,16 @@ class ActivityManager {
         try {
             if (!fs.existsSync(DIAG_LOG)) return true;
 
-            const content = fs.readFileSync(DIAG_LOG, "utf-8");
+            const stats = fs.statSync(DIAG_LOG);
+            const fileSize = stats.size;
+            const readSize = Math.min(fileSize, 10 * 1024); // Read last 10KB
+
+            const buffer = Buffer.alloc(readSize);
+            const fd = fs.openSync(DIAG_LOG, 'r');
+            fs.readSync(fd, buffer, 0, readSize, fileSize - readSize);
+            fs.closeSync(fd);
+
+            const content = buffer.toString('utf-8');
             const lines = content.split("\n");
             const now = new Date();
             const fifteenMinsAgo = new Date(now.getTime() - 15 * 60 * 1000);
@@ -116,7 +125,7 @@ class ActivityManager {
             const h = new Date(now.getTime() - i * 60 * 60 * 1000);
             h.setMinutes(0, 0, 0);
             data.push({
-                hour: h.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                hour: h.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
                 score: 0
             });
         }

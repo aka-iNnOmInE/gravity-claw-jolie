@@ -210,7 +210,7 @@ function startJob(task: ScheduledTask) {
     }
 }
 
-export function startScheduler() {
+export function startScheduler(client?: any) {
     console.log("  🕒 Starting background task scheduler...");
     const tasks = getAllTasks();
     let loaded = 0;
@@ -238,4 +238,26 @@ export function startScheduler() {
             console.error("❌ [SCHEDULER] Periodic fragment generation failed:", err.message);
         }
     }, 4 * 60 * 60 * 1000);
+
+    // 📜 Periodic Historical Backfill (Every 60 minutes)
+    if (client) {
+        const runBackfill = async () => {
+            try {
+                const { ChroniclerService } = await import("./chronicler_service.js");
+                const { getChatLoggerDB } = await import("./chat_logger.js");
+                const db = getChatLoggerDB();
+                const jobs = db.prepare("SELECT chat_id FROM backfill_jobs WHERE status = 'idle'").all() as any[];
+                
+                for (const job of jobs) {
+                    await ChroniclerService.getInstance().runHistoricalBatch(client, job.chat_id);
+                }
+            } catch (err: any) {
+                console.error("❌ [SCHEDULER] Historical backfill failed:", err.message);
+            }
+        };
+
+        setInterval(runBackfill, 60 * 60 * 1000);
+        // Trigger once at startup after a small delay
+        setTimeout(runBackfill, 5000);
+    }
 }

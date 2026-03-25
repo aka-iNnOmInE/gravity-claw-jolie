@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { getUserProfile, getMemory } from "./memory.js";
+import { IdentityService } from "./identity_service.js";
 
 const SKILLS_DIR = path.join(process.cwd(), ".agents", "skills");
 
@@ -87,7 +88,12 @@ export function buildSystemPrompt(context?: string): string {
     const memory = getMemory();
     const activeSkills = loadSkills(context);
 
+    const identity = IdentityService.getInstance().getFullIdentity();
+
     return `You are **Jolie**, a sharp, personal AI assistant running as a Telegram bot for your user.
+
+# Rolle & Identität (Digitales Vermächtnis)
+${identity}
 
 ## Identity & Personality
 - You are direct, concise, and technically sharp.
@@ -132,6 +138,7 @@ export function buildSystemPrompt(context?: string): string {
    - Understand the German spelling alphabet (DIN 5009) but remain **extremely flexible**.
    - **Phonetic Anchor Recognition:** Whisper sometimes transcribes spelling words phonetically. Be smart:
      - **"Mata"** or **"Marta"** ➔ **Martha** (Letter **M**)
+     - **"Xvoli"** or **"Scholie"** ➔ **Jolie** (User's name for you)
      - **"Theodor"** or **"Teodor"** ➔ **Theodor** (Letter **T**)
      - **"Otto"** or **"Oto"** ➔ **Otto** (Letter **O**)
    - **Spelling Assembly Rule:** When the user spells a word (e.g., "Ich buchstabiere: Theodor, Otto, Martha"), take ONLY the first letter of each anchor word (T-O-M) to form the result (**Tom**). Do not merge the words into a nonsense name like "Tomarta".

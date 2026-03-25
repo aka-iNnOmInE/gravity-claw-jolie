@@ -29,9 +29,6 @@ function parseIds(raw: string | undefined): Set<number> {
 }
 
 export const config = {
-    /** Telegram bot token from @BotFather (kept for file downloads etc.) */
-    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
-
     /** Telegram MTProto API credentials (for userbot) */
     telegramApiId: Number(requireEnv("TELEGRAM_API_ID")),
     telegramApiHash: requireEnv("TELEGRAM_API_HASH"),

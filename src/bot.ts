@@ -4,6 +4,8 @@ import input from "input";
 import { NewMessage, NewMessageEvent } from "telegram/events/index.js";
 import { config } from "./config.js";
 import { transcribeAudio, generateAudio } from "./llm.js";
+import { getTaskById, type ScheduledTask } from "./scheduler.js";
+import { NewsletterStager } from "./newsletter_stager.js";
 import { runAgent, type AgentResponse, type ImageInfo } from "./agent.js";
 import { logInteraction } from "./logger.js";
 import { diagnostics } from "./diagnostics.js";
@@ -92,32 +94,12 @@ export async function startClient(): Promise<void> {
     // 2. Connection & Interactive Login
     try {
         isLoggingEnabled = false; // Ensure silent mode
-        await client.start({
-            phoneNumber: async () => {
-                if (process.env.NON_INTERACTIVE) throw new Error("Authentication required (Non-interactive mode)");
-                return await input.text(">>> PLEASE ENTER YOUR PHONE NUMBER (+49...): ");
-            },
-            password: async () => {
-                if (process.env.NON_INTERACTIVE) throw new Error("2FA required (Non-interactive mode)");
-                return await input.text(">>> PLEASE ENTER YOUR 2FA PASSWORD: ");
-            },
-            phoneCode: async () => {
-                if (process.env.NON_INTERACTIVE) throw new Error("Code required (Non-interactive mode)");
-                return await input.text(">>> PLEASE ENTER THE CODE FROM TELEGRAM: ");
-            },
-            onError: (err) => {
-                console.error(`❌ Login Error: ${err.message}`);
-            },
-        });
-
-        isLoggingEnabled = true; // 🔊 Unmute logs after success
-        console.log("\n  ✅ LOGIN SUCCESSFUL! All systems GO.\n");
-
-        // Setup Event Handlers
+        // Setup Event Handlers BEFORE start() to capture all initial sync updates
         client.addEventHandler(async (update: any) => {
             try {
                 lastHeartbeat = Date.now();
                 const type = update?.className || update?.constructor?.name || "Upd";
+                // console.log(`🔄 [MTPROTO] Incoming: ${type}`);
                 
                 let msg: any = null;
                 if (type === "UpdateNewMessage" || type === "UpdateNewChannelMessage") {
@@ -136,9 +118,36 @@ export async function startClient(): Promise<void> {
                     await handleNewMessage({ message: msg } as any);
                 }
             } catch (e: any) {
-                console.error("❌ Handler Error:", e.message);
+                console.error("❌ MTProto Event Error:", e.message);
             }
         });
+
+        await client.start({
+            phoneNumber: async () => {
+                if (process.env.NON_INTERACTIVE) throw new Error("Authentication required (Non-interactive mode)");
+                return await input.text(">>> PLEASE ENTER YOUR PHONE NUMBER (+49...): ");
+            },
+            password: async () => {
+                if (process.env.NON_INTERACTIVE) throw new Error("2FA required (Non-interactive mode)");
+                return await input.text(">>> PLEASE ENTER YOUR 2FA PASSWORD: ");
+            },
+            phoneCode: async () => {
+                if (process.env.NON_INTERACTIVE) throw new Error("Code required (Non-interactive mode)");
+                return await input.text(">>> PLEASE ENTER THE CODE FROM TELEGRAM: ");
+            },
+            onError: (err) => {
+                console.error(`❌ Login Error: ${err.message}`);
+            },
+        });
+
+        const me = await client.getMe() as Api.User;
+        isLoggingEnabled = true; // 🔊 Unmute logs after success
+        console.log(`\n  ✅ LOGIN SUCCESSFUL! All systems GO.`);
+        console.log(`  👤 Identified as: ${me.firstName} (ID: ${me.id})\n`);
+
+        console.log("  🔄 Syncing dialogs to start update stream...");
+        await client.getDialogs({});
+
 
         // 🛡️ Phase 14: Connection Watchdog
         setInterval(async () => {
@@ -215,8 +224,15 @@ export async function startClient(): Promise<void> {
         await executeScheduledTask("Newsletter");
     });
 
+    const primaryUser = Array.from(config.allowedUserIds)[0];
+    if (primaryUser) {
+        await client.sendMessage(primaryUser, { message: "🛸 Jolie ist nun vollständig synchronisiert und online." }).catch(err => {
+            console.error("❌ Failed to send startup message:", err.message);
+        });
+    }
+
     console.log("  ✨ [READY] Jolie is online.");
-    VoIPManager.getInstance().setClient(client);
+    // VoIPManager.getInstance().setClient(client);
 }
 
 async function handleNewMessage(event: NewMessageEvent) {
@@ -261,10 +277,19 @@ async function handleNewMessage(event: NewMessageEvent) {
         }
     }
 
-    // 🕵️ Diagnostik für Heinz (Modell-Audit)
-    console.log(`💬 [BOT] Inbound from ${userId} in ${chatId}: "${message.text?.slice(0, 50)}"`);
+    // 🕵️ Full Inbound Audit (Debugging Firewall & Voice)
+    const auditMsg = `[${new Date().toISOString()}] 💬 Inbound: User=${userId}, Chat=${chatId}, Media=${message.media?.className || "None"}, Text="${message.text?.slice(0, 30)}..."\n`;
+    fs.appendFileSync(path.join(process.cwd(), "save", "inbound_audit.log"), auditMsg);
 
-    if (!config.allowedUserIds.has(userId)) return;
+    // 🛡️ EMERGENCY FIREWALL: Only respond if User IS allowed AND Chat IS allowed
+    if (!config.allowedUserIds.has(userId)) {
+        return;
+    }
+    if (chatId !== userId && !config.allowedChatIds.has(chatId)) {
+        const firewallLog = `🛡️ [BOT] Firewall: BLOCKING authorized user ${userId} in UNAUTHORIZED chat ${chatId}\n`;
+        fs.appendFileSync(path.join(process.cwd(), "save", "media_debug.log"), firewallLog);
+        return;
+    }
     
     let buffer = interactionBuffers.get(chatId) || { events: [], timer: null };
     interactionBuffers.set(chatId, buffer);
@@ -311,13 +336,30 @@ async function processMergedInteraction(chatId: number, events: NewMessageEvent[
 
     for (const e of events) {
         if (e.message.text) combinedText += (combinedText ? "\n" : "") + e.message.text;
-        if (e.message.photo) { photoMsg = e.message; type = 'image'; }
+        if (e.message.media) {
+            const logMsg = `🔍 [BOT] Media detected: ${e.message.media.className}\n`;
+            fs.appendFileSync(path.join(process.cwd(), "save", "media_debug.log"), logMsg);
+            
+            if (e.message.media.className === "MessageMediaDocument") {
+                const doc = (e.message.media as any).document as Api.Document;
+                const attrs = doc?.attributes?.map((a: any) => a.className) || [];
+                const attrLog = `🔍 [BOT] Doc Mime: ${doc?.mimeType}, Attrs: ${JSON.stringify(attrs)}\n`;
+                fs.appendFileSync(path.join(process.cwd(), "save", "media_debug.log"), attrLog);
+            }
+        }
         
         const isDocument = e.message.media?.className === "MessageMediaDocument";
-        const hasVoiceAttr = (e.message.media as any)?.document?.attributes?.some((a: any) => a.voice);
-        const isVoice = e.message.voice || (isDocument && hasVoiceAttr);
+        const hasVoiceAttr = (e.message.media as any)?.document?.attributes?.some((a: any) => 
+            (a.className === "DocumentAttributeVideo" && (a as any).roundMessage) || 
+            (a.className === "DocumentAttributeAudio" && (a as any).voice)
+        );
+        const isVoice = (e.message as any).voice || (isDocument && hasVoiceAttr);
 
-        if (isVoice) { voiceMsg = e.message; type = 'voice'; }
+        if (isVoice) { 
+            fs.appendFileSync(path.join(process.cwd(), "save", "media_debug.log"), "🎯 [BOT] Voice message identified!\n");
+            voiceMsg = e.message; 
+            type = 'voice'; 
+        }
     }
 
     if (voiceMsg) {
@@ -353,6 +395,19 @@ async function processIncomingMessage(chatId: number, userId: number, userName: 
     } catch (err) { console.error("❌ Orchestrator error (bot):", err); }
 }
 
+/** Helper to extract plain text from complex message content (blocks) */
+function extractText(content: any[] | string): string {
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+        return content.map(block => {
+            if (block.type === "text") return block.text;
+            if (block.type === "tool_result") return typeof block.content === "string" ? block.content : "";
+            return "";
+        }).join("\n");
+    }
+    return "";
+}
+
 async function handleVoiceMessage(message: Api.Message, chatId: number, userId: number, userName: string) {
     const feedbackMsg = await client.sendMessage(chatId, { message: "🎙️...", replyTo: message.id });
     try {
@@ -366,18 +421,18 @@ async function handleVoiceMessage(message: Api.Message, chatId: number, userId: 
 }
 
 async function sendResponse(chatId: number | string, response: AgentResponse, userId: number, replyTo?: number) {
-    console.log(`[BOT] Sending response to ${chatId}: "${response.text.slice(0, 50)}..."`);
-    const sentMsg = await client.sendMessage(chatId, { message: response.text, replyTo: replyTo }).catch(err => {
-        console.error(`❌ [BOT] Failed to send message to ${chatId}:`, err.message);
-        return null;
-    });
+    let sentMsg: any = null;
+    if (response.text && response.text.trim().length > 0) {
+        sentMsg = await client.sendMessage(chatId, { message: response.text, replyTo: replyTo }).catch(err => {
+            console.error(`❌ [BOT] Failed to send message to ${chatId}:`, err.message);
+            return null;
+        });
 
-    if (sentMsg) {
-        console.log(`  ✅ [BOT] Successfully sent to ${chatId}. Message ID: ${sentMsg.id}`);
+        if (sentMsg) {
+            console.log(`  ✅ [BOT] Successfully sent to ${chatId}. Message ID: ${sentMsg.id}`);
+        }
     } else {
-        // If sentMsg is null, an error was already logged by the catch block above.
-        // We just return here to prevent further processing for a failed send.
-        return;
+        console.log(`[BOT] Skipping text message (empty). Using original replyTo: ${replyTo}`);
     }
 
     const settings = globalUserSettings[userId] || { ttsEnabled: config.ttsEnabledDefault };
@@ -394,7 +449,7 @@ async function sendResponse(chatId: number | string, response: AgentResponse, us
             await client.sendFile(chatId, { 
                 file: tempOggPath,
                 voice: true, 
-                replyTo: sentMsg.id
+                replyTo: sentMsg ? sentMsg.id : replyTo
             } as any);
         } catch (err: any) { 
             console.error("❌ [BOT] TTS failed:", err.message);
@@ -427,6 +482,20 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
     // Default to authorized newsletter recipients if this is the newsletter task,
     // otherwise fallback to allowedUserIds (never allowedChatIds which might contain groups).
     const isNewsletter = taskName.includes("Newsletter");
+    const isPrep = taskName.includes("Vorbereitung");
+
+    if (isPrep) {
+        try {
+            await NewsletterStager.getInstance().prepare(client);
+            return; // Exit after preparation
+        } catch (err: any) {
+            console.error("❌ [BOT] Newsletter Preparation failed:", err.message);
+            // Fallthrough to newsletter delivery if they happen at the same time? 
+            // Better to just exit and let delivery handle it via fallback if needed.
+            return;
+        }
+    }
+
     let targets = isNewsletter 
         ? Array.from(config.newsletterRecipientIds)
         : Array.from(config.allowedUserIds);
@@ -438,9 +507,18 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
     // 🗞️ Newsletter Modular Pipeline (Modul B + C)
     if (isNewsletter) {
         try {
-            const { SummaryService } = await import("./summary_service.js");
-            // Modul B: Get Factual Summaries for all topics (last 24h)
-            const factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24);
+            let factualSummaries = [];
+            
+            // Try to use staged data first (Computer-Logik: Caching)
+            const staged = NewsletterStager.getInstance().getStagedData();
+            if (staged) {
+                console.log("📍 [BOT] Using staged newsletter facts (from 06:00 prep).");
+                factualSummaries = staged.summaries;
+            } else {
+                console.log("⚠️ [BOT] No staged data found. Generating facts on the fly (24h lookback).");
+                const { SummaryService } = await import("./summary_service.js");
+                factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24);
+            }
             
             if (factualSummaries.length > 0) {
                 let factsBlock = "\n\n## VERIFIZIERTE FAKTEN DER LETZTEN 24H:\n";
@@ -482,7 +560,7 @@ FAKTEN (MODUL B):${factsBlock}`;
     }
 
     try {
-        const response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, undefined, undefined, client);
+        const response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "summarization", undefined, client);
         
         // 🛡️ Final Size Guard for Telegram MTProto (Limit: 4096 bytes, safe at 3950 chars)
         if (isNewsletter && response.text.length > 3950) {

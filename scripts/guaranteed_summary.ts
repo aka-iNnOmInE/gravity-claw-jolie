@@ -39,17 +39,6 @@ Erstelle eine detaillierte Zusammenfassung. Heute ist der 20. März (Marcs Gebur
 
     const targetId = 6313804379; // Heinz Maroschek verified ID
 
-    // PATH 1: Bot API (The Bot account)
-    console.log("Path 1: Sending via Bot API...");
-    try {
-        const res = await fetch(`https://api.telegram.org/bot${config.telegramBotToken}/sendMessage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: targetId, text: summaryText, parse_mode: "Markdown" })
-        });
-        console.log(`Bot API response: ${res.status}`);
-    } catch (e: any) { console.error(`Bot API failed: ${e.message}`); }
-
     // PATH 2: Userbot (The User account "Heinz/Jolie")
     console.log("Path 2: Sending via Userbot (MTProto)...");
     const client = new TelegramClient(new StringSession(config.telegramSession), config.telegramApiId, config.telegramApiHash, { connectionRetries: 5 });

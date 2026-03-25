@@ -185,8 +185,11 @@
 <body>
     <div id="stale-overlay">
         <div class="stale-icon" style="font-size: 4rem; animation: pulse 2s infinite;">🔌</div>
-        <div class="stale-text" style="font-size: 1.2rem; color: #ff7675;">Verbindung unterbrochen</div>
-        <div class="stale-sub" id="stale-timer" style="color: var(--text-dim);"></div>
+        <div class="stale-text" id="stale-main-text" style="font-size: 1.2rem; color: #ff7675;">Verbindung unterbrochen</div>
+        <div class="stale-sub" id="stale-timer" style="color: var(--text-dim);">Dienst wird neu gestartet...</div>
+        <div id="stale-info" style="font-size: 0.7rem; color: var(--text-dim); margin-top: 10px; max-width: 300px; text-align: center;">
+            Hinweis: Wenn dies länger als 30s dauert, prüfe bitte die Terminal-Konsole auf Fehler.
+        </div>
     </div>
 
     <h1>Jolie Live</h1>
@@ -383,8 +386,14 @@
                     <div class="metric-row"><span class="metric-title">Uptime</span><span id="uptime-val" class="metric-value">0s</span></div>
                     <div class="metric-row"><span class="metric-title">VoIP Sidecar</span><span class="metric-value"><span class="pulse-dot green" id="voip-dot"></span><span id="voip-val">--</span></span></div>
                     <div class="metric-row"><span class="metric-title">DB Status</span><span class="metric-value"><span class="pulse-dot green" id="db-dot"></span><span id="db-val">--</span></span></div>
-                    <div class="metric-row"><span class="metric-title">Integrity</span><span class="metric-value"><span class="pulse-dot green" id="integrity-dot"></span><span id="integrity-status">--</span></span></div>
-                    <div class="metric-row"><span class="metric-title">Guardian</span><span class="metric-value"><span class="pulse-dot green" id="guardian-dot"></span><span id="guardian-val">Active</span></span></div>
+                    <div class="metric-row">
+                        <span class="metric-title">Integrity <span title="Prüft die Konsistenz der Datenbanken und Log-Dateien." style="cursor:help; opacity:0.6;">(?)</span></span>
+                        <span class="metric-value"><span class="pulse-dot green" id="integrity-dot"></span><span id="integrity-status">--</span></span>
+                    </div>
+                    <div class="metric-row">
+                        <span class="metric-title">Guardian <span title="Aktiv: Nur ein Prozess läuft. Stale: Geister-Prozesse entdeckt! Bitte Bot neu starten." style="cursor:help; opacity:0.6;">(?)</span></span>
+                        <span class="metric-value"><span class="pulse-dot green" id="guardian-dot"></span><span id="guardian-val">Active</span></span>
+                    </div>
                 </div>
                 <div class="resize-handle"></div>
             </div>

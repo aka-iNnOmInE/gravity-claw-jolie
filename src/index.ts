@@ -135,16 +135,16 @@ import { VoIPManager } from "./voip-manager.js";
 async function boot() {
     try {
         await startClient();
-        startScheduler();
+        startScheduler(client);
         startWebServer(client);
 
         // Start autonomous model scouting
         import("./orchestrator.js").then(m => m.startScoutingLoop(client));
 
-        // Start VoIP Sidecar in the background
-        VoIPManager.getInstance().startSidecar().catch(err => {
+        // Start VoIP Sidecar in the background (TEMPORARILY DISABLED for MTProto debugging)
+        /* VoIPManager.getInstance().startSidecar().catch(err => {
             console.error("⚠️ [VOIP] Failed to auto-start sidecar:", err);
-        });
+        }); */
     } catch (err) {
         console.error("❌ Failed to start Gravity Claw:", err);
         process.exit(1);

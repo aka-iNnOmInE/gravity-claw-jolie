@@ -316,6 +316,52 @@ class ModelsManager {
         return candidates.sort((a, b) => (a.successCount + a.failCount) - (b.successCount + b.failCount))[0].id;
     }
 
+    /**
+     * Fetches the current list of models from OpenRouter and adds new free models to our database.
+     */
+    async discoverNewModels() {
+        console.log("📡 [MODELS] Starting auto-discovery for new free models...");
+        try {
+            const response = await fetch("https://openrouter.ai/api/v1/models");
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            
+            const data: any = await response.json();
+            if (!data || !Array.isArray(data.data)) throw new Error("Invalid response format");
+
+            let addedCount = 0;
+            const existingIds = new Set(this.models.map(m => m.id));
+
+            for (const m of data.data) {
+                // Focus on :free models OR extremely cheap ones
+                const isFree = m.id.endsWith(":free") || (m.pricing?.prompt === "0" && m.pricing?.completion === "0");
+                
+                if (isFree && !existingIds.has(m.id)) {
+                    this.models.push({
+                        id: m.id,
+                        priority: 5, // Start with low priority for new discoveries
+                        vision: m.architecture?.modality === "multimodal" || m.description?.toLowerCase().includes("vision"),
+                        successCount: 0,
+                        failCount: 0,
+                        inputPrice: 0,
+                        outputPrice: 0,
+                        description: m.description
+                    });
+                    addedCount++;
+                }
+            }
+
+            if (addedCount > 0) {
+                console.log(`✅ [MODELS] Auto-discovery complete. Added ${addedCount} new free models.`);
+                this.sortModels();
+                this.saveModels();
+            } else {
+                console.log("✨ [MODELS] Auto-discovery complete. No new free models found.");
+            }
+        } catch (error: any) {
+            console.error("❌ [MODELS] Auto-discovery failed:", error.message);
+        }
+    }
+
     getModelHistory(): string[] {
         return this.history;
     }

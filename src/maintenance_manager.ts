@@ -23,6 +23,7 @@ export class MaintenanceManager {
     private isStarted: boolean = false;
     private channels: any[] = [];
     private lastLagCheck: number = Date.now();
+    private lastDashData: any = null;
 
     private constructor() {}
 
@@ -151,6 +152,9 @@ export class MaintenanceManager {
                 })()
             };
 
+            // Cache for immediate sync
+            this.lastDashData = dashData;
+
             // 💓 Diagnostik-Log für Heinz
             if (canLog()) {
                 const connIcon = this.client && this.client.connected ? "🟢 [CONNECTED]" : "🔴 [DISCONNECTED]";
@@ -207,5 +211,9 @@ export class MaintenanceManager {
         return fs.readdirSync(SKILLS_DIR)
             .filter(f => f.endsWith(".md") && f !== "SKILL_TEMPLATE.md")
             .map(f => f.replace(".md", "").replace(/_/g, " "));
+    }
+
+    public getLastDashData(): any {
+        return this.lastDashData;
     }
 }

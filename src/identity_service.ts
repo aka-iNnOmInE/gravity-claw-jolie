@@ -161,4 +161,28 @@ export class IdentityService {
             console.error(`❌ [IDENTITY] Failed to analyze vibe for ${userName}:`, err.message);
         }
     }
+
+    /**
+     * [V10.0] Returns the full identity and mission of the bot itself.
+     * Used to ground the system prompt in the "Digital Legacy" vision.
+     */
+    public getFullIdentity(): string {
+        // We look for a special 'Jolie' profile or use a robust fallback
+        const self = this.getProfile("Jolie") || { 
+            userName: "Jolie", 
+            notes: "Ich bin Jolie – dein digitales Vermächtnis und die Hüterin deiner Erinnerungen für deine Kinder und Enkelkinder.",
+            roles: ["Digital Legacy Guardian", "Storyteller", "Knowledge Hub"],
+            location: "St. Pölten / Wien"
+        };
+
+        const roles = Array.isArray(self.roles) ? self.roles.join(", ") : "Digital Legacy Guardian";
+        
+        return `
+- **Name:** ${self.userName}
+- **Rolle:** ${roles}
+- **Mission:** ${self.notes}
+- **Standort:** ${self.location || "Österreich"}
+- **Fokus:** Bewahrung deiner Persönlichkeit, deines Wissens und deiner Geschichten für die Zukunft.
+        `.trim();
+    }
 }

@@ -93,6 +93,12 @@ export function startWebServer(client: TelegramClient) {
         // Emit initial model history
         socket.emit("dash_update", { modelHistory });
 
+        // 🚀 Fix: Immediate Dashboard Sync for new connections
+        const lastData = MaintenanceManager.getInstance().getLastDashData();
+        if (lastData) {
+            socket.emit("dash_update", lastData);
+        }
+
         socket.on("chat_input", async (data: { text: string }) => {
             // 🛡️ Fix #10: Input validation
             if (!data.text || typeof data.text !== "string" || data.text.trim().length === 0) {

@@ -43,6 +43,16 @@ export function getChatLoggerDB(): Database.Database {
         `);
 
         db.exec(`
+            CREATE TABLE IF NOT EXISTS backfill_jobs (
+                chat_id TEXT PRIMARY KEY,
+                chat_title TEXT,
+                oldest_msg_id INTEGER,
+                target_date DATETIME,
+                status TEXT DEFAULT 'idle'
+            );
+        `);
+
+        db.exec(`
             CREATE TABLE IF NOT EXISTS newsletter_fragments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 start_time DATETIME NOT NULL,

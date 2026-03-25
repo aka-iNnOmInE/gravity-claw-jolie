@@ -21,28 +21,13 @@ export class ChroniclerService {
     private static instance: ChroniclerService;
     private isBusy: boolean = false;
 
-    private constructor() {
-        this.initTable();
-    }
+    private constructor() {}
 
     public static getInstance(): ChroniclerService {
         if (!ChroniclerService.instance) {
             ChroniclerService.instance = new ChroniclerService();
         }
         return ChroniclerService.instance;
-    }
-
-    private initTable() {
-        const db = getChatLoggerDB();
-        db.exec(`
-            CREATE TABLE IF NOT EXISTS backfill_jobs (
-                chat_id TEXT PRIMARY KEY,
-                chat_title TEXT,
-                oldest_msg_id INTEGER,
-                target_date DATETIME,
-                status TEXT DEFAULT 'idle'
-            );
-        `);
     }
 
     public async registerJob(chatId: string, chatTitle: string, targetDate: string) {

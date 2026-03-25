@@ -79,7 +79,8 @@ export async function runAgent(
     // Voice
     const isVoiceEnable = normalized.includes("voice on") || normalized.includes("stimme an") || normalized.includes("sprachausgabe an");
     const isVoiceDisable = normalized.includes("voice off") || normalized.includes("stimme aus") || normalized.includes("sprachausgabe aus");
-    const isReadRequest = normalized.startsWith("lies") || normalized === "ja" || normalized === "bitte" || normalized.includes("vorlesen");
+    const isReadRequest = normalized.includes("lies") || normalized.includes("vorlesen") || normalized.includes("vor lesen") || normalized.includes("hören") || normalized.includes("hör mal") || (normalized.length <= 25 && (normalized.includes("ja") || normalized.includes("bitte") || normalized.includes("okay") || normalized.includes("ok")));
+    if (isReadRequest) console.log(`🔍 [AGENT] Detected read request (v5): "${normalized}"`);
     
     // Routing (PM vs Group)
     const wantsPM = /\b(per pm|privat antworten|als pn|schick mir das privat|per pn)\b/i.test(normalized);
@@ -105,17 +106,71 @@ export async function runAgent(
     const initialModel = modelsManager.getBestModel(new Set(), !!imageInfo, senderId, category);
 
     if (isReadRequest && history.length > 0) {
-        const lastAssistant = [...history].reverse().find(m => m.role === "assistant");
-        if (lastAssistant && typeof lastAssistant.content === "string") {
-            if (lastAssistant.content.includes("System Status")) {
-                const speech = getSystemStatusSummary();
-                return { text: "Ich lese dir den Statusbericht kurz zusammengefasst vor...", speech, forceSpeech: true, modelId: "internal/reader" };
+        // Scan the history backwards to find the report context (deeper scan for chatter resistance)
+        const relevantHistory = [...history].reverse().slice(0, 10);
+        let foundStatus = false;
+        let foundHelp = false;
+
+        for (const msg of relevantHistory) {
+            let text = "";
+            if (typeof msg.content === "string") {
+                text = msg.content;
+            } else if (Array.isArray(msg.content)) {
+                text = msg.content.map(block => {
+                    if (block.type === "text") return block.text;
+                    if (block.type === "tool_result") return typeof block.content === "string" ? block.content : "";
+                    return "";
+                }).join("\n");
             }
-            if (lastAssistant.content.includes("Jolie - Dein Steuerzentrum") || lastAssistant.content.includes("Hilfe & Befehle")) {
-                const speech = getSystemHelpSummary();
-                return { text: "Ich erkläre dir kurz die wichtigsten Befehle...", speech, forceSpeech: true, modelId: "internal/reader" };
+
+            // Direct check for Jolie's own follow-up questions (most robust)
+            if (text.includes("Möchtest du") && (text.includes("vorlesen") || text.includes("vorlese"))) {
+                // If the text also mentions "Status", it's a status report context
+                if (text.includes("Status") || text.includes("Bericht")) foundStatus = true;
+                // Otherwise check if it's help
+                if (text.includes("Hilfe") || text.includes("Befehle")) foundHelp = true;
+            }
+            // Fallback for technical keywords in history
+            if (!foundStatus && (text.includes("System Status") || text.includes("Statusbericht"))) foundStatus = true;
+            if (!foundHelp && (text.includes("Jolie - Dein Steuerzentrum") || text.includes("Hilfe & Befehle"))) foundHelp = true;
+
+            if (foundStatus || foundHelp) break;
+        }
+
+        if (foundStatus || foundHelp) {
+            let reportText = "";
+            for (const msg of relevantHistory) {
+                const text = typeof msg.content === "string" ? msg.content : extractText(msg.content as any);
+                if (foundStatus && (text.includes("System Status") || text.includes("Statusbericht"))) {
+                    reportText = text;
+                    break;
+                }
+                if (foundHelp && (text.includes("Jolie - Dein Steuerzentrum") || text.includes("Hilfe & Befehle"))) {
+                    reportText = text;
+                    break;
+                }
+            }
+
+            if (reportText) {
+                console.log(`🎯 [AGENT] Found Full Text Context. Delivering speech from history.`);
+                // Clean the text for speech (strip emojis, markdown, and the trailing question)
+                let cleanedSpeech = reportText
+                    .replace(/[📊🤖⏳🔊📂🌐🧠🗳️🛡️⏰]/g, "") // Emojis
+                    .replace(/[*#]/g, "") // Markdown
+                    .replace(/Möchtest du, dass ich ihn dir kurz zusammenfassend vorlese\?/g, "")
+                    .replace(/Hier ist dein aktueller Statusbericht\./g, "")
+                    .replace(/Tipp: Nutze \/voice.*/g, "")
+                    .trim();
+
+                if (cleanedSpeech.length > 10) {
+                    return { text: "", speech: cleanedSpeech, forceSpeech: true, modelId: "internal/reader-full" };
+                }
             }
         }
+        
+        // If we reach here, either context was not found or speech was too short.
+        // We do NOT return early anymore, so the LLM can handle it as a fallback (Silence-Bumper).
+        console.log("⚠️ [AGENT] History scan in-conclusive. Falling back to LLM for response.");
     }
 
     try {

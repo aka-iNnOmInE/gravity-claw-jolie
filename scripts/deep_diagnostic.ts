@@ -21,27 +21,8 @@ async function runDiagnostic() {
         console.log("Lock File: MISSING");
     }
 
-    // 3. Bot API Test (The "Jolie" identity)
-    if (config.telegramBotToken) {
-        console.log("\nTesting Bot API identity (Jolie)...");
-        const botClient = new TelegramClient(new StringSession(""), config.telegramApiId, config.telegramApiHash, { connectionRetries: 5 });
-        try {
-            await botClient.start({ botAuthToken: config.telegramBotToken });
-            const me = await botClient.getMe();
-            console.log(`✅ Bot Identity Authenticated: @${(me as any).username}`);
-            
-            const targetId = Array.from(config.allowedUserIds)[0];
-            if (targetId) {
-                console.log(`Sending test message to ${targetId}...`);
-                await botClient.sendMessage(targetId, { message: "🔍 [Diagnostic] Jolie Bot API ist online und bereit." });
-                console.log("✅ Diagnostic message sent via Bot API.");
-            }
-        } catch (err: any) {
-            console.error(`❌ Bot API Test failed: ${err.message}`);
-        }
-    } else {
-        console.log("⚠️ NO BOT_TOKEN found in config.");
-    }
+    // 3. Bot API Test (REMOVED: Account deleted)
+    console.log("\n[DELETED] Bot API identity test skipped.");
 
     // 4. Userbot Test (The "Heinz" identity monitoring groups)
     console.log("\nTesting Userbot identity...");
