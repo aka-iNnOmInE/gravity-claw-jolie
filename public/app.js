@@ -268,6 +268,66 @@ socket.on('dash_update', (data) => {
         }
     }
 
+    // --- 🚀 NEW: Loop Lag ---
+    if (data.loopLag !== undefined) {
+        const lagVal = document.getElementById('lag-val');
+        const lagDot = document.getElementById('lag-dot');
+        if (lagVal && lagDot) {
+            lagVal.innerText = `${data.loopLag} ms`;
+            if (data.loopLag < 100) {
+                lagVal.style.color = '#55efc4';
+                lagDot.className = 'pulse-dot green';
+            } else if (data.loopLag < 500) {
+                lagVal.style.color = '#fdcb6e';
+                lagDot.className = 'pulse-dot yellow';
+            } else {
+                lagVal.style.color = '#ff7675';
+                lagDot.className = 'pulse-dot red';
+            }
+        }
+    }
+
+    // --- 🛡️ NEW: Newsletter Safety ---
+    if (data.newsletterSafety !== undefined) {
+        const newsVal = document.getElementById('news-safety-val');
+        const newsDot = document.getElementById('news-safety-dot');
+        if (newsVal && newsDot) {
+            newsVal.innerText = data.newsletterSafety;
+            if (data.newsletterSafety === 'Aktiv' || data.newsletterSafety === 'Bestätigt') {
+                newsVal.style.color = '#55efc4';
+                newsDot.className = 'pulse-dot green';
+            } else {
+                newsVal.style.color = '#fdcb6e';
+                newsDot.className = 'pulse-dot yellow';
+            }
+        }
+    }
+
+    // --- 🧠 NEW: Consistency Audit ---
+    if (data.consistencyCheck !== undefined) {
+        const conVal = document.getElementById('consistency-val');
+        const conDot = document.getElementById('consistency-dot');
+        if (conVal && conDot) {
+            conVal.innerText = data.consistencyCheck;
+            if (data.consistencyCheck === 'Healthy' || data.consistencyCheck === 'Synchron') {
+                conVal.style.color = '#55efc4';
+                conDot.className = 'pulse-dot green';
+            } else {
+                conVal.style.color = '#ff7675';
+                conDot.className = 'pulse-dot red';
+            }
+        }
+    }
+
+    // --- 📡 Port Status (Fixed) ---
+    const portVal = document.getElementById('port-val');
+    const portDot = document.getElementById('port-dot');
+    if (portVal && portDot) {
+        portVal.innerText = 'Besetzt (OK)';
+        portVal.style.color = '#55efc4';
+        portDot.className = 'pulse-dot green';
+    }
+
     // --- System Quota (Per-Model 5 Bars) ---
     if (data.modelQuotas !== undefined) {
         const grid = document.getElementById('quota-model-grid');

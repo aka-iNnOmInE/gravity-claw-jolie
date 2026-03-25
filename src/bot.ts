@@ -20,6 +20,7 @@ import { SummaryService } from "./summary_service.js";
 import { IdentityService } from "./identity_service.js";
 import { ChroniclerService } from "./chronicler_service.js";
 import { VisualIdentityService } from "./visual_identity_service.js";
+import { ConsistencyChecker } from "./consistency_checker.js";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
@@ -207,7 +208,11 @@ export async function startClient(): Promise<void> {
     await ChroniclerService.getInstance().registerJob("-1001323459693", "EUC AT", "2024-05-01T00:00:00Z");
     await ChroniclerService.getInstance().registerJob("-1002420417981", "Local EUC group rides", "2024-10-01T00:00:00Z");
 
-    // Schedule: Every 4 hours (Maintenance & Newsletter)
+    // 🧠 Phase F: Knowledge Audit (Consistency)
+    ConsistencyChecker.getInstance().performAudit();
+
+    // 🛠️ Schedule: Maintenance Cycle (Every 4 hours)
+    // Runs at 00:00, 04:00, 08:00, etc. for background health only.
     cron.schedule('0 */4 * * *', async () => {
         console.log(`\n[${new Date().toISOString()}] 🕒 Scheduled Maintenance Cycle Starting...`);
         
@@ -220,8 +225,42 @@ export async function startClient(): Promise<void> {
             await ChroniclerService.getInstance().runHistoricalBatch(client as any, id);
         }
 
-        // 🗞️ Step 3: Newsletter Generation
+        // 🧠 Step 3: Knowledge Audit
+        await ConsistencyChecker.getInstance().performAudit();
+    });
+
+    // 🗞️ Schedule: Newsletter Pipeline (Daily)
+    // Phase 1: Preparation (Staging) - 06:00 AM
+    cron.schedule('0 6 * * *', async () => {
+        console.log(`\n[${new Date().toISOString()}] 🗞️ Newsletter Pipeline: Stage 1 (Preparation) starting...`);
+        await executeScheduledTask("Vorbereitung (Newsletter)");
+    });
+
+    // Phase 2: Delivery (Dispatch) - 06:15 AM
+    cron.schedule('15 6 * * *', async () => {
+        console.log(`\n[${new Date().toISOString()}] 🗞️ Newsletter Pipeline: Stage 2 (Delivery) starting...`);
         await executeScheduledTask("Newsletter");
+    });
+
+    // Phase 3: Missed Task Monitor (Safety Net) - 06:30 AM
+    cron.schedule('30 6 * * *', async () => {
+        console.log(`\n[${new Date().toISOString()}] 🛡️ Newsletter Monitor: Checking for missed delivery...`);
+        try {
+            const logPath = path.join(process.cwd(), "save", "chat.log");
+            if (fs.existsSync(logPath)) {
+                const content = fs.readFileSync(logPath, "utf-8");
+                const lastChunk = content.slice(-10000); // Check last 10KB
+                
+                if (!lastChunk.includes("Dorfzeitung")) {
+                    console.warn("⚠️ [MONITOR] No newsletter detected in recent logs. Attempting emergency dispatch!");
+                    await executeScheduledTask("Newsletter (Emergency Retry)");
+                } else {
+                    console.log("✅ [MONITOR] Newsletter delivery confirmed in logs.");
+                }
+            }
+        } catch (err: any) {
+            console.error("❌ [MONITOR] Safety check failed:", err.message);
+        }
     });
 
     const primaryUser = Array.from(config.allowedUserIds)[0];
@@ -587,5 +626,9 @@ FAKTEN (MODUL B):${factsBlock}`;
                 await sendResponse(target, response, primaryUserId);
             } catch (err) { console.error(`❌ Target ${target} failed:`, err); }
         }
-    } catch (err) { console.error("❌ Scheduled task failed:", err); }
+        emitDashUpdate({ newsletterSafety: "Bestätigt" });
+    } catch (err) { 
+        emitDashUpdate({ newsletterSafety: "Fehlgeschlagen" });
+        console.error("❌ Scheduled task failed:", err); 
+    }
 }

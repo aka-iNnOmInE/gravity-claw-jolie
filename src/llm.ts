@@ -4,7 +4,7 @@ import type { Tool } from "./tools/index.js";
 import { EdgeTTS } from "edge-tts-universal";
 import { modelsManager } from "./models_manager.js";
 import { diagnostics } from "./diagnostics.js";
-import { execSync } from "child_process";
+import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
@@ -448,13 +448,13 @@ export async function transcribeAudio(
     const logFile = path.join(process.cwd(), "save", "tts_debug.log");
     fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🎙️ Transcribing audio (format: ${format}) via Whisper API...\n`);
 
-    let audioBuffer = Buffer.from(base64Data, "base64");
+    let audioBuffer: any = Buffer.from(base64Data, "base64");
     let mimeType = "audio/mpeg";
     let fileName = "audio.mp3";
 
     if (format === "ogg" || format === "opus") {
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Transcoding OGG -> WAV for STT...\n`);
-        audioBuffer = await convertOggToWav(audioBuffer);
+        audioBuffer = await convertOggToWav(audioBuffer) as unknown as Buffer;
         mimeType = "audio/wav";
         fileName = "audio.wav";
     }
@@ -665,10 +665,15 @@ async function convertOggToWav(oggBuffer: Buffer): Promise<Buffer> {
 
     try {
         fs.writeFileSync(inputPath, oggBuffer);
-        const cmd = `ffmpeg -y -i "${inputPath}" -ar 16000 -ac 1 "${outputPath}"`;
-        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 STT Executing: ${cmd}\n`);
+        const args = ["-y", "-i", inputPath, "-ar", "16000", "-ac", "1", outputPath];
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 STT Executing: ffmpeg ${args.join(" ")}\n`);
         
-        execSync(cmd, { stdio: 'ignore' });
+        await new Promise((resolve, reject) => {
+            const { spawn } = require("child_process");
+            const child = spawn("ffmpeg", args);
+            child.on("close", (code: number) => code === 0 ? resolve(true) : reject(new Error(`Exit ${code}`)));
+            child.on("error", reject);
+        });
 
         if (fs.existsSync(outputPath)) {
             const wavBuffer = fs.readFileSync(outputPath);
@@ -700,10 +705,15 @@ async function convertMp3ToOggOpus(mp3Buffer: Buffer): Promise<Buffer> {
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Transcoding stage: writing ${inputPath}...\n`);
         fs.writeFileSync(inputPath, mp3Buffer);
         
-        const cmd = `ffmpeg -y -i "${inputPath}" -c:a libopus -b:a 24k -ac 1 -ar 48000 "${outputPath}"`;
-        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Executing: ${cmd}\n`);
+        const args = ["-y", "-i", inputPath, "-c:a", "libopus", "-b:a", "24k", "-ac", "1", "-ar", "48000", outputPath];
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Executing: ffmpeg ${args.join(" ")}\n`);
         
-        execSync(cmd, { stdio: 'ignore' });
+        await new Promise((resolve, reject) => {
+            const { spawn } = require("child_process");
+            const child = spawn("ffmpeg", args);
+            child.on("close", (code: number) => code === 0 ? resolve(true) : reject(new Error(`Exit ${code}`)));
+            child.on("error", reject);
+        });
         
         if (fs.existsSync(outputPath)) {
             const oggBuffer = fs.readFileSync(outputPath);
@@ -738,7 +748,7 @@ export async function generateAudio(text: string): Promise<Buffer> {
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ Synthesis success, buffer received.\n`);
         
         const arrayBuffer = await result.audio.arrayBuffer();
-        const mp3Buffer = Buffer.from(arrayBuffer);
+        const mp3Buffer = Buffer.from(arrayBuffer as ArrayBuffer);
 
         const oggBuffer = await convertMp3ToOggOpus(mp3Buffer);
         return oggBuffer;

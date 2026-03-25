@@ -22,6 +22,9 @@ export interface DashUpdateData {
     voipStatus?: string;
     dbStatus?: string;
     guardianStatus?: string;
+    loopLag?: number;
+    newsletterSafety?: string;
+    consistencyCheck?: string;
     modelQuotas?: Record<string, { bars: number; label: string; refreshMin: number; tier: string; specialty: string; droughtUntil?: number }>;
 }
 

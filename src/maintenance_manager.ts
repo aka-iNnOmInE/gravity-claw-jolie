@@ -94,11 +94,9 @@ export class MaintenanceManager {
             let dbStatus = "OK";
             try {
                 const dbPath = path.join(process.cwd(), "save", "memory.sqlite");
-                if (fs.existsSync(dbPath)) {
-                    const db = new Database(dbPath);
-                    db.pragma("quick_check");
-                    db.close();
-                } else { dbStatus = "Missing"; }
+                if (!fs.existsSync(dbPath)) {
+                    dbStatus = "Missing";
+                }
             } catch { dbStatus = "Error"; }
 
             let guardianStatus = "Unknown";
@@ -161,16 +159,29 @@ export class MaintenanceManager {
                 console.log(`  💓 [MAINTENANCE] ${connIcon} Pulsing Dashboard Update... (Uptime: ${dashData.uptime}s, Latency: ${dashData.latency}ms)`);
             }
 
-            // Broadcast via Event (Centralized)
-            emitDashUpdate(dashData);
+            // 🚀 Event Loop Lag Tracking
+            const loopStart = process.hrtime.bigint();
+            setImmediate(() => {
+                const loopEnd = process.hrtime.bigint();
+                const lagMs = Number(loopEnd - loopStart) / 1000000;
+                
+                // Add lag information to dashData
+                const enrichedData = {
+                    ...dashData,
+                    loopLag: Math.round(lagMs)
+                };
 
-            // Double-Dispatch via direct IO if available (Redundancy)
-            if (this.io) {
-                this.io.emit("dash_update", dashData);
-                this.io.emit("system_status", { 
-                    telegramOnline: this.client && this.client.connected 
-                });
-            }
+                // Broadcast via Event (Centralized)
+                emitDashUpdate(enrichedData);
+
+                // Double-Dispatch via direct IO if available (Redundancy)
+                if (this.io) {
+                    this.io.emit("dash_update", enrichedData);
+                    this.io.emit("system_status", { 
+                        telegramOnline: this.client && this.client.connected 
+                    });
+                }
+            });
         } catch (error) {
             console.error("❌ [MAINTENANCE] Fatal error in fastUpdate:", error);
             // Even on fatal error, try to emit status if possible

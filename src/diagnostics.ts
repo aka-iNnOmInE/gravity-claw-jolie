@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { execSync } from "child_process";
+import { spawn } from "child_process";
 
 const DIAG_LOG = path.join(process.cwd(), "save", "diagnostics.log");
 const CRASH_LOG = path.join(process.cwd(), "save", "crash.log");
@@ -87,50 +87,89 @@ class DiagnosticsManager {
     }
 
     /**
-     * Scans the system for all running node.exe processes (Windows).
+     * Scans the system for all running node.exe processes (Windows) asynchronously.
      */
-    getProcessAudit(): { count: number; pids: number[]; namedPids: { pid: number; name: string }[] } {
-        try {
-            const output = execSync('tasklist /FI "IMAGENAME eq node.exe" /FO CSV /NH', { encoding: "utf-8" });
-            const lines = output.trim().split("\n").filter(l => l.includes("node.exe"));
-            const pids = lines.map(line => {
-                const parts = line.split('","');
-                return parseInt(parts[1]);
-            }).filter(pid => !isNaN(pid));
+    async getProcessAudit(): Promise<{ count: number; pids: number[]; namedPids: { pid: number; name: string }[] }> {
+        return new Promise((resolve) => {
+            const { spawn } = require("child_process");
+            const child = spawn("tasklist", ["/FI", "IMAGENAME eq node.exe", "/FO", "CSV", "/NH"]);
+            let stdout = "";
             
-            const currentPid = process.pid;
-            const namedPids = pids.map(pid => ({
-                pid,
-                name: pid === currentPid ? "Main Bot (Active)" : "Others (Stale/Sidecar)"
-            }));
-
-            return { count: pids.length, pids, namedPids };
-        } catch (err) {
-            console.warn("  ⚠️ [DIAG] Process audit failed:", err instanceof Error ? err.message : err);
-            return { count: 0, pids: [], namedPids: [] };
-        }
+            child.stdout.on("data", (data: any) => stdout += data.toString());
+            child.on("close", () => {
+                const lines = stdout.trim().split("\n").filter(l => l.includes("node.exe"));
+                const pids = lines.map(line => {
+                    const parts = line.split('","');
+                    return parseInt(parts[1]);
+                }).filter(pid => !isNaN(pid));
+                
+                const currentPid = process.pid;
+                const namedPids = pids.map(pid => ({
+                    pid,
+                    name: pid === currentPid ? "Main Bot (Active)" : "Others (Stale/Sidecar)"
+                }));
+                resolve({ count: pids.length, pids, namedPids });
+            });
+            child.on("error", (err: any) => {
+                console.warn("  ⚠️ [DIAG] Process audit failed:", err.message);
+                resolve({ count: 0, pids: [], namedPids: [] });
+            });
+        });
     }
 
     /**
      * Checks if a specific PID is actually a running node process.
      */
-    isProcessRunning(pid: number): boolean {
-        const audit = this.getProcessAudit();
+    async isProcessRunning(pid: number): Promise<boolean> {
+        const audit = await this.getProcessAudit();
         return audit.pids.includes(pid);
+    }
+
+    /**
+     * Checks if a specific port is in use and returns the PID if possible.
+     */
+    async getPidOnPort(port: number): Promise<number | null> {
+        return new Promise((resolve) => {
+            const { spawn } = require("child_process");
+            const child = spawn("powershell", ["-Command", `Get-NetTCPConnection -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -First 1`]);
+            let stdout = "";
+            child.stdout.on("data", (data: any) => stdout += data.toString());
+            child.on("close", () => {
+                const pid = parseInt(stdout.trim());
+                resolve(isNaN(pid) ? null : pid);
+            });
+            child.on("error", () => resolve(null));
+        });
+    }
+
+    /**
+     * Forcefully kills a process by PID.
+     */
+    async killProcess(pid: number): Promise<boolean> {
+        return new Promise((resolve) => {
+            const { spawn } = require("child_process");
+            const child = spawn("taskkill", ["/F", "/PID", pid.toString()]);
+            child.on("close", (code: number | null) => resolve(code === 0));
+            child.on("error", () => resolve(false));
+        });
     }
 
     /**
      * Returns the system boot time as a timestamp (UTC).
      * Uses PowerShell to query the OS.
      */
-    getSystemBootTime(): number {
-        try {
-            const output = execSync('powershell -Command "[Management.ManagementDateTimeConverter]::ToDateTime((Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToString(\'yyyy-MM-ddTHH:mm:ssZ\')"', { encoding: "utf-8" });
-            return new Date(output.trim()).getTime();
-        } catch (err) {
-            console.warn("  ⚠️ [DIAG] Failed to get system boot time:", err instanceof Error ? err.message : err);
-            return 0; // Fallback to 0 if fails
-        }
+    async getSystemBootTime(): Promise<number> {
+        return new Promise((resolve) => {
+            const { spawn } = require("child_process");
+            const child = spawn("powershell", ["-Command", "[Management.ManagementDateTimeConverter]::ToDateTime((Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToString('yyyy-MM-ddTHH:mm:ssZ')"]);
+            let stdout = "";
+            child.stdout.on("data", (data: any) => stdout += data.toString());
+            child.on("close", () => {
+                const ts = new Date(stdout.trim()).getTime();
+                resolve(isNaN(ts) ? 0 : ts);
+            });
+            child.on("error", () => resolve(0));
+        });
     }
 
     /**

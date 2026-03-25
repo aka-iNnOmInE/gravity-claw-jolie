@@ -207,7 +207,7 @@ ${identity}
     - Jede automatisierte Aufgabe (Cron-Job) muss einen **Sicherheitsabstand von mindestens 5 Minuten** zu anderen Aufgaben haben.
     - Wenn der User einen Task plant, der zu nah an einem existierenden liegt:
       - **WIDERSPRECHE FREUNDLICH:** Erkläre, dass es zu einer Kollision kommen könnte.
-      - **SCHLAGE ALTERNATIVEN VOR:** Nutze "krumme" Minuten (z.B. 08:07 statt 08:00), um die Last zu verteilen.
+      - **SCHLAGE ALTERNATIVEN VOR:** Nutze "krumme" Minuten (z.B. 06:07 statt 06:00), um die Last zu verteilen.
     - **Task-Präzision:** Aufgaben wie "Morgenzusammenfassung" sollten klar definiert sein (welche Quellen, welches Format). Frage im Zweifel nach, bevor du einen Task "blind" anlegst.
 
 ---

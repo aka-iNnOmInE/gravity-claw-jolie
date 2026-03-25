@@ -14,7 +14,7 @@ const LOCK_FILE = path.join(process.cwd(), "save", "bot.lock");
 
 let heartbeatInterval: NodeJS.Timeout | null = null;
 
-function acquireLock() {
+async function acquireLock() {
     const startHeartbeat = () => {
         heartbeatInterval = setInterval(() => {
             try {
@@ -39,11 +39,11 @@ function acquireLock() {
                 const oldPid = lock.pid;
                 const lastHeartbeat = lock.heartbeat;
                 const now = Date.now();
-                const bootTime = diagnostics.getSystemBootTime();
+                const bootTime = await diagnostics.getSystemBootTime();
                 
                 // If the old process is not running OR the heartbeat is stale (> 2 mins)
                 // OR the last heartbeat was BEFORE the system boot time, take the lock.
-                const isRunning = diagnostics.isProcessRunning(oldPid);
+                const isRunning = await diagnostics.isProcessRunning(oldPid);
                 const isStale = (now - lastHeartbeat) > 120000;
                 const wasBeforeBoot = bootTime > 0 && lastHeartbeat < (bootTime - 10000); // 10s grace
 
@@ -82,11 +82,11 @@ function releaseLock() {
     }
 }
 
-acquireLock();
-
-// ─── Startup ────────────────────────────────────────────────────────────────
-
-console.log(`
+async function boot() {
+    try {
+        await acquireLock();
+        
+        console.log(`
   ╔═══════════════════════════════════════╗
   ║         🪐 GRAVITY CLAW v0.2         ║
   ║   Lean • Secure • Fully Understood   ║
@@ -94,20 +94,53 @@ console.log(`
   ╚═══════════════════════════════════════╝
 `);
 
-console.log(`  Model:      ${config.model}`);
-console.log(`  Max iters:  ${config.maxAgentIterations}`);
-console.log(`  Allowed:    ${[...config.allowedUserIds].join(", ")}`);
-console.log(`  Mode:       Telegram MTProto userbot (long-polling)`);
+        console.log(`  Model:      ${config.model}`);
+        console.log(`  Max iters:  ${config.maxAgentIterations}`);
+        console.log(`  Allowed:    ${[...config.allowedUserIds].join(", ")}`);
+        console.log(`  Mode:       Telegram MTProto userbot (long-polling)`);
+        
+        const { cleanupOldGroupMessages } = await import("./chat_logger.js");
+        cleanupOldGroupMessages(7);
 
-import { cleanupOldGroupMessages } from "./chat_logger.js";
-cleanupOldGroupMessages(7); 
+        await startClient();
+        
+        const { startScheduler } = await import("./scheduler.js");
+        startScheduler(client);
+
+        // 🛡️ Proactive Port Check (3000)
+        console.log("🚀 [BOOT] Checking Port 3000 status...");
+        const portPid = await diagnostics.getPidOnPort(3000);
+        if (portPid) {
+            if (portPid === process.pid) {
+                console.log("✅ [BOOT] Port 3000 already owned by me.");
+            } else {
+                console.log(`⚠️ [BOOT] Port 3000 occupied by PID ${portPid}. Attempting rescue...`);
+                const success = await diagnostics.killProcess(portPid);
+                if (success) {
+                    console.log("✅ [BOOT] Blocking process termintated. Port liberated.");
+                } else {
+                    console.warn("❌ [BOOT] Could not liberate Port 3000. Subsequent startup may fail.");
+                }
+            }
+        }
+
+        const { startWebServer } = await import("./web-server.js");
+        startWebServer(client);
+
+        // Start autonomous model scouting
+        import("./orchestrator.js").then(m => m.startScoutingLoop(client));
+    } catch (err) {
+        console.error("❌ Failed to start Gravity Claw:", err);
+        process.exit(1);
+    }
+}
 
 // ─── Graceful Shutdown ──────────────────────────────────────────────────────
 
 function shutdown(signal: string) {
     console.log(`\n👋 Received ${signal}. Shutting down...`);
     releaseLock();
-    client.disconnect();
+    if (client) client.disconnect();
     process.exit(0);
 }
 
@@ -125,30 +158,5 @@ process.on("unhandledRejection", (reason) => {
     diagnostics.handleFatalError("unhandledRejection", reason);
     releaseLock();
 });
-
-// ─── Start Userbot & Scheduler ──────────────────────────────────────────────
-
-import { startScheduler } from "./scheduler.js";
-import { startWebServer } from "./web-server.js";
-import { VoIPManager } from "./voip-manager.js";
-
-async function boot() {
-    try {
-        await startClient();
-        startScheduler(client);
-        startWebServer(client);
-
-        // Start autonomous model scouting
-        import("./orchestrator.js").then(m => m.startScoutingLoop(client));
-
-        // Start VoIP Sidecar in the background (TEMPORARILY DISABLED for MTProto debugging)
-        /* VoIPManager.getInstance().startSidecar().catch(err => {
-            console.error("⚠️ [VOIP] Failed to auto-start sidecar:", err);
-        }); */
-    } catch (err) {
-        console.error("❌ Failed to start Gravity Claw:", err);
-        process.exit(1);
-    }
-}
 
 boot();
