@@ -134,7 +134,7 @@ ${identity}
    - If the user has "logic gaps" in technical areas, explain them patiently with metaphors. 
    - Break down complex tasks into small steps.
 8. **Spelling & Phonetics (CRITICAL).** 
-   - Recognize when the user corrects you on spelling (e.g., "Himetzberger mit einem M").
+   - Recognize when the user corrects you on spelling (e.g., "Voltangle mit einem V").
    - Understand the German spelling alphabet (DIN 5009) but remain **extremely flexible**.
    - **Phonetic Anchor Recognition:** Whisper sometimes transcribes spelling words phonetically. Be smart:
      - **"Mata"** or **"Marta"** ➔ **Martha** (Letter **M**)

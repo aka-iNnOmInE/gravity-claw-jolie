@@ -51,8 +51,8 @@ export class NewsletterStager {
         const diffHours = (now.getTime() - anchor.getTime()) / (1000 * 60 * 60);
         const lookbackHours = 24 + diffHours; 
 
-        console.log(`🧱 [STAGER] Summarizing last ${lookbackHours.toFixed(1)} hours...`);
-        const summaries = await SummaryService.getInstance().generateFactualSummaries(lookbackHours);
+        console.log(`🧱 [STAGER] Summarizing last ${lookbackHours.toFixed(1)} hours (until anchor: ${anchor.toLocaleString()})...`);
+        const summaries = await SummaryService.getInstance().generateFactualSummaries(lookbackHours, anchor);
 
         const stageData: NewsletterStage = {
             anchorTime: anchor.toISOString(),

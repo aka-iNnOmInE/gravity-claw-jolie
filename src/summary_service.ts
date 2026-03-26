@@ -27,17 +27,17 @@ export class SummaryService {
     }
 
     /**
-     * Generates factual summaries for all active groups in the last X hours.
+     * Generates factual summaries for all active groups in the last X hours relative to 'until'.
      */
-    public async generateFactualSummaries(hours: number = 24): Promise<FactualSummary[]> {
-        const metrics = getGroupMetrics(hours);
+    public async generateFactualSummaries(hours: number = 24, until?: Date | string, stabilityRequired: boolean = false): Promise<FactualSummary[]> {
+        const metrics = getGroupMetrics(hours, until);
         const summaries: FactualSummary[] = [];
 
         for (const m of metrics) {
             // Skip private office or other excluded groups if needed
             if (m.chat_title.toLowerCase().includes("private-office") || m.chat_id === "-1003328326670") continue;
 
-            const messages = getRecentGroupMessages(m.chat_id, hours);
+            const messages = getRecentGroupMessages(m.chat_id, hours, until);
             
             // Group by Topic ID
             const topicGroups = new Map<string, GroupMessage[]>();
@@ -55,34 +55,24 @@ export class SummaryService {
                 const identities = uniqueUsers.map(u => IdentityService.getInstance().getProfile(u)).filter(p => !!p);
                 const identityContext = identities.map(p => `- ${p!.userName}: ${p!.roles?.join(', ') || 'Teilnehmer'} (${p!.location || 'Unbekannt'})`).join('\n');
 
-                const systemPrompt = `Du bist ein präziser Fakten-Analyst. Deine Aufgabe ist es, Nachrichten aus einer Telegram-Gruppe sachlich zusammenzufassen.
-DATENSCHUTZ & IDENTITÄT (V10.0):
-1. **KEINE VORNAMEN** (z.B. Julian, Daniel, Heinz, Mario sind STRENG VERBOTEN).
-2. Nutze stattdessen Nachnamen oder die **ROLLE** der Person (siehe Identitäts-Kontext).
-3. Beispiel: Statt "Julian sagt..." schreibe "Der Tires-Chat-Owner berichtet..." oder "Nutzer Gerhardt berichtet...".
+                const systemPrompt = `Du bist ein präziser Fakten-Analyst (Modul B). Deine Aufgabe ist es, Nachrichten aus einer Telegram-Gruppe sachlich zusammenzufassen.
+1. Nutze zur Identifikation der Urheber ausschließlich VORNAMEN (z.B. Julian, Daniel, Heinz) oder NICKNAMES (z.B. @Voltangle, @Roger).
+2. **FAMILIENNAMEN (Nachnamen) sind STRENG VERBOTEN.** Ersetze sie im Zweifel durch den Nickname oder die Rolle.
 4. KEINE Emojis, KEINE Persona. Reiner Sachtext in Bulletpoints.
 5. Wenn keine relevanten News vorhanden sind, schreibe: "Status: Ruhe."
 
-IDENTITÄTS-KONTEXT:
+IDENTITÄTS-KONTEXT (Nutze diese Mappings für korrekte Attribution):
 ${identityContext}`;
 
                 const prompt = `Fasse folgende Nachrichten aus der Gruppe "${m.chat_title}" (Thema: ${topicId}) zusammen.
-ORDNE FAKTEN STRENG DIESER GRUPPE ZU. 
-Nutze die bereitgestellten Rollen zur Identifikation ohne Vornamen!\n\n${transcript}`;
+ORDNE JEDEN FAKT DEM JEWEILIGEN URHEBER ZU (Vorname oder Nickname). 
+Vermeide unbedingt Familiennamen!\n\n${transcript}`;
 
                 try {
-                    const response = await chat([{ role: "user", content: prompt }], systemPrompt, [], config.model, new Set());
+                    const response = await chat([{ role: "user", content: prompt }], systemPrompt, [], undefined, new Set(), undefined, stabilityRequired);
                     let facts = response.content.filter(b => b.type === "text").map(b => (b as any).text).join("\n");
                     
-                    // 🛡️ Fail-Safe: Hardcoded Redaction of first names
-                    const blockedNames = [/Julian/gi, /Daniel/gi, /Heinz/gi, /Alexandra/gi, /Ali/gi, /Nicole/gi, /Dominik/gi, /Mario/gi, /Gabriel/gi, /Patrick/gi];
-                    blockedNames.forEach(re => {
-                        if (re.test(facts)) {
-                            console.warn(`  ⚠️ [SUMMARY] Privacy filter triggered for: ${re.source}`);
-                            facts = facts.replace(re, "EUC-Nutzer");
-                        }
-                    });
-
+                    // Redaction removed (V32) - Heinz requests full attribution.
                     summaries.push({
                         chatId: m.chat_id,
                         chatTitle: m.chat_title,
@@ -141,7 +131,6 @@ Nutze die bereitgestellten Rollen zur Identifikation ohne Vornamen!\n\n${transcr
 
             const transcript = topicMsgs.map(msg => `- [${msg.user_name}]: ${msg.text}`).join("\n");
             const systemPrompt = `Du bist ein präziser Fakten-Analyst (Modul B). 
-            STRENGSTES VORNAMEN-VERBOT! Nutze Rollen oder Nachnamen vom Identitäts-Kontext.
             IDENTITÄTS-KONTEXT:\n${identityContext}`;
             
             const prompt = `Fasse folgende Nachrichten aus "${chatTitle}" (Topic: ${topicId}) zusammen. Sachlich, Bulletpoints.
@@ -151,10 +140,7 @@ Nutze die bereitgestellten Rollen zur Identifikation ohne Vornamen!\n\n${transcr
                 const response = await chat([{ role: "user", content: prompt }], systemPrompt, [], config.model, new Set());
                 let facts = response.content.filter(b => b.type === "text").map(b => (b as any).text).join("\n");
                 
-                // Redaction filter
-                const blockedNames = [/Julian/gi, /Daniel/gi, /Heinz/gi, /Alexandra/gi, /Mario/gi, /Gabriel/gi, /Patrick/gi];
-                blockedNames.forEach(re => { facts = facts.replace(re, "Teilnehmer"); });
-
+                // Redaction removed (V32)
                 summaries.push({
                     chatId,
                     chatTitle,

@@ -40,7 +40,7 @@ function getDB(): Database.Database {
             fs.mkdirSync(SAVE_DIR, { recursive: true });
         }
 
-        db = new Database(DB_PATH);
+        db = new Database(DB_PATH, { timeout: 5000 });
         db.pragma("journal_mode = WAL");  // Better performance
 
         db.exec(`

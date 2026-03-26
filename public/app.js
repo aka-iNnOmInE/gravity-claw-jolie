@@ -20,6 +20,7 @@ let audioChunks = [];
 let isRecording = false;
 let currentAudio = null; // 🔊 Track current playback
 let fadeTimer;
+let currentUserId = null; // 🛡️ Store ID for correct settings sync
 
 // --- Socket Events ---
 let staleTimerInterval = null;
@@ -56,6 +57,19 @@ socket.on('dash_update', (data) => {
     if (data.status && dashStatus) dashStatus.innerText = data.status;
     if (data.radius && dashRadius) dashRadius.innerText = data.radius;
     if (data.checkpoint && dashCheckpoint) dashCheckpoint.innerText = data.checkpoint;
+
+    // --- Metrics V38+ ---
+    const pulseEl = document.getElementById('dash-pulse');
+    if (pulseEl && data.pulse !== undefined) {
+        pulseEl.textContent = `${data.pulse} ms`;
+        pulseEl.className = (data.pulse > 200) ? 'status-bad' : 'status-good';
+    }
+
+    const consistencyEl = document.getElementById('dash-consistency');
+    if (consistencyEl && data.consistency !== undefined) {
+        consistencyEl.textContent = `${data.consistency}%`;
+        consistencyEl.className = (data.consistency < 90) ? 'status-warning' : 'status-good';
+    }
 
     // --- Dynamic Cron List ---
     if (data.cronTasks && Array.isArray(data.cronTasks)) {
@@ -448,6 +462,7 @@ socket.on('dash_update', (data) => {
 });
 
 socket.on('budget_sync', (data) => {
+    if (data.userId) currentUserId = data.userId;
     if (data.input !== undefined) document.getElementById('max-input-price').value = data.input;
     if (data.output !== undefined) document.getElementById('max-output-price').value = data.output;
     if (data.syncEnabled !== undefined && syncToggle) {
@@ -657,7 +672,7 @@ if (updateBudgetBtn) {
             return;
         }
 
-        socket.emit('set_budget', { input, output });
+        socket.emit('set_budget', { input, output, userId: currentUserId });
         applyBudgetLockedUI(true);
         setTimeout(() => alert(`Preis-Limits synchronisiert: $${input} / $${output}`), 10);
     };

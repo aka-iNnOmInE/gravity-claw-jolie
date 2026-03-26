@@ -31,12 +31,24 @@ export class ConsistencyChecker {
                 }
             }
 
-            // Check 2: Prompt Synchronization
+            // Check 2: Prompt Synchronization (Legacy Times)
             const promptPath = path.join(process.cwd(), "src", "prompt.ts");
             if (fs.existsSync(promptPath)) {
                 const prompt = fs.readFileSync(promptPath, "utf-8");
                 if (prompt.includes("08:00") || prompt.includes("08:07")) {
                     issues.push("Veraltetes 8-Uhr Beispiel im System-Prompt gefunden.");
+                }
+            }
+
+            // Check 3: Name Policy Compliance (V38+ / v5.6)
+            const sourceFiles = fs.readdirSync(path.join(process.cwd(), "src")).filter(f => f.endsWith(".ts"));
+            for (const file of sourceFiles) {
+                const content = fs.readFileSync(path.join(process.cwd(), "src", file), "utf-8");
+                if (content.includes("ohne Vornamen") && file !== "consistency_checker.ts") {
+                    issues.push(`Widerspruch in ${file}: 'ohne Vornamen' Instruktion gefunden.`);
+                }
+                if (content.includes("Himetzberger")) {
+                    issues.push(`Familienname-Leck in ${file}: 'Himetzberger' Referenz gefunden.`);
                 }
             }
 

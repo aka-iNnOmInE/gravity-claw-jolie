@@ -16,6 +16,7 @@ This workflow ensures that every work session is concluded professionally, with 
 ### 2. Audit & History Sync (Human-Readable)
 - Update `save/audit/communication_journal.md` with a new entry (follow `.agents/templates/journal_entry.md`).
 - Update `save/audit/lessons_learned.md` with any RCAs or insights from the session.
+- **Sentinel Check-in:** Document any stability-critical fixes in `save/audit/sentinel_audit_system.md` using the SPM standard.
 - **Hand-over:** Update `save/audit/next_session_todo.md` with open tasks or context for the next session.
 
 ### 3. Documentation & Localization (Bilingual)

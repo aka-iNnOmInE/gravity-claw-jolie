@@ -13,7 +13,21 @@ import { diagnostics } from "./diagnostics.js";
 export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text: string; speech: string }> {
     const preferredModel = modelsManager.getBestModel();
     const failedCount = modelsManager.getFailedModelsCount();
-    // --- Robust Metrics Collection ---
+
+    // --- Time-Limited Metric Collection ---
+    const withTimeout = async <T>(promise: Promise<T>, fallback: T, timeoutMs: number = 5000): Promise<T> => {
+        let timeoutHandle: NodeJS.Timeout;
+        const timeoutPromise = new Promise<T>((resolve) => {
+            timeoutHandle = setTimeout(() => {
+                console.warn(`  ⏰ [STATUS] Metric timed out after ${timeoutMs}ms.`);
+                resolve(fallback);
+            }, timeoutMs);
+        });
+        const result = await Promise.race([promise, timeoutPromise]);
+        clearTimeout(timeoutHandle!);
+        return result;
+    };
+
     const collect = (fn: () => any, fallback: any) => {
         try { return fn(); } catch (e) { 
             console.warn("  ⚠️ [STATUS] Metric collection failure:", e instanceof Error ? e.message : e);
@@ -27,19 +41,21 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
     const mapsUsage = collect(() => getGoogleMapsUsage(), 0);
     const memory = collect(() => getMemorySizes(), { user: "??", memory: "??" });
     const vdb = collect(() => getMemoryStats(), { count: 0, dbSize: "0 B" });
-    const audit = collect(() => diagnostics.getProcessAudit(), { count: 0, namedPids: [] });
     
-    // Get active tasks safely
-    let tasksList = "";
+    // Asynchronous / DB Metrics with absolute timeouts
+    const audit = await withTimeout(diagnostics.getProcessAudit(), { count: 0, pids: [], namedPids: [] });
+    
+    let tasksList = " (Datenabfrage...)";
     try {
-        const tasks = getAllTasks().filter(t => t.is_active === 1);
-        if (tasks.length > 0) {
-            tasksList = "\n" + tasks.map(t => `  • ${t.name} (\`${t.cron_expr}\`)`).join("\n");
+        const tasks = await withTimeout(Promise.resolve(getAllTasks()), []);
+        const active = tasks.filter(t => t.is_active === 1);
+        if (active.length > 0) {
+            tasksList = "\n" + active.map(t => `  • ${t.name} (\`${t.cron_expr}\`)`).join("\n");
         } else {
             tasksList = " keine";
         }
     } catch (e) {
-        tasksList = " (Datenbank lädt...)";
+        tasksList = " (Nicht verfügbar)";
     }
 
     const report = [
@@ -67,13 +83,29 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
 /**
  * Generates a human-friendly spoken summary of the status.
  */
-export function getSystemStatusSummary(): string {
+export async function getSystemStatusSummary(): Promise<string> {
     const preferredModel = modelsManager.getBestModel();
     const failedCount = modelsManager.getFailedModelsCount();
+
+    // Re-use logic for timeouts
+    const withTimeout = async <T>(promise: Promise<T>, fallback: T, timeoutMs: number = 3000): Promise<T> => {
+        let timeoutHandle: NodeJS.Timeout;
+        const timeoutPromise = new Promise<T>((resolve) => {
+            timeoutHandle = setTimeout(() => resolve(fallback), timeoutMs);
+        });
+        const result = await Promise.race([promise, timeoutPromise]);
+        clearTimeout(timeoutHandle!);
+        return result;
+    };
+
     const tavilyUsage = getTavilyUsage();
     const mapsUsage = getGoogleMapsUsage();
-    const processCount = diagnostics.getProcessAudit().count;
-    const taskCount = getAllTasks().filter(t => t.is_active === 1).length;
+    
+    const audit = await withTimeout(diagnostics.getProcessAudit(), { count: 0, pids: [], namedPids: [] });
+    const processCount = audit.count;
+    
+    const tasks = await withTimeout(Promise.resolve(getAllTasks()), []);
+    const taskCount = tasks.filter(t => t.is_active === 1).length;
 
     const parts = [
         `Alles klar, ich fasse für dich zusammen.`,

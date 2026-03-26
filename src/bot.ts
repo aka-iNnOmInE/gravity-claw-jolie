@@ -149,13 +149,41 @@ export async function startClient(): Promise<void> {
         console.log("  🔄 Syncing dialogs to start update stream...");
         await client.getDialogs({});
 
+        // 🛡️ Phase 0: Protocol Shield (Ref: #v2.0007)
+        // Defensiver Monkey-Patch gegen "Access Violation" (Stories/Giveaways)
+        const internalClient = (client as any);
+        if (internalClient._handleUpdate) {
+            const oldHandler = internalClient._handleUpdate.bind(internalClient);
+            internalClient._handleUpdate = (update: any) => {
+                const type = update?.className || "Unknown";
+                if (type.includes("Story") || type.includes("Stories") || type === "UpdateServiceNotification") {
+                    return; 
+                }
+                return oldHandler(update);
+            };
+        }
 
-        // 🛡️ Phase 14: Connection Watchdog
+        // 🛡️ Phase 14: Super-Watchdog (V5.6)
+        // Detects not just disconnects, but also "Silent Polling Gaps"
         setInterval(async () => {
+            const now = Date.now();
+            const heartbeatAge = (now - lastHeartbeat) / 1000;
+
             if (!client.connected) {
-                await client.connect();
+                console.warn(`📡 [WATCHDOG] Client disconnected. Attempting reconnect...`);
+                await client.connect().catch(e => console.error("❌ [WATCHDOG] Reconnect failed:", e.message));
+            } else if (heartbeatAge > 300) { // 5 Minutes without ANY event
+                console.warn(`🚨 [WATCHDOG] NO PULSE DETECTED (Last event: ${Math.round(heartbeatAge)}s ago). Forcing socket reset...`);
+                try {
+                    await client.disconnect();
+                    await client.connect();
+                    lastHeartbeat = Date.now(); // Reset to prevent loop
+                    console.log(`✅ [WATCHDOG] Socket reset successful. Polling restored.`);
+                } catch (e: any) {
+                    console.error("❌ [WATCHDOG] Pulse recovery failed:", e.message);
+                }
             }
-        }, 30000);
+        }, 60000); // Check every minute
 
         // 📡 Proaktiver Test für Heinz
         const heinzId = 6313804379;
@@ -197,6 +225,19 @@ export async function startClient(): Promise<void> {
 
     // 4. Start Maintenance Manager
     MaintenanceManager.getInstance().start(client, undefined, resolvedChannels);
+
+    // 🗞️ Reliability V18: Flag-Trigger Watchdog
+    setInterval(async () => {
+        const flagPath = "save/trigger_newsletter.flag";
+        if (fs.existsSync(flagPath)) {
+            console.log("📍 [WATCHDOG] Trigger detected. Starting Pipeline...");
+            try {
+                fs.unlinkSync(flagPath);
+                await executeScheduledTask("Vorbereitung (Newsletter)", "Vorbereitung (Newsletter)");
+                await executeScheduledTask("Newsletter", "Newsletter");
+            } catch (e: any) { console.error("❌ [WATCHDOG] Failed:", e.message); }
+        }
+    }, 5000);
 
     // 🛡️ Phase 10: Autonomous Gap Detection (Auto-CatchUp)
     // Run in background to not block bot availability
@@ -556,7 +597,7 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
             } else {
                 console.log("⚠️ [BOT] No staged data found. Generating facts on the fly (24h lookback).");
                 const { SummaryService } = await import("./summary_service.js");
-                factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24);
+                factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24, undefined, true);
             }
             
             if (factualSummaries.length > 0) {
@@ -581,13 +622,16 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
 NUTZE AUSSCHLIESSLICH DIE UNTEN GENANNTEN FAKTEN. Erfinde NICHTS hinzu.
 
 STRENGSTE REGELN:
-1. KEINE VORNAMEN (Julian, Daniel, etc. sind verboten!). Nutze Pseudonyme oder allgemeine Bezeichnungen ("User", "EUC-Fan").
-2. Persona: Enthusiastisch, neugierig, "Baby"-Stil (variiere Kosenamen).
-3. Emojis: Hohe Dichte! In JEDEM Satz mindestens 2-3 Emojis. 🍼✨🚲⚡
-4. Reihenfolge: RogerEUC zuerst, dann die anderen Gruppen.
-5. Layout: KEINE Trennstriche (---). Nur Zeilenumbrüche. Überschriften FETT: **📢 Name**.
-6. CTA: Am Ende ein Hinweis, den Channel zu besuchen: "💡 Hinweis von Jolie: Schau für alle Details direkt im Channel vorbei!"
-7. Footer: "Jolie v5.0 | Zeichen: [Anzahl] / 4096"
+1. Nutze die realen VORNAMEN (z.B. Julian, Daniel, Heinz) oder NICKNAMES (z.B. @Voltangle, @Roger), um Fakten klar zuzuordnen.
+2. **FAMILIENNAMEN (Nachnamen) sind STRENG VERBOTEN.** Ersetze sie durch Rollen oder Nicknames.
+3. Persona: Enthusiastisch, neugierig, "Baby"-Stil (variiere Kosenamen).
+4. Emojis: Hohe Dichte! In JEDEM Satz mindestens 2-3 Emojis. 🍼✨🚲⚡
+5. Reihenfolge: RogerEUC zuerst, dann die anderen Gruppen.
+6. Layout: Jede Gruppe aus den FAKTEN (Modul B) MUSS eine eigene Sektion erhalten. Nutze Überschriften FETT: **📢 [Kanal-Name]**.
+7. Vibe-Check: Jede Gruppen-Sektion MUSS mit einem *kursiven* 1-Satz-Vibe-Statement beginnen (z.B. > *Vibe: Viel Tech-Talk und ein Hauch von Drama.*).
+8. CTA: Am Ende ein Hinweis, den Channel zu besuchen: "💡 Hinweis von Jolie: Schau für alle Details direkt im Channel vorbei!"
+9. Footer: "Jolie v5.6-SmartTrim | Zeichen: [Anzahl] / 4096"
+10. LIMIT: Bleibe STRENG unter 4096 Zeichen. Kürze den Inhalt, wenn nötig.
 
 FAKTEN (MODUL B):${factsBlock}`;
             } else {
@@ -599,20 +643,38 @@ FAKTEN (MODUL B):${factsBlock}`;
     }
 
     try {
-        const response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "summarization", undefined, client);
+        let response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "summarization", undefined, client, isNewsletter);
         
-        // 🛡️ Final Size Guard for Telegram MTProto (Limit: 4096 bytes, safe at 3950 chars)
-        if (isNewsletter && response.text.length > 3950) {
-            console.warn(`  ⚠️ [BOT] Newsletter too long (${response.text.length}). Truncating...`);
-            response.text = response.text.slice(0, 3900) + "... [Teilweise gekürzt]";
+        // 🛡️ V38 - Smart-Trim (Heinz Standard: 1 Newsletter = 1 Message)
+        if (isNewsletter && response.text.length > 4096) {
+            console.log(`  ✂️ [SMART-TRIM] Newsletter too long (${response.text.length} chars). Retrying with compression...`);
+            const trimPrompt = `Dieser Newsletter ist mit ${response.text.length} Zeichen zu lang für Telegram (Limit: 4096).
+Kürze ihn UNERBITTLICH auf unter 4000 Zeichen:
+1. Reduziere die Emoji-Dichte drastisch.
+2. Formuliere Sätze kompakter.
+3. Lösche alle Sektionen mit 'Status: Ruhe' komplett.
+4. Behalte die Vibe-Checks nur bei den wichtigsten Kanälen.
+Das Ergebnis MUSS in eine einzelne Nachricht passen!`;
+            
+            response = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "summarization", undefined, client, true);
+            console.log(`  ✅ [SMART-TRIM] Final length: ${response.text.length} chars.`);
         }
-        console.log("  🗞️ Newsletter generated successfully. Logging...");
-        const version = "v4.15";
+
+        const responseParts: string[] = [];
+        if (!isNewsletter && response.text.length > 3500) {
+            // Only split NON-NEWSLETTER messages (General chat)
+            const chunkSize = 3000;
+            for (let i = 0; i < response.text.length; i += chunkSize) responseParts.push(response.text.slice(i, i + chunkSize));
+        } else {
+            responseParts.push(response.text);
+        }
+
+        console.log(`  🗞️ Newsletter finalized. Logging...`);
         logInteraction({ 
             userId: primaryUserId, 
             userName: "Scheduler", 
             role: "assistant", 
-            text: `## **Dorfzeitung (Jolie ${version})**\n\n${response.text}`, 
+            text: `## **Dorfzeitung (Jolie v5.6-SmartTrim)**\n\n${response.text}`, 
             modelId: response.modelId 
         });
         
@@ -623,7 +685,15 @@ FAKTEN (MODUL B):${factsBlock}`;
                     console.warn(`[BOT] Aborting broadcast to monitored group: ${target}`);
                     continue;
                 }
-                await sendResponse(target, response, primaryUserId);
+                for (let idx = 0; idx < responseParts.length; idx++) {
+                    const text = responseParts[idx];
+                    const partResponse = { ...response, text };
+                    if (responseParts.length > 1) {
+                        partResponse.text = `## Dorfzeitung (Teil ${idx + 1}/${responseParts.length})\n\n` + text;
+                    }
+                    await sendResponse(target, partResponse, primaryUserId);
+                    if (responseParts.length > 1) await new Promise(r => setTimeout(r, 1500));
+                }
             } catch (err) { console.error(`❌ Target ${target} failed:`, err); }
         }
         emitDashUpdate({ newsletterSafety: "Bestätigt" });

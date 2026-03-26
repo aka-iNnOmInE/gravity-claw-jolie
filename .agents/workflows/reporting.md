@@ -22,6 +22,10 @@ Bevor der finale Report gesendet wird, muss die Datei `save/audit/communication_
 - ⚙️ **OPTIMIERUNG** (`> [!TIP]`) - Code-Pflege & Refactoring.
 - 🛡️ **GOVERNANCE** (`> [!WARNING]`) - Architektur-Regeln & Standards.
 - 💬 **STRATEGIE** (`> [!NOTE]`) - Planung & strategischer Dialog.
+- 🔄 **STRATEGIE-SYNC (ANTI-ECHO)** (`> [!TIP]`) - **Zwingende Synchronisation** von Code-Änderungen mit Architektur-Vorgaben in `save/audit/`.
+
+### 4. Die "Anti-Echo-Pflicht" (V42)
+Bevor eine Sitzung mit `/session-close` beendet oder ein neuer Thread eröffnet wird, muss der Agent (ich) prüfen, ob die aktuellen Code-Anpassungen die im Verzeichnis `save/audit` liegenden Strategie-Dokumente (z.B. `newsletter_strategie_de.md`, `anti_spam_policy.md`) beeinflussen. Betroffene Dokumente sind zwingend zu aktualisieren. Dies verhindert den „Groundhog-Effekt“ (veraltete Anweisungen).
 
 ---
 **Standard für "Gravity Claw" Agenten.**

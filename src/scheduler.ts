@@ -31,7 +31,7 @@ export function getSchedulerDB(): Database.Database {
             fs.mkdirSync(SAVE_DIR, { recursive: true });
         }
 
-        db = new Database(DB_PATH);
+        db = new Database(DB_PATH, { timeout: 5000 });
         db.pragma("journal_mode = WAL");
 
         db.exec(`
@@ -238,6 +238,30 @@ export function startScheduler(client?: any) {
             console.error("❌ [SCHEDULER] Periodic fragment generation failed:", err.message);
         }
     }, 4 * 60 * 60 * 1000);
+    
+    // 🕵️ Nightly Model Scouting (Every day at 03:00 AM)
+    // This ensures Jolie always has fresh scoring data to pick the BEST/CHEAPEST models.
+    new CronJob("0 3 * * *", async () => {
+        console.log("🚀 [SCHEDULER] Starting automated nightly model scouting (03:00 AM)...");
+        try {
+            const { modelScout } = await import("./model_scout.js");
+            const { modelsManager } = await import("./models_manager.js");
+            
+            // Re-Scout all free models + our 0.05 budget pearls
+            const candidates = modelsManager.getAllModels()
+                .filter((m: any) => m.inputPrice === 0 || (m.inputPrice && m.inputPrice <= 0.05))
+                .map((m: any) => m.id);
+
+            for (const modelId of candidates) {
+                await modelScout.scoutModel(modelId);
+                // small delay between models to avoid spam
+                await new Promise(r => setTimeout(r, 2000));
+            }
+            console.log("✅ [SCHEDULER] Automated nightly scouting finished.");
+        } catch (err: any) {
+            console.error("❌ [SCHEDULER] Nightly scouting failed:", err.message);
+        }
+    }, null, true, Intl.DateTimeFormat().resolvedOptions().timeZone);
 
     // 📜 Periodic Historical Backfill (Every 60 minutes)
     if (client) {

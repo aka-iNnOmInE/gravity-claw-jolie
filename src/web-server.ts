@@ -77,7 +77,8 @@ export function startWebServer(client: TelegramClient) {
                 output: globalUserSettings[uid].maxOutputPrice,
                 syncEnabled: globalUserSettings[uid].telegramSyncEnabled,
                 budgetLocked: globalUserSettings[uid].budgetLocked,
-                magicModeEnabled: globalUserSettings[uid].magicModeEnabled
+                magicModeEnabled: globalUserSettings[uid].magicModeEnabled,
+                userId: uid
             });
         }
 

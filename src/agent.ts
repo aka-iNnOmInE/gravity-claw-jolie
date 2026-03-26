@@ -57,7 +57,8 @@ export async function runAgent(
     senderId?: number,
     category?: "logic" | "summarization" | "creative",
     chatTitle?: string,
-    client?: TelegramClient
+    client?: TelegramClient,
+    stabilityRequired: boolean = false
 ): Promise<AgentResponse> {
     const history = getHistory(chatId);
     let systemPrompt = buildSystemPrompt(userMessage);
@@ -103,7 +104,13 @@ export async function runAgent(
     }
     
     const tools = getAllTools();
-    const initialModel = modelsManager.getBestModel(new Set(), !!imageInfo, senderId, category);
+    const initialModel = modelsManager.getBestModel({ 
+        excludeIds: new Set(), 
+        requireVision: !!imageInfo, 
+        userId: senderId, 
+        category, 
+        stabilityRequired 
+    });
 
     if (isReadRequest && history.length > 0) {
         // Scan the history backwards to find the report context (deeper scan for chatter resistance)
@@ -216,6 +223,8 @@ export async function runAgent(
         max_steps: config.maxAgentIterations
     }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
 
+    let taskModel: string | null = initialModel;
+
     while (iterations < config.maxAgentIterations) {
         iterations++;
         
@@ -226,7 +235,22 @@ export async function runAgent(
             max_steps: config.maxAgentIterations
         }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
 
-        const currentModel = iterations === 1 ? initialModel : modelsManager.getBestModel(new Set(), !!imageInfo, senderId, category);
+        const isScouting = category === "summarization" && (userMessage.includes("Geplanter Auftrag") || userMessage.includes("Newsletter"));
+        
+        // 🔒 Model Stability V29: Stick to the same model during the entire task lifecycle
+        // Only pick a new one if iteration 1 started without one or if current taskModel failed.
+        if (!taskModel) {
+            taskModel = modelsManager.getBestModel({ 
+                excludeIds: new Set(), 
+                requireVision: !!imageInfo, 
+                userId: senderId, 
+                category, 
+                isScouting, 
+                stabilityRequired 
+            });
+        }
+        
+        const currentModel = taskModel;
         
         if (!currentModel && !initialModel) {
              // Handle no-model start
@@ -241,25 +265,24 @@ export async function runAgent(
 
         console.log(`  ⚙️  Agent iteration ${iterations}/${config.maxAgentIterations} (Model: ${currentModel})`);
 
+        let fallbackCount = 0;
         const onFallback = (failedModel: string, status: number | string, nextModel: string | null) => {
+            fallbackCount++;
             const isRateLimit = status === 429;
             const statusMsg = isRateLimit ? "überlastet (429)" : `fehlgeschlagen (${status})`;
-            console.log(`  🔄 Fallback: ${failedModel} ${statusMsg}. Nächstes: ${nextModel || 'Keines'}`);
+            console.log(`  🔄 Fallback #${fallbackCount}: ${failedModel} ${statusMsg}. Nächstes: ${nextModel || 'Keines'}`);
             
-            // Proactive notification for budget lock
-            if (senderId && client) {
-                const consultation = modelsManager.getConsultationInfo(senderId);
-                const bestPaid = consultation[0];
-                let notifyMsg = `⚠️ **Modell-Engpass:** Das Gratis-Modell \`${failedModel.split('/').pop()}\` ist ${statusMsg}. `;
+            // Proactive notification only AFTER 3 quiet attempts
+            if (fallbackCount > 3 && senderId && client) {
+                const info = modelsManager.getModelInfo(nextModel || "");
+                const isPaid = info && (info.inputPrice || 0) > 0;
                 
-                if (nextModel) {
-                    notifyMsg += `Ich versuche es jetzt mit \`${nextModel.split('/').pop()}\` (Free). `;
+                let notifyMsg = `⚠️ **Modell-Engpass (Multi):** Das Gratis-Modell \`${failedModel.split('/').pop()}\` ist ${statusMsg}.`;
+                
+                if (isPaid) {
+                    notifyMsg += `\n\n💸 **Sparfuchs-Warnung:** Alle Gratis-Modelle hängen aktuell. Ich weiche ausnahmsweise auf das bezahlte Modell \`${nextModel?.split('/').pop()}\` aus (ca. $${info.inputPrice}/1M), um deinen Workflow nicht zu stoppen.`;
                 } else {
-                    notifyMsg += `Es sind keine weiteren Gratis-Modelle mehr verfügbar. `;
-                }
-
-                if (bestPaid && iterations === 1) { // Only suggest once per turn
-                    notifyMsg += `\n\nDu kannst die Warteschlange überspringen, indem du kurzzeitig ein bezahltes Modell wie **${bestPaid.id}** freigibst (Dashboard oder /budget).`;
+                    notifyMsg += ` Ich probiere weitere Gratis-Alternativen...`;
                 }
 
                 client.sendMessage(senderId, { message: notifyMsg }).catch(() => null);
@@ -281,6 +304,13 @@ export async function runAgent(
                 }
                 return { text: msg, modelId: "internal/budget-negotiation" };
             }
+            
+            // 🛡️ Backoff Delay V25: Wait 1.5s before next attempt if error occurred
+            console.log("  ⏳ [AGENT] Backoff delay (1.5s) after failure...");
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            
+            // 🛡️ Error Recovery: If current model failed, force a new selection for next attempt
+            taskModel = null; 
             throw error; // Let other errors bubble up
         }
         

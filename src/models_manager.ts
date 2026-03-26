@@ -76,6 +76,9 @@ class ModelsManager {
                     this.credits = parsed.credits || 0;
                 }
 
+                // 🧹 V35 - State Sanitizer (Migration & Cleanup)
+                this.sanitizeState();
+
                 this.models.forEach(m => {
                     if (m.successCount === undefined) m.successCount = 0;
                     if (m.failCount === undefined) m.failCount = 0;
@@ -131,7 +134,22 @@ class ModelsManager {
         }
     }
 
-    getBestModel(excludeIds: Set<string> = new Set(), requireVision: boolean = false, userId?: number, category?: "logic" | "summarization" | "creative"): string | null {
+    getBestModel(options: { 
+        excludeIds?: Set<string>, 
+        requireVision?: boolean, 
+        userId?: number, 
+        category?: "logic" | "summarization" | "creative", 
+        isScouting?: boolean, 
+        stabilityRequired?: boolean 
+    } = {}): string | null {
+        const { 
+            excludeIds = new Set<string>(), 
+            requireVision = false, 
+            userId, 
+            category, 
+            isScouting = false, 
+            stabilityRequired = false 
+        } = options;
         const now = Date.now();
         
         const settings = userId ? globalUserSettings[userId] : Object.values(globalUserSettings)[0];
@@ -140,6 +158,14 @@ class ModelsManager {
 
         if (category && isMagicMode) {
             sortedModels.sort((a, b) => {
+                // 🦊 Sparfuchs-Logik: Gratis-Modelle IMMER vor Bezahl-Modelle (außer Stabilität wird explizit erzwungen)
+                const isAFree = (a.inputPrice === 0);
+                const isBFree = (b.inputPrice === 0);
+                
+                if (!stabilityRequired && isAFree !== isBFree) {
+                    return isAFree ? -1 : 1; // Gratis gewinnt immer
+                }
+
                 const scoreA = (a.ratings?.[category] || 0) * (a.ratings?.successRate || 0.5);
                 const scoreB = (b.ratings?.[category] || 0) * (b.ratings?.successRate || 0.5);
                 if (scoreB !== scoreA) return scoreB - scoreA;
@@ -161,6 +187,19 @@ class ModelsManager {
             // Hard Price Filter
             if (model.inputPrice !== undefined && model.inputPrice > maxInput) continue;
             if (model.outputPrice !== undefined && model.outputPrice > maxOutput) continue;
+
+            // 🛡️ Operation vs Scouting Protection
+            if (!isScouting && model.priority < 75 && (model.inputPrice === 0 || model.id.endsWith(":free"))) {
+                // Check for Promotion: If a model has > 10 successes and > 90% success rate, it's considered stable
+                const total = model.successCount + model.failCount;
+                const rate = model.successCount / (total || 1);
+                
+                if (total < 10 || rate < 0.9) {
+                    // console.log(`  🛡️ [MODELS] Skipping experimental ${model.id} (Success Rate: ${(rate * 100).toFixed(1)}%, Calls: ${total})`);
+                    continue;
+                }
+                // console.log(`  🌟 [MODELS] Including PROMOTED stable free model: ${model.id}`);
+            }
 
             const lastFailure = this.failures.get(model.id);
             if (lastFailure && now - lastFailure < COOL_OFF_MS) continue;
@@ -274,6 +313,48 @@ class ModelsManager {
         const model = this.models.find(m => m.id === modelId);
         if (model) {
             model.droughtUntil = undefined;
+            this.saveModels();
+        }
+    }
+
+    /**
+     * 🧹 V35 - State Sanitizer (Heinz Standard)
+     * Cleans up logical echoes and stale data from previous versions.
+     */
+    private sanitizeState() {
+        const now = Date.now();
+        const MAX_DROUGHT_MS = 60 * 60 * 1000; // Max 1 hour safety limit
+        let changed = false;
+
+        this.models.forEach(m => {
+            if (m.droughtUntil) {
+                // Remove expired droughts
+                if (now >= m.droughtUntil) {
+                    delete m.droughtUntil;
+                    changed = true;
+                } 
+                // Cap excessive droughts (Legacy Echoes)
+                else if (m.droughtUntil - now > MAX_DROUGHT_MS) {
+                    console.log(`  🧹 [SANITY] Capping excessive drought for ${m.id} to 1 hour (was: ${Math.round((m.droughtUntil - now) / 60000)}m)`);
+                    m.droughtUntil = now + MAX_DROUGHT_MS;
+                    changed = true;
+                }
+
+                // Rule: Safety Net (Paid Models) should NEVER be locked out more than 10 minutes
+                const isPaid = (m.inputPrice !== undefined && m.inputPrice > 0);
+                if (isPaid && m.droughtUntil && m.droughtUntil - now > 10 * 60 * 1000) {
+                   console.log(`  🛡️ [SANITY] Fixing Safety-Net accessibility for ${m.id}`);
+                   m.droughtUntil = now + (10 * 60 * 1000);
+                   changed = true;
+                }
+            }
+
+            if (m.successCount === undefined) { m.successCount = 0; changed = true; }
+            if (m.failCount === undefined) { m.failCount = 0; changed = true; }
+        });
+
+        if (changed) {
+            console.log("✅ [SANITY] State-Sanitization complete. Clean logic mirrors data.");
             this.saveModels();
         }
     }

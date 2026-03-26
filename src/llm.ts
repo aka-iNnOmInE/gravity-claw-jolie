@@ -366,9 +366,14 @@ export async function chat(
     tools: Tool[] = [],
     modelId?: string,
     triedModels: Set<string> = new Set(),
-    onFallback?: (failedModel: string, status: number | string, nextModel: string | null) => void
+    onFallback?: (failedModel: string, status: number | string, nextModel: string | null) => void,
+    stabilityRequired: boolean = false
 ): Promise<LLMResponse> {
-    const activeModel = modelId || modelsManager.getBestModel(triedModels);
+    const activeModel = modelId || modelsManager.getBestModel({ 
+        category: "summarization", 
+        stabilityRequired, 
+        excludeIds: triedModels 
+    });
     
     if (!activeModel) {
         if (triedModels.size > 0) {
@@ -424,7 +429,11 @@ export async function chat(
                 Array.isArray(m.content) && m.content.some((c: any) => c.type === "image")
             );
 
-            const nextModel = modelsManager.getBestModel(triedModels, isVisionTask);
+            const nextModel = modelsManager.getBestModel({ 
+                excludeIds: triedModels, 
+                requireVision: isVisionTask, 
+                stabilityRequired 
+            });
             if (onFallback) onFallback(finalModel, status, nextModel);
 
             if (nextModel && !triedModels.has(nextModel)) {
@@ -617,7 +626,7 @@ function normalizeTextForSpeech(text: string): string {
 
         // 11. Phonetic hints & Anglicisms (Tricking the German voice into English pronunciation)
         .replace(/\bSidecar\b/gi, 'Saidkar')
-        .replace(/\bNewsletter\b/gi, 'Njuslätter')
+        .replace(/\bNewsletter\b/gi, 'Niuslätter')
         .replace(/\bCredits\b/gi, 'Kräddits')
         .replace(/\bTask\b/gi, 'Tassk')
         .replace(/\bTasks\b/gi, 'Tassks')

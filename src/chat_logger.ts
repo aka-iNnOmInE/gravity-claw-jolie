@@ -18,7 +18,7 @@ export function getChatLoggerDB(): Database.Database {
             fs.mkdirSync(SAVE_DIR, { recursive: true });
         }
 
-        db = new Database(DB_PATH);
+        db = new Database(DB_PATH, { timeout: 5000 });
         db.pragma("journal_mode = WAL");
 
         db.exec(`
@@ -99,16 +99,17 @@ export function logGroupMessage(chatId: string | number, chatTitle: string, user
 }
 
 /**
- * Retrieve messages for a specific group from the last X hours.
+ * Retrieve messages for a specific group from the last X hours relative to 'until'.
  */
-export function getRecentGroupMessages(chatId: string | number, hours: number = 24): GroupMessage[] {
+export function getRecentGroupMessages(chatId: string | number, hours: number = 24, until?: Date | string): GroupMessage[] {
     const database = getChatLoggerDB();
+    const untilStr = until ? (until instanceof Date ? until.toISOString() : until) : "now";
     const rows = database.prepare(`
         SELECT id, chat_id, chat_title, user_name, text, timestamp, topic_id
         FROM group_logs
-        WHERE chat_id = ? AND timestamp >= datetime('now', ?)
+        WHERE chat_id = ? AND timestamp >= datetime(?, ?) AND timestamp <= datetime(?)
         ORDER BY timestamp ASC
-    `).all(chatId.toString(), `-${hours} hours`) as GroupMessage[];
+    `).all(chatId.toString(), untilStr, `-${hours} hours`, untilStr) as GroupMessage[];
 
     return rows;
 }
@@ -142,17 +143,18 @@ export function getActiveGroups(): { chat_id: string; chat_title: string; messag
 }
 
 /**
- * Get message counts for all groups in the last X hours.
+ * Get message counts for all groups in the last X hours relative to 'until'.
  */
-export function getGroupMetrics(hours: number = 24): { chat_id: string; chat_title: string; count: number }[] {
+export function getGroupMetrics(hours: number = 24, until?: Date | string): { chat_id: string; chat_title: string; count: number }[] {
     const database = getChatLoggerDB();
+    const untilStr = until ? (until instanceof Date ? until.toISOString() : until) : "now";
     return database.prepare(`
         SELECT chat_id, chat_title, COUNT(*) as count
         FROM group_logs
-        WHERE timestamp >= datetime('now', ?)
+        WHERE timestamp >= datetime(?, ?) AND timestamp <= datetime(?)
         GROUP BY chat_id
         ORDER BY count DESC
-    `).all(`-${hours} hours`) as { chat_id: string; chat_title: string; count: number }[];
+    `).all(untilStr, `-${hours} hours`, untilStr) as { chat_id: string; chat_title: string; count: number }[];
 }
 
 /**
