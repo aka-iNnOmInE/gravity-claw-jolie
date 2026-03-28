@@ -35,6 +35,19 @@ export async function executeSendTelegramMessage(args: any): Promise<string> {
         return "❌ Error: Telegram client is not connected.";
     }
 
+    // 🛡️ [V6.1.5] Hard Whitelist Enforcement (Sovereign Security)
+    // Only allow sending to IDs explicitly listed in .env (Heinz, Office, Nicole, Julian)
+    const allowedIds = new Set([
+        ...Array.from(config.allowedChatIds), 
+        ...Array.from(config.allowedUserIds)
+    ]);
+
+    const numericId = Number(targetChatId);
+    if (!allowedIds.has(numericId)) {
+        console.warn(`⚠️ [SECURITY] Blocked unauthorized send experiment to: ${targetChatId}`);
+        return `❌ Security Error: Target ID ${targetChatId} is not in the whitelist (ALLOWED_CHAT_IDS/ALLOWED_USER_IDS).`;
+    }
+
     try {
         await client.sendMessage(targetChatId, { message: text });
         return `✅ Message successfully sent to Telegram chat ${targetChatId}.`;

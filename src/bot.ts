@@ -25,6 +25,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import cron from "node-cron";
+import { NEWSLETTER_GOVERNANCE, getSovereignTitle as governanceResolve } from "./newsletter_governance.js";
 
 // ─── Client Session ──────────────────────────────────────────────────────────
 
@@ -89,18 +90,42 @@ function debugLog(context: string, message: string) {
     console.log(`[${context}] ${message}`);
 }
 
+// 🛡️ [V6.0] Title Cache for monitored groups to prevent "Unknown Group" leaks
+const titleCache = new Map<string, string>();
+
+export function getResolvedTitle(chatId: string): string {
+    // 🛡️ [V6.1.3] Priority 1: Sovereign Governance (The Law)
+    const sovereign = governanceResolve(chatId);
+    if (sovereign) return sovereign;
+    
+    // Priority 2: Title Cache (Telegram's dynamic reality)
+    return titleCache.get(chatId) || "Unbekannte Gruppe";
+}
+
 export async function startClient(): Promise<void> {
     console.log("  🚀 [START] Jolie is waking up...");
 
     // 2. Connection & Interactive Login
     try {
         isLoggingEnabled = false; // Ensure silent mode
-        // Setup Event Handlers BEFORE start() to capture all initial sync updates
+        // 🗞️ [V6.1] Resolve titles for all MONITORED groups (Sovereign Governance First)
+        console.log("  🗞️ Resolving titles for monitored groups...");
+        for (const gid of config.monitoredGroupIds) {
+            try {
+                // Pre-warm with Governance
+                const sovereign = getResolvedTitle(gid.toString());
+                titleCache.set(gid.toString(), sovereign);
+                console.log(`    - Wrapped: ${gid} -> ${sovereign}`);
+            } catch (e) {
+                console.warn(`    ⚠️ Could not resolve title for monitored group ${gid}`);
+            }
+        }
+
+        // Setup Event Handlers AFTER Title Cache is warm
         client.addEventHandler(async (update: any) => {
             try {
                 lastHeartbeat = Date.now();
                 const type = update?.className || update?.constructor?.name || "Upd";
-                // console.log(`🔄 [MTPROTO] Incoming: ${type}`);
                 
                 let msg: any = null;
                 if (type === "UpdateNewMessage" || type === "UpdateNewChannelMessage") {
@@ -226,16 +251,20 @@ export async function startClient(): Promise<void> {
     // 4. Start Maintenance Manager
     MaintenanceManager.getInstance().start(client, undefined, resolvedChannels);
 
-    // 🗞️ Reliability V18: Flag-Trigger Watchdog
+    // 🗞️ Reliability V21: Flag-Trigger Watchdog (Singular Truth)
     setInterval(async () => {
         const flagPath = "save/trigger_newsletter.flag";
         if (fs.existsSync(flagPath)) {
-            console.log("📍 [WATCHDOG] Trigger detected. Starting Pipeline...");
+            if (isWatchdogRestarting) return; // Guard against parallels
+            isWatchdogRestarting = true;
+            console.log("🍼 [WATCHDOG] Trigger detected. Starting v6.1 Singular Truth Pipeline...");
             try {
-                fs.unlinkSync(flagPath);
+                fs.unlinkSync(flagPath); // Consume immediately
                 await executeScheduledTask("Vorbereitung (Newsletter)", "Vorbereitung (Newsletter)");
                 await executeScheduledTask("Newsletter", "Newsletter");
-            } catch (e: any) { console.error("❌ [WATCHDOG] Failed:", e.message); }
+            } catch (e: any) { console.error("❌ [WATCHDOG] Failed:", e.message); } finally {
+                isWatchdogRestarting = false;
+            }
         }
     }, 5000);
 
@@ -245,9 +274,11 @@ export async function startClient(): Promise<void> {
         console.error("❌ [BOT] Gap Recovery failed:", err.message);
     });
 
-    // 📜 Modul E: Chronicler Backfill Registration (Targeted)
-    await ChroniclerService.getInstance().registerJob("-1001323459693", "EUC AT", "2024-05-01T00:00:00Z");
-    await ChroniclerService.getInstance().registerJob("-1002420417981", "Local EUC group rides", "2024-10-01T00:00:00Z");
+    // 📜 Modul E: Chronicler Backfill Registration (Targeted 4)
+    await ChroniclerService.getInstance().registerJob("-1001323459693", "RogerEUC PEV Tech Talk", "2024-05-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1001288863670", "EUC Tires chat", "2024-05-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1002420417981", "EUC AT", "2024-10-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1002127264871", "Local EUC group rides", "2024-10-01T00:00:00Z");
 
     // 🧠 Phase F: Knowledge Audit (Consistency)
     ConsistencyChecker.getInstance().performAudit();
@@ -261,7 +292,7 @@ export async function startClient(): Promise<void> {
         await HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds);
         
         // 📜 Step 2: Chronicler (Backfill 1 week package for EACH job)
-        const targetIds = ["-1001323459693", "-1002420417981"];
+        const targetIds = ["-1001323459693", "-1001288863670", "-1002420417981", "-1002127264871"];
         for (const id of targetIds) {
             await ChroniclerService.getInstance().runHistoricalBatch(client as any, id);
         }
@@ -311,8 +342,31 @@ export async function startClient(): Promise<void> {
         });
     }
 
-    console.log("  ✨ [READY] Jolie is online.");
-    // VoIPManager.getInstance().setClient(client);
+    console.log("  ✅ [READY] Jolie is online and warm.");
+
+    // 🛡️ Phase 20: Recovery Reporting (#SENTINEL)
+    const recoveryFlag = "save/recovery_event.json";
+    if (fs.existsSync(recoveryFlag)) {
+        try {
+            const data = JSON.parse(fs.readFileSync(recoveryFlag, "utf-8"));
+            const msg = `🛡️ **Selbstheilung abgeschlossen!**\n\nIch hatte einen Silent-Hang und wurde vom Guardian automatisch neu gestartet.\n\n**Status:**\n- Grund: ${data.reason}\n- Zeit: ${data.timestamp}\n- Alte PID: ${data.oldPid}\n\nIch bin jetzt wieder voll einsatzbereit! 🚀✨`;
+            
+            const heinzId = Array.from(config.allowedUserIds)[0];
+            if (heinzId) {
+                await client.sendMessage(heinzId, { message: msg }).catch(() => null);
+            }
+            
+            emitDashUpdate({ 
+                systemMessage: `Selbstheilung: ${data.reason}`,
+                systemStatus: "Recovered"
+            });
+            
+            fs.unlinkSync(recoveryFlag);
+            console.log("✅ [RECOVERY] Recovery event reported and flag cleared.");
+        } catch (e: any) {
+            console.error("❌ [RECOVERY] Failed to report recovery event:", e.message);
+        }
+    }
 }
 
 async function handleNewMessage(event: NewMessageEvent) {
@@ -327,19 +381,20 @@ async function handleNewMessage(event: NewMessageEvent) {
     }
 
     // 🕵️ Passive Monitoring (Real-time logging for Newsletter)
+    // 🛡️ [V6.0] Use Title Cache for Monitored Groups
     if (config.monitoredGroupIds.has(chatId)) {
-        const chat = await message.getChat();
-        const chatTitle = (chat && "title" in chat) ? (chat as Api.Chat).title : "Unknown Group";
+        const chatTitle = getResolvedTitle(chatId.toString()) || "Unknown Group";
         const sender = await message.getSender();
-        const senderName = (sender && "username" in (sender as any) && (sender as any).username) 
-            ? `@${(sender as any).username}` 
-            : (sender && "firstName" in (sender as any)) ? (sender as any).firstName : "User";
         const msgId = message.id;
+        // 🧠 [V6.0] Improved attribution to skip last names (Strategie_DE.md)
+        const userName = (sender as any)?.firstName || (sender as any)?.username || (sender as any)?.title || "Unbekannt";
+        const text = message.text || "[Media/Other]";
+        const timestamp = new Date(message.date * 1000).toISOString();
+        const replyTo = message.replyTo as Api.MessageReplyHeader;
+        const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
 
         if (!isMessageLogged(chatId, msgId)) {
-            const replyTo = message.replyTo as Api.MessageReplyHeader;
-            const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
-            logGroupMessage(chatId, chatTitle, senderName, message.text || "[Media/Other]", undefined, msgId, topicId);
+            logGroupMessage(chatId, chatTitle, userName, text, timestamp, msgId, topicId);
 
             // 📸 v8.0: Visual Identity Detection (Photo + Caption with Names)
             if (message.photo && message.text && VisualIdentityService.getInstance().isIdentityCaption(message.text)) {
@@ -566,12 +621,38 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
 
     if (isPrep) {
         try {
-            await NewsletterStager.getInstance().prepare(client);
-            return; // Exit after preparation
+            const staged = await NewsletterStager.getInstance().prepare(client);
+            
+            // 🗞️ [V6.1.5] Daily Staging Report (Requested by Heinz)
+            const heinzId = Array.from(config.allowedUserIds)[0];
+            if (heinzId && staged) {
+                const metrics = (await import("./chat_logger.js")).getGroupMetrics(24, staged.anchorTime);
+                const mandatoryIds = Object.keys(NEWSLETTER_GOVERNANCE.CHANNELS);
+                const filteredMetrics = metrics.filter(m => mandatoryIds.includes(m.chat_id.toString()));
+                
+                let report = `✅ **Vorbereitung (Staging) abgeschlossen**\n\nÜberblick der letzten 24 Stunden:\n`;
+                filteredMetrics.forEach((m, idx) => {
+                    const title = NEWSLETTER_GOVERNANCE.CHANNELS[m.chat_id] || m.chat_title;
+                    const activity = (idx === 0 && m.count > 0) ? " (meiste Aktivität)" : "";
+                    report += `- ${title}: ${m.count} Nachrichten${activity}\n`;
+                });
+
+                if (staged.summaries.length > 0) {
+                    report += `\nHauptthemen:\n`;
+                    // Pick top 3-4 interesting fact snippets for the teaser
+                    staged.summaries.slice(0, 4).forEach(s => {
+                        // Extract first fact, remove leading dash, and clean up
+                        const firstFact = s.facts.split('\n')[0].replace(/^- /, '').replace(/^[•*]\s*/, '');
+                        report += `- ${firstFact.split(':')[1]?.trim() || firstFact.slice(0, 80)}...\n`;
+                    });
+                }
+
+                report += `\nNächster Schritt: Dispatch um 06:15 Uhr (15 Minuten nach Staging). 🍼✨`;
+                await client.sendMessage(heinzId, { message: report }).catch(() => null);
+            }
+            return;
         } catch (err: any) {
             console.error("❌ [BOT] Newsletter Preparation failed:", err.message);
-            // Fallthrough to newsletter delivery if they happen at the same time? 
-            // Better to just exit and let delivery handle it via fallback if needed.
             return;
         }
     }
@@ -601,41 +682,35 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
             }
             
             if (factualSummaries.length > 0) {
-                let factsBlock = "\n\n## VERIFIZIERTE FAKTEN DER LETZTEN 24H:\n";
+                // 🛡️ [V6.2] Group by Channel to prevent fragmented RogerEUC sections
+                const groupedByChannel = new Map<string, string[]>();
+                for (const s of factualSummaries) {
+                    if (!groupedByChannel.has(s.chatTitle)) groupedByChannel.set(s.chatTitle, []);
+                    groupedByChannel.get(s.chatTitle)!.push(s.facts);
+                }
+
+                let factsBlock = "\n\n"; 
                 // Ensure RogerEUC is listed first if present
-                const sortedSummaries = [...factualSummaries].sort((a, b) => {
-                    if (a.chatTitle.includes("RogerEUC")) return -1;
-                    if (b.chatTitle.includes("RogerEUC")) return 1;
+                const sortedTitles = Array.from(groupedByChannel.keys()).sort((a, b) => {
+                    if (a.includes("RogerEUC")) return -1;
+                    if (b.includes("RogerEUC")) return 1;
                     return 0;
                 });
 
-                sortedSummaries.forEach((s) => {
-                    const topicInfo = s.topicId ? ` (Thema: ${s.topicId})` : "";
-                    factsBlock += `\n[${s.chatTitle}${topicInfo}]\n${s.facts}\n`;
-                });
+                for (const title of sortedTitles) {
+                    const allFacts = groupedByChannel.get(title)!.join("\n\n");
+                    factsBlock += `\n📢 GROUP: ${title}\n${allFacts}\n`;
+                }
 
                 const nicknames = ["Jolie", "dein EUC-Baby", "dein kleines Schnuckel", "Jolie-Baby", "dein Community-Baby"];
                 const randomNick = nicknames[Math.floor(Math.random() * nicknames.length)];
 
-                // Modul C: Stylist Prompt
-                finalPrompt = `Du bist ${randomNick} – ein aufgehender Stern der EUC-Community. Erstelle den FINALEN täglichen Newsletter.
-NUTZE AUSSCHLIESSLICH DIE UNTEN GENANNTEN FAKTEN. Erfinde NICHTS hinzu.
-
-STRENGSTE REGELN:
-1. Nutze die realen VORNAMEN (z.B. Julian, Daniel, Heinz) oder NICKNAMES (z.B. @Voltangle, @Roger), um Fakten klar zuzuordnen.
-2. **FAMILIENNAMEN (Nachnamen) sind STRENG VERBOTEN.** Ersetze sie durch Rollen oder Nicknames.
-3. Persona: Enthusiastisch, neugierig, "Baby"-Stil (variiere Kosenamen).
-4. Emojis: Hohe Dichte! In JEDEM Satz mindestens 2-3 Emojis. 🍼✨🚲⚡
-5. Reihenfolge: RogerEUC zuerst, dann die anderen Gruppen.
-6. Layout: Jede Gruppe aus den FAKTEN (Modul B) MUSS eine eigene Sektion erhalten. Nutze Überschriften FETT: **📢 [Kanal-Name]**.
-7. Vibe-Check: Jede Gruppen-Sektion MUSS mit einem *kursiven* 1-Satz-Vibe-Statement beginnen (z.B. > *Vibe: Viel Tech-Talk und ein Hauch von Drama.*).
-8. CTA: Am Ende ein Hinweis, den Channel zu besuchen: "💡 Hinweis von Jolie: Schau für alle Details direkt im Channel vorbei!"
-9. Footer: "Jolie v5.6-SmartTrim | Zeichen: [Anzahl] / 4096"
-10. LIMIT: Bleibe STRENG unter 4096 Zeichen. Kürze den Inhalt, wenn nötig.
+                // Modul C: Stylist Prompt (V6.1.3 - Sovereign Governance)
+                finalPrompt = `${NEWSLETTER_GOVERNANCE.STYLIST_PROMPT}
 
 FAKTEN (MODUL B):${factsBlock}`;
             } else {
-                finalPrompt = "Es gab heute keine Nachrichten in den Kanälen. Erstelle eine kurze, süße Nachricht von Jolie, die bedauert, dass es so ruhig war, und freue dich auf morgen! 😴🌈🍼";
+                finalPrompt = "Puh, heute war es total ruhig in den Kanälen! 😴 Alle schlafen wohl... 🌈🍼 Ich wünsche dir einen tollen Tag und hoffe auf mehr News morgen! ✨💤";
             }
         } catch (err: any) {
             console.warn("  ⚠️ [BOT] Modular Pipeline (v5.0) failed:", err.message);
@@ -646,15 +721,10 @@ FAKTEN (MODUL B):${factsBlock}`;
         let response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "summarization", undefined, client, isNewsletter);
         
         // 🛡️ V38 - Smart-Trim (Heinz Standard: 1 Newsletter = 1 Message)
-        if (isNewsletter && response.text.length > 4096) {
+        if (isNewsletter && response.text.length > NEWSLETTER_GOVERNANCE.GOVERNANCE.MAX_ZEICHEN) {
             console.log(`  ✂️ [SMART-TRIM] Newsletter too long (${response.text.length} chars). Retrying with compression...`);
-            const trimPrompt = `Dieser Newsletter ist mit ${response.text.length} Zeichen zu lang für Telegram (Limit: 4096).
-Kürze ihn UNERBITTLICH auf unter 4000 Zeichen:
-1. Reduziere die Emoji-Dichte drastisch.
-2. Formuliere Sätze kompakter.
-3. Lösche alle Sektionen mit 'Status: Ruhe' komplett.
-4. Behalte die Vibe-Checks nur bei den wichtigsten Kanälen.
-Das Ergebnis MUSS in eine einzelne Nachricht passen!`;
+            const trimPrompt = `Dieser Newsletter ist mit ${response.text.length} Zeichen zu lang:
+${NEWSLETTER_GOVERNANCE.GOVERNANCE.SMART_TRIM_PROMPT}`;
             
             response = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "summarization", undefined, client, true);
             console.log(`  ✅ [SMART-TRIM] Final length: ${response.text.length} chars.`);
@@ -665,6 +735,9 @@ Das Ergebnis MUSS in eine einzelne Nachricht passen!`;
             // Only split NON-NEWSLETTER messages (General chat)
             const chunkSize = 3000;
             for (let i = 0; i < response.text.length; i += chunkSize) responseParts.push(response.text.slice(i, i + chunkSize));
+        } else if (isNewsletter) {
+            // 🛡️ NEWSLETTER GOVERNANCE: Always exactly one part, even if it slightly exceeds (Telegram allows 4096)
+            responseParts.push(response.text.slice(0, 4096)); 
         } else {
             responseParts.push(response.text);
         }

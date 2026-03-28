@@ -181,7 +181,7 @@ export function startWebServer(client: TelegramClient) {
             globalUserSettings[uid].budgetLocked = true;
             saveSettings();
             
-            const bestModel = modelsManager.getBestModel(new Set(), false, uid);
+            const bestModel = modelsManager.getBestModel({ userId: uid });
             const modelInfo = bestModel ? modelsManager.getModelInfo(bestModel) : null;
             
             io.emit("dash_update", {

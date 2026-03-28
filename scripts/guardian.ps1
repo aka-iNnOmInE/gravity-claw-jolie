@@ -1,48 +1,109 @@
-# 🛡️ The Silent Sentinel: Jolie Watchdog Service
+# Jolie Watchdog Service (V2.1)
+# Technical Monitor for Silent Hangs
 
 $TargetPath = "c:\Users\heinz\Desktop\Gravity Claw"
 $LockFile = "$TargetPath\save\bot.lock"
-$LogFile = "$TargetPath\save\audit\guardian.log"
+$DiagLog = "$TargetPath\save\diagnostics.log"
+$GuardianLog = "$TargetPath\save\audit\guardian.log"
+$RecoveryFlag = "$TargetPath\save\recovery_event.json"
 
-function Write-GuardianLog($Message) {
+# Thresholds (Seconds)
+$HeartbeatThreshold = 300 # 5 Minutes
+$LogStagnationThreshold = 900 # 15 Minutes
+$StartupGracePeriod = 900 # 15 Minutes (Ignore stagnation during warm-up)
+
+$LastStartTimestamp = [DateTimeOffset]::Now.ToUnixTimeSeconds()
+
+function Write-GuardianLog {
+    param([string]$Message)
     $Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    "[$Timestamp] [GUARDIAN] $Message" | Out-File -FilePath $LogFile -Append -Encoding UTF8
+    $Entry = "[$Timestamp] [GUARDIAN] $Message"
+    Write-Output $Entry
+    $Entry | Out-File -FilePath $GuardianLog -Append -Encoding UTF8
 }
 
-Write-GuardianLog "Sentinel starting... Monitoring Jolie."
+Write-GuardianLog "Sentinel starting... Monitoring Heartbeat and Trace-Activity."
 
 while ($true) {
-    # 1. Check Main Bot (Node Process)
-    $Process = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like "*$TargetPath*" }
+    $RestartRequired = $false
+    $Reason = ""
+    $NowSec = [DateTimeOffset]::Now.ToUnixTimeSeconds()
+    $Uptime = $NowSec - $LastStartTimestamp
+
+    # 1. Instance Census (Gegenstrategie)
+    # Checks for multi-instance process explosions
+    $Processes = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like "*$TargetPath*" }
     
-    if (-not $Process) {
-        Write-GuardianLog "⚠️ Jolie (Node) is NOT running! Initiating rescue..."
-        if (Test-Path $LockFile) { Remove-Item $LockFile -Force }
-        Start-Process -FilePath "cmd" -ArgumentList "/c npm run dev" -WorkingDirectory $TargetPath -WindowStyle Hidden
-        Write-GuardianLog "✅ Node Rescue complete."
-    }
-
-    # 2. Check VoIP Sidecar (Port 6005)
-    $TcpCheck = Test-NetConnection -ComputerName "127.0.0.1" -Port 6005 -InformationLevel Quiet
-    if (-not $TcpCheck.TcpTestSucceeded) {
-        Write-GuardianLog "⚠️ VoIP Sidecar (Port 6005) is NOT responding! (Logic Check)"
-    }
-
-    # 3. Check System Load
-    try {
-        $OS = Get-CimInstance Win32_OperatingSystem
-        $FreeMem = $OS.FreePhysicalMemory / 1MB
-        $TotalMem = $OS.TotalVisibleMemorySize / 1MB
-        $MemUsage = 100 - ($FreeMem / $TotalMem * 100)
-        
-        $CPU = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
-        
-        if ($MemUsage -gt 90 -or $CPU -gt 90) {
-            Write-GuardianLog "⚠️ [PERF] High System Load detected! CPU: $($CPU.ToString('F1'))%, RAM: $($MemUsage.ToString('F1'))% ($($FreeMem.ToString('F1')) GB free)"
+    if ($Processes.Count -gt 1) {
+        $RestartRequired = $true
+        $Reason = "Multi-Instance Explosion ($($Processes.Count) clones)"
+    } elseif (-not $Processes) {
+        $RestartRequired = $true
+        $Reason = "Process missing"
+    } else {
+        # 2. Check Heartbeat (bot.lock)
+        if (Test-Path $LockFile) {
+            try {
+                $Content = Get-Content $LockFile -Raw
+                $LockData = $Content | ConvertFrom-Json
+                $LastHeartbeatMs = $LockData.heartbeat
+                $NowMs = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+                $AgeSec = ($NowMs - $LastHeartbeatMs) / 1000
+                
+                if ($AgeSec -gt $HeartbeatThreshold) {
+                    $RestartRequired = $true
+                    $Reason = "Stale heartbeat ($([Math]::Round($AgeSec))s)"
+                }
+            } catch {
+                Write-GuardianLog "Warning: Failed to parse lock file."
+                $RestartRequired = $true
+                $Reason = "Lock file corruption"
+            }
+        } else {
+            $RestartRequired = $true
+            $Reason = "Lock file missing"
         }
-    } catch {
-        Write-GuardianLog "⚠️ [PERF] Failed to poll system load: $_"
+
+        # 3. Check Log Stagnation (diagnostics.log)
+        # 🛡️ ONLY CHECK IF UPTIME > GRACE PERIOD
+        if ((-not $RestartRequired) -and ($Uptime -gt $StartupGracePeriod) -and (Test-Path $DiagLog)) {
+            $LastLogWrite = (Get-Item $DiagLog).LastWriteTime
+            $LogAgeSec = (New-TimeSpan -Start $LastLogWrite -End (Get-Date)).TotalSeconds
+            
+            if ($LogAgeSec -gt $LogStagnationThreshold) {
+                $RestartRequired = $true
+                $Reason = "Log stagnation ($([Math]::Round($LogAgeSec))s)"
+            }
+        }
     }
-    
+
+    # Recovery Routine
+    if ($RestartRequired) {
+        Write-GuardianLog "ALERT: $Reason! Initiating recovery..."
+        
+        # 🧹 HARD PURGE: Kill ALL node processes associated with this workspace
+        $ToKill = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like "*$TargetPath*" }
+        foreach ($p in $ToKill) {
+            Write-GuardianLog "Stopping zombie PID $($p.ProcessId)..."
+            Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+
+        if (Test-Path $LockFile) { Remove-Item $LockFile -Force }
+
+        # Drop Recovery Flag
+        $Flag = @{
+            timestamp = (Get-Date -Format "yyyy-MM-ddTHH:mm:ssZ")
+            reason = $Reason
+            uptime = $Uptime
+        }
+        $Flag | ConvertTo-Json | Out-File -FilePath $RecoveryFlag -Encoding UTF8
+
+        Write-GuardianLog "Restarting Jolie..."
+        $LastStartTimestamp = [DateTimeOffset]::Now.ToUnixTimeSeconds()
+        Start-Process -FilePath "cmd" -ArgumentList "/c npm run dev" -WorkingDirectory $TargetPath -WindowStyle Hidden
+        
+        Start-Sleep -Seconds 60
+    }
+
     Start-Sleep -Seconds 60
 }

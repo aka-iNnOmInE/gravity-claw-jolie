@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jolie Session Journal - 28.03.2026</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --user-bubble: linear-gradient(135deg, #3b82f6, #2563eb);
+            --jolie-bubble: linear-gradient(135deg, #1e293b, #334155);
+            --accent-gold: #fbbf24;
+            --text-main: #f1f5f9;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), 
+                radial-gradient(at 50% 0%, hsla(225,39%,30%,1) 0, transparent 50%), 
+                radial-gradient(at 100% 0%, hsla(339,49%,30%,1) 0, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 50px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 20px;
+        }
+
+        header h1 {
+            font-size: 2.5rem;
+            margin: 0;
+            background: linear-gradient(to right, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        header p {
+            color: var(--text-dim);
+            font-size: 1.1rem;
+        }
+
+        .chat-boundary {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        .turn {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .bubble {
+            max-width: 85%;
+            padding: 20px;
+            border-radius: 20px;
+            line-height: 1.6;
+            position: relative;
+            transition: transform 0.2s ease;
+        }
+
+        .bubble:hover {
+            transform: scale(1.01);
+        }
+
+        .user-turn {
+            align-self: flex-end;
+            background: var(--user-bubble);
+            color: white;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.3);
+        }
+
+        .jolie-turn {
+            align-self: flex-start;
+            background: var(--jolie-bubble);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+        }
+
+        .label {
+            font-weight: 600;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .user-label { color: #bfdbfe; }
+        .jolie-label { color: var(--accent-gold); }
+
+        .bubble code {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        .bubble-footer {
+            margin-top: 15px;
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.5);
+            text-align: right;
+        }
+
+        hr {
+            border: 0;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            margin: 40px 0;
+        }
+
+        .highlight {
+            color: var(--accent-gold);
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📔 Session Journal</h1>
+            <p>Gravity Claw | 28. März 2026 | Ref: #v2.100</p>
+        </header>
+
+        <div class="chat-boundary">
+            <!-- TURN 1 -->
+            <div class="turn">
+                <div class="bubble user-turn">
+                    <span class="label user-label">👤 Heinz</span>
+                    Ich frage mich, wie es dazu kam, dass ich nun Vorab-Informationen zur Newsletter-Staging-Phase erhalte. Kannst du den Hintergrund dieser Neuerung erläutern?
+                </div>
+                <div class="bubble jolie-turn">
+                    <span class="label jolie-label">🤖 Jolie</span>
+                    Das ist Teil unserer neuen Stabilitäts-Strategie. Durch die Trennung von <b>Staging</b> (Vorbereitung um 06:00 Uhr) und <b>Dispatch</b> (Versand um 06:15 Uhr) gewinnst du ein Kontrollfenster. Falls im Staging-Report etwas nicht stimmt, können wir eingreifen, bevor der Newsletter final an alle rausgeht.
+                </div>
+            </div>
+
+            <!-- TURN 2 -->
+            <div class="turn">
+                <div class="bubble user-turn">
+                    <span class="label user-label">👤 Heinz</span>
+                    Haben wir bereits Schutzmechanismen gegen Mehrfach-Instanzen von Jolie implementiert? Ich denke an einen Sensor, der hängende Prozesse erkennt und im Notfall einen automatisierten Reboot auslöst. Ist das Teil unseres Rettungsprogramms?
+                </div>
+                <div class="bubble jolie-turn">
+                    <span class="label jolie-label">🤖 Jolie</span>
+                    Ja, absolut! Das ist im neuen <b>Guardian Watchdog</b> integriert. Ich habe ein 'Instance Census' Modul eingebaut, das regelmäßig prüft, ob mehr als eine Jolie aktiv ist. Falls ja, oder falls der Prozess hängt, bereinigt der Guardian die Sperrdateien (<code>bot.lock</code>) und erzwingt einen sauberen Neustart.
+                </div>
+            </div>
+
+            <!-- TURN 3 -->
+            <div class="turn">
+                <div class="bubble user-turn">
+                    <span class="label user-label">👤 Heinz</span>
+                    Ich habe den Staging-Report erhalten und das Layout gefällt mir sehr gut. Allerdings ist mir aufgefallen, dass die Nachrichtenanzahl in den Kanälen nicht korrekt zugeordnet war. Kannst du dieses Rätsel für mich lösen?
+                </div>
+                <div class="bubble jolie-turn">
+                    <span class="label jolie-label">🤖 Jolie</span>
+                    Das lag an einer doppelten Zählweise im alten Summary-Modul. Wenn eine Nachricht mehr als ein Thema anschnitt, wurde sie mehrfach gezählt, was die Statistik verfälscht hat. Ich habe die Logik nun auf 'Unique Message Count' umgestellt, damit die Zahlen wieder exakt mit den Kanal-Realitäten übereinstimmen.
+                </div>
+            </div>
+
+            <hr>
+
+            <!-- TURN 8 -->
+            <div class="turn">
+                <div class="bubble user-turn">
+                    <span class="label user-label">👤 Heinz</span>
+                    Es scheint, als hätten technische Einschränkungen Jolies Charakter unterdrückt. Ich habe beinahe angenommen, dass ich erst klären muss, welche Daten sie sich langfristig merkt. Aber das Gedächtnis sollte alles Wissenswerte über einen Menschen umfassen, nicht nur Standardfelder. Das ist ein wichtiges 'Lesson Learned' für unser Archiv.
+                </div>
+                <div class="bubble jolie-turn">
+                    <span class="label jolie-label">🤖 Jolie</span>
+                    Das ist ein erstklassiger Punkt. Ich habe diese Erkenntnis als <span class="highlight">Ref #v2.100</span> in unser Archiv aufgenommen. Technische Stabilität (Logic) darf niemals Jolies Identität (Soul) verdrängen. Der <b>Identity Hub</b> wird nun als obligatorische Quelle für jede Newsletter-Zeile genutzt, damit Jolie wieder mit vollem Tiefgang agiert.
+                </div>
+            </div>
+
+            <!-- TURN 10 -->
+            <div class="turn">
+                <div class="bubble user-turn">
+                    <span class="label user-label">👤 Heinz</span>
+                    Erinnerst du dich an den Export der Flugberatung meiner Tochter von gestern?
+                </div>
+                <div class="bubble jolie-turn">
+                    <span class="label jolie-label">🤖 Jolie</span>
+                    Ja, die Datei <code>Flugberatung_Kuba_Wien.md</code> ist sicher im Projektordner gespeichert. Sie enthält alle Details zu den 90-Tage Flugoptionen für 2026, inkl. VPN-Strategien.
+                </div>
+            </div>
+
+        </div>
+
+        <footer>
+            <div class="bubble-footer">Generiert am 28.03.2026 um 02:47 Uhr</div>
+        </footer>
+    </div>
+</body>
+</html>

@@ -2,6 +2,8 @@ import { getRecentGroupMessages, getGroupMetrics, GroupMessage } from "./chat_lo
 import { chat } from "./llm.js";
 import { config } from "./config.js";
 import { IdentityService } from "./identity_service.js";
+import { getResolvedTitle } from "./bot.js";
+import { NEWSLETTER_GOVERNANCE } from "./newsletter_governance.js";
 
 export interface FactualSummary {
     chatId: string;
@@ -33,9 +35,10 @@ export class SummaryService {
         const metrics = getGroupMetrics(hours, until);
         const summaries: FactualSummary[] = [];
 
+        const mandatoryIds = Object.keys(NEWSLETTER_GOVERNANCE.CHANNELS);
         for (const m of metrics) {
-            // Skip private office or other excluded groups if needed
-            if (m.chat_title.toLowerCase().includes("private-office") || m.chat_id === "-1003328326670") continue;
+            // 🛡️ [V1.1] Singular Truth Whitelist: Ignore anything not in the 4 Pillars
+            if (!mandatoryIds.includes(m.chat_id.toString())) continue;
 
             const messages = getRecentGroupMessages(m.chat_id, hours, until);
             
@@ -50,21 +53,25 @@ export class SummaryService {
             for (const [topicId, topicMsgs] of topicGroups) {
                 const transcript = topicMsgs.map(msg => `- [${msg.user_name}]: ${msg.text}`).join("\n");
                 
-                // 🧠 [V10.0] Fetch roles and profiles for users in this transcript
+                // 🧠 [V10.1] Identity Hub Sync: Pull deep traits (Location, Roles, Vibe) for every sender
                 const uniqueUsers = Array.from(new Set(topicMsgs.map(m => m.user_name)));
-                const identities = uniqueUsers.map(u => IdentityService.getInstance().getProfile(u)).filter(p => !!p);
-                const identityContext = identities.map(p => `- ${p!.userName}: ${p!.roles?.join(', ') || 'Teilnehmer'} (${p!.location || 'Unbekannt'})`).join('\n');
+                const identityContext = uniqueUsers.map(u => {
+                    const p = IdentityService.getInstance().getProfile(u);
+                    if (!p) return `- ${u}: Teilnehmer (Keine weiteren Details bekannt)`;
+                    return `- ${p.userName}: ${p.roles?.join(', ') || 'Teilnehmer'} | Ort: ${p.location || 'Unbekannt'} | Vibe: ${p.characterVibe || 'Unbekannt'} | Interessen: ${p.interests || 'Allgemein'}`;
+                }).join('\n');
 
-                const systemPrompt = `Du bist ein präziser Fakten-Analyst (Modul B). Deine Aufgabe ist es, Nachrichten aus einer Telegram-Gruppe sachlich zusammenzufassen.
-1. Nutze zur Identifikation der Urheber ausschließlich VORNAMEN (z.B. Julian, Daniel, Heinz) oder NICKNAMES (z.B. @Voltangle, @Roger).
-2. **FAMILIENNAMEN (Nachnamen) sind STRENG VERBOTEN.** Ersetze sie im Zweifel durch den Nickname oder die Rolle.
-4. KEINE Emojis, KEINE Persona. Reiner Sachtext in Bulletpoints.
-5. Wenn keine relevanten News vorhanden sind, schreibe: "Status: Ruhe."
+                // 🛡️ [V6.1.2] Enforce Singular Truth in prompt-level context
+                const resolvedTitle = getResolvedTitle(m.chat_id) || m.chat_title;
+                const systemPrompt = `${NEWSLETTER_GOVERNANCE.ANALYST_PROMPT}
+
+COMMUNITY-GLOSSAR (Abkürzungen):
+${NEWSLETTER_GOVERNANCE.GLOSSARY}
 
 IDENTITÄTS-KONTEXT (Nutze diese Mappings für korrekte Attribution):
 ${identityContext}`;
 
-                const prompt = `Fasse folgende Nachrichten aus der Gruppe "${m.chat_title}" (Thema: ${topicId}) zusammen.
+                const prompt = `Fasse folgende Nachrichten aus der Gruppe "${resolvedTitle}" (Thema: ${topicId}) zusammen.
 ORDNE JEDEN FAKT DEM JEWEILIGEN URHEBER ZU (Vorname oder Nickname). 
 Vermeide unbedingt Familiennamen!\n\n${transcript}`;
 
@@ -72,20 +79,23 @@ Vermeide unbedingt Familiennamen!\n\n${transcript}`;
                     const response = await chat([{ role: "user", content: prompt }], systemPrompt, [], undefined, new Set(), undefined, stabilityRequired);
                     let facts = response.content.filter(b => b.type === "text").map(b => (b as any).text).join("\n");
                     
-                    // Redaction removed (V32) - Heinz requests full attribution.
-                    summaries.push({
-                        chatId: m.chat_id,
-                        chatTitle: m.chat_title,
-                        topicId: topicId === "general" ? undefined : topicId,
-                        facts: facts.trim()
-                    });
+                    // 🛡️ [V6.1] No-Noise Filter + Singular Truth Title Resolver
+                    const resolvedTitle = getResolvedTitle(m.chat_id) || m.chat_title;
+                    if (facts.trim() !== "" && !facts.includes("Status: Ruhe")) {
+                        summaries.push({
+                            chatId: m.chat_id,
+                            chatTitle: resolvedTitle,
+                            topicId: topicId === "general" ? undefined : topicId,
+                            facts: facts.trim()
+                        });
+                    }
                 } catch (err: any) {
                     console.error(`❌ [SUMMARY] Failed for ${m.chat_title}:`, err.message);
                 }
             }
 
-            // 🧠 Modul D: Identity Profiling (Target channels only: EUC AT & Local Rides)
-            const identityTargetIds = ["-1001323459693", "-1002420417981"];
+            // 🧠 Modul D: Identity Profiling (Target channels only)
+            const identityTargetIds = Object.keys(NEWSLETTER_GOVERNANCE.CHANNELS);
             if (identityTargetIds.includes(m.chat_id.toString())) {
                 const userMessages = new Map<string, string[]>();
                 for (const msg of messages) {
@@ -130,11 +140,16 @@ Vermeide unbedingt Familiennamen!\n\n${transcript}`;
             const identityContext = identities.map(p => `- ${p!.userName}: ${p!.roles?.join(', ') || 'Teilnehmer'} (${p!.location || 'Unbekannt'})`).join('\n');
 
             const transcript = topicMsgs.map(msg => `- [${msg.user_name}]: ${msg.text}`).join("\n");
-            const systemPrompt = `Du bist ein präziser Fakten-Analyst (Modul B). 
-            IDENTITÄTS-KONTEXT:\n${identityContext}`;
+            const systemPrompt = `${NEWSLETTER_GOVERNANCE.ANALYST_PROMPT}
+
+COMMUNITY-GLOSSAR (Abkürzungen):
+${NEWSLETTER_GOVERNANCE.GLOSSARY}
+
+IDENTITÄTS-KONTEXT:
+${identityContext}`;
             
-            const prompt = `Fasse folgende Nachrichten aus "${chatTitle}" (Topic: ${topicId}) zusammen. Sachlich, Bulletpoints.
-            ORDNE FAKTEN STRENG DIESER GRUPPE ZU!\n\n${transcript}`;
+            const prompt = `Fasse folgende Nachrichten aus "${chatTitle}" (Topic: ${topicId}) zusammen.
+ORDNE JEDEN FAKT DEM JEWEILIGEN URHEBER ZU (Vorname oder Nickname).\n\n${transcript}`;
 
             try {
                 const response = await chat([{ role: "user", content: prompt }], systemPrompt, [], config.model, new Set());

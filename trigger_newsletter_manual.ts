@@ -9,9 +9,10 @@ async function runManualNewsletter() {
         // but it should use the existing session string.
         await startClient();
         
-        console.log("📍 [MANUAL TRIGGER] Client should be ready. Executing 'Newsletter' task...");
+        console.log("🚀 [MANUAL TRIGGER] Client ready. Phase 1: Staging (06:00 Anchor)...");
+        await executeScheduledTask("Vorbereitung (Newsletter)", "Vorbereitung (Newsletter)");
         
-        // This is the prompt from the scheduler DB for Task ID 17
+        console.log("🚀 [MANUAL TRIGGER] Phase 2: Dispatch (Newsletter Task)...");
         const prompt = "Generiere den Newsletter basierend auf den Fakten der letzten 24h...";
         await executeScheduledTask(prompt, "Newsletter");
         

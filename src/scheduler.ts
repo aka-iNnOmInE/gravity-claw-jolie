@@ -227,17 +227,8 @@ export function startScheduler(client?: any) {
 
     console.log(`  ✅ Loaded ${loaded} active scheduled tasks.`);
 
-    // 🗞️ Periodic Newsletter Fragment Generation (Every 4 hours)
-    setInterval(async () => {
-        try {
-            const { FragmentService } = await import("./fragment_service.js");
-            const now = new Date();
-            const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000);
-            await FragmentService.getInstance().generateFragment(fourHoursAgo, now);
-        } catch (err: any) {
-            console.error("❌ [SCHEDULER] Periodic fragment generation failed:", err.message);
-        }
-    }, 4 * 60 * 60 * 1000);
+    // 🗞️ [V6.0] Periodic Newsletter Fragment Generation REMOVED (Legacy Echo)
+    // We now generate facts fresh for the newsletter to avoid stale data.
     
     // 🕵️ Nightly Model Scouting (Every day at 03:00 AM)
     // This ensures Jolie always has fresh scoring data to pick the BEST/CHEAPEST models.

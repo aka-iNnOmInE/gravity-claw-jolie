@@ -52,6 +52,14 @@ export class ConsistencyChecker {
                 }
             }
 
+            // Check 4: Physical Redundancy (Echo-Protection V6.0)
+            const legacyFiles = ["src/scripts/newsletter_pipeline.ts", "src/fragment_service.ts", "src/scripts/old_stager.ts"];
+            for (const lf of legacyFiles) {
+                if (fs.existsSync(path.join(process.cwd(), lf))) {
+                    issues.push(`Gouvernance-Bruch: Redundante Logik-Datei '${lf}' gefunden (Echo-Gefahr).`);
+                }
+            }
+
             const status = issues.length === 0 ? "Synchron" : `Divergent (${issues.length} Issues)`;
             emitDashUpdate({ consistencyCheck: status });
             return status;
