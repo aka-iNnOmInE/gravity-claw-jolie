@@ -3,7 +3,7 @@ import { chat } from "./llm.js";
 import { config } from "./config.js";
 import { IdentityService } from "./identity_service.js";
 import { getResolvedTitle } from "./bot.js";
-import { NEWSLETTER_GOVERNANCE } from "./newsletter_governance.js";
+import { NEWSLETTER_GOVERNANCE, getSovereignTitle } from "./newsletter_governance.js";
 
 export interface FactualSummary {
     chatId: string;
@@ -61,8 +61,8 @@ export class SummaryService {
                     return `- ${p.userName}: ${p.roles?.join(', ') || 'Teilnehmer'} | Ort: ${p.location || 'Unbekannt'} | Vibe: ${p.characterVibe || 'Unbekannt'} | Interessen: ${p.interests || 'Allgemein'}`;
                 }).join('\n');
 
-                // 🛡️ [V6.1.2] Enforce Singular Truth in prompt-level context
-                const resolvedTitle = getResolvedTitle(m.chat_id) || m.chat_title;
+                // 🛡️ [V6.2] Enforce Singular Truth: Sanctioned Title Resolution
+                const resolvedTitle = getSovereignTitle(m.chat_id.toString()) || getResolvedTitle(m.chat_id) || m.chat_title;
                 const systemPrompt = `${NEWSLETTER_GOVERNANCE.ANALYST_PROMPT}
 
 COMMUNITY-GLOSSAR (Abkürzungen):
@@ -79,14 +79,36 @@ Vermeide unbedingt Familiennamen!\n\n${transcript}`;
                     const response = await chat([{ role: "user", content: prompt }], systemPrompt, [], undefined, new Set(), undefined, stabilityRequired);
                     let facts = response.content.filter(b => b.type === "text").map(b => (b as any).text).join("\n");
                     
-                    // 🛡️ [V6.1] No-Noise Filter + Singular Truth Title Resolver
-                    const resolvedTitle = getResolvedTitle(m.chat_id) || m.chat_title;
-                    if (facts.trim() !== "" && !facts.includes("Status: Ruhe")) {
+                    // 🛡️ [V6.2] No-Noise Filter + Sovereign Title Resolver
+                    const resolvedTitle = getSovereignTitle(m.chat_id.toString()) || getResolvedTitle(m.chat_id) || m.chat_title;
+                    
+                    // 🧠 [V4.0] Factual Deduplication: Merge similar lines
+                    const factLines = facts.split("\n").map(l => l.trim()).filter(l => l.length > 5);
+                    const uniqueFacts = new Set<string>();
+                    const finalFacts: string[] = [];
+                    
+                    for (const line of factLines) {
+                        const normalized = line.toLowerCase().replace(/[^a-z0-9]/g, "");
+                        let isDuplicate = false;
+                        for (const uf of uniqueFacts) {
+                            // Basic fuzzy check: if 80% overlap or starts with same info
+                            if (normalized.includes(uf) || uf.includes(normalized)) {
+                                isDuplicate = true;
+                                break;
+                            }
+                        }
+                        if (!isDuplicate) {
+                            uniqueFacts.add(normalized);
+                            finalFacts.push(line);
+                        }
+                    }
+
+                    if (finalFacts.length > 0 && !facts.includes("Status: Ruhe")) {
                         summaries.push({
                             chatId: m.chat_id,
                             chatTitle: resolvedTitle,
                             topicId: topicId === "general" ? undefined : topicId,
-                            facts: facts.trim()
+                            facts: finalFacts.join("\n")
                         });
                     }
                 } catch (err: any) {

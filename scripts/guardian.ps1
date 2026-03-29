@@ -22,6 +22,21 @@ function Write-GuardianLog {
     $Entry | Out-File -FilePath $GuardianLog -Append -Encoding UTF8
 }
 
+function Show-Notification {
+    param([string]$Message)
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        $global:notification = New-Object System.Windows.Forms.NotifyIcon
+        $path = (Get-Process -id $pid).Path
+        $global:notification.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+        $global:notification.BalloonTipIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+        $global:notification.BalloonTipText = $Message
+        $global:notification.BalloonTipTitle = "Gravity Claw (Jolie) Guard"
+        $global:notification.Visible = $true
+        $global:notification.ShowBalloonTip(5000)
+    } catch {}
+}
+
 Write-GuardianLog "Sentinel starting... Monitoring Heartbeat and Trace-Activity."
 
 while ($true) {
@@ -98,6 +113,7 @@ while ($true) {
         }
         $Flag | ConvertTo-Json | Out-File -FilePath $RecoveryFlag -Encoding UTF8
 
+        Show-Notification "ALERT: $Reason! Restarting Jolie..."
         Write-GuardianLog "Restarting Jolie..."
         $LastStartTimestamp = [DateTimeOffset]::Now.ToUnixTimeSeconds()
         Start-Process -FilePath "cmd" -ArgumentList "/c npm run dev" -WorkingDirectory $TargetPath -WindowStyle Hidden

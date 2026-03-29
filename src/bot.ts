@@ -102,7 +102,7 @@ export function getResolvedTitle(chatId: string): string {
     return titleCache.get(chatId) || "Unbekannte Gruppe";
 }
 
-export async function startClient(): Promise<void> {
+export async function startClient(auditResult: { success: boolean, results: string[] } | null = null): Promise<void> {
     console.log("  🚀 [START] Jolie is waking up...");
 
     // 2. Connection & Interactive Login
@@ -210,9 +210,7 @@ export async function startClient(): Promise<void> {
             }
         }, 60000); // Check every minute
 
-        // 📡 Proaktiver Test für Heinz
-        const heinzId = 6313804379;
-        await client.sendMessage(heinzId, { message: "📡 **Jolie ist nun vollständig synchronisiert!** Ich bin bereit für deine Sprachnachricht." }).catch(() => null);
+        // 📡 [V6.2] Proaktiver Test entfernt (Konsolidiert in v6.2 Sentinel)
 
     } catch (err: any) {
         console.error("❌ Connection Critical Error:", err.message);
@@ -336,26 +334,39 @@ export async function startClient(): Promise<void> {
     });
 
     const primaryUser = Array.from(config.allowedUserIds)[0];
-    if (primaryUser) {
-        await client.sendMessage(primaryUser, { message: "🛸 Jolie ist nun vollständig synchronisiert und online." }).catch(err => {
-            console.error("❌ Failed to send startup message:", err.message);
-        });
+    const recoveryFlag = "save/recovery_event.json";
+    const isRecovery = fs.existsSync(recoveryFlag);
+
+    if (primaryUser && process.env.BOOT_SILENT !== "true") {
+        let healthSummary = "";
+        if (auditResult) {
+            healthSummary = auditResult.success 
+                ? "✅ **System-Selbsttest:** Alle Datenbanken gesund (3/3 OK)."
+                : `⚠️ **System-Selbsttest:** Probleme erkannt!\n${auditResult.results.filter(r => !r.includes(": OK")).map(r => `  - ${r}`).join("\n")}`;
+        }
+
+        if (isRecovery) {
+            try {
+                const data = JSON.parse(fs.readFileSync(recoveryFlag, "utf-8"));
+                const msg = `🛡️ **Selbstheilung abgeschlossen!**\n\nIch hatte einen Silent-Hang und wurde automatisch neu gestartet.\n\n**Status:**\n- Grund: ${data.reason}\n- Zeit: ${data.timestamp}\n\n${healthSummary}\n\nIch bin jetzt wieder voll einsatzbereit! 🚀✨`;
+                await client.sendMessage(primaryUser, { message: msg }).catch(() => null);
+                fs.unlinkSync(recoveryFlag);
+            } catch (e) {}
+        } else {
+            const msg = `🛸 **Jolie ist nun vollständig synchronisiert und online.**\n\n${healthSummary}`;
+            await client.sendMessage(primaryUser, { message: msg }).catch(() => null);
+        }
+    } else if (process.env.BOOT_SILENT === "true") {
+        console.log("🤫 [BOOT] Silent mode active. Skipping Telegram notification.");
+        if (isRecovery) fs.unlinkSync(recoveryFlag); // Clear flag anyway
     }
 
     console.log("  ✅ [READY] Jolie is online and warm.");
 
     // 🛡️ Phase 20: Recovery Reporting (#SENTINEL)
-    const recoveryFlag = "save/recovery_event.json";
-    if (fs.existsSync(recoveryFlag)) {
+    if (isRecovery && fs.existsSync(recoveryFlag)) {
         try {
             const data = JSON.parse(fs.readFileSync(recoveryFlag, "utf-8"));
-            const msg = `🛡️ **Selbstheilung abgeschlossen!**\n\nIch hatte einen Silent-Hang und wurde vom Guardian automatisch neu gestartet.\n\n**Status:**\n- Grund: ${data.reason}\n- Zeit: ${data.timestamp}\n- Alte PID: ${data.oldPid}\n\nIch bin jetzt wieder voll einsatzbereit! 🚀✨`;
-            
-            const heinzId = Array.from(config.allowedUserIds)[0];
-            if (heinzId) {
-                await client.sendMessage(heinzId, { message: msg }).catch(() => null);
-            }
-            
             emitDashUpdate({ 
                 systemMessage: `Selbstheilung: ${data.reason}`,
                 systemStatus: "Recovered"

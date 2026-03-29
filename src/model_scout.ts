@@ -104,6 +104,9 @@ class ModelScout {
 
             this.updateRating(modelId, benchmark);
             
+            // 🌟 V6.5 Fix: Link scout results to ModelsManager for promotion
+            modelsManager.markAsSuccess(modelId);
+            
             // Sporadic Golden Validation (5% chance)
             if (Math.random() < 0.05) {
                 await this.validateWithGoldenModel(modelId, category, text);

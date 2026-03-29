@@ -184,9 +184,11 @@ class ModelsManager {
             if (excludeIds.has(model.id)) continue;
             if (requireVision && !model.vision) continue;
             
-            // Hard Price Filter
-            if (model.inputPrice !== undefined && model.inputPrice > maxInput) continue;
-            if (model.outputPrice !== undefined && model.outputPrice > maxOutput) continue;
+            // Hard Price Filter (Relaxed if Heinz explicitly requested stability via 'Ja')
+            if (!stabilityRequired) {
+                if (model.inputPrice !== undefined && model.inputPrice > maxInput) continue;
+                if (model.outputPrice !== undefined && model.outputPrice > maxOutput) continue;
+            }
 
             // 🛡️ Operation vs Scouting Protection
             if (!isScouting && model.priority < 75 && (model.inputPrice === 0 || model.id.endsWith(":free"))) {
@@ -413,18 +415,21 @@ class ModelsManager {
             const existingIds = new Set(this.models.map(m => m.id));
 
             for (const m of data.data) {
-                // Focus on :free models OR extremely cheap ones
-                const isFree = m.id.endsWith(":free") || (m.pricing?.prompt === "0" && m.pricing?.completion === "0");
+                // Focus on :free models OR extremely cheap ones (within $0.50 default logic)
+                const inputPrice = m.pricing ? parseFloat(m.pricing.prompt) * 1000000 : 0;
+                const outputPrice = m.pricing ? parseFloat(m.pricing.completion) * 1000000 : 0;
                 
-                if (isFree && !existingIds.has(m.id)) {
+                const isCandidate = m.id.endsWith(":free") || inputPrice <= 1.50; // Respect Heinz's high-end limit
+                
+                if (isCandidate && !existingIds.has(m.id)) {
                     this.models.push({
                         id: m.id,
-                        priority: 5, // Start with low priority for new discoveries
+                        priority: 5,
                         vision: m.architecture?.modality === "multimodal" || m.description?.toLowerCase().includes("vision"),
                         successCount: 0,
                         failCount: 0,
-                        inputPrice: 0,
-                        outputPrice: 0,
+                        inputPrice,
+                        outputPrice,
                         description: m.description
                     });
                     addedCount++;

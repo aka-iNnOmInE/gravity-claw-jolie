@@ -12,6 +12,7 @@ import { getModelQuotas, AG_MODEL_REGISTRY } from "./usage_tracker.js";
 import { getAllTasks } from "./scheduler.js";
 import { diagnostics } from "./diagnostics.js";
 import { canLog } from "./bot.js";
+import { globalUserSettings } from "./settings.js";
 
 export class MaintenanceManager {
     private static instance: MaintenanceManager;
@@ -41,11 +42,15 @@ export class MaintenanceManager {
 
         if (this.isStarted) {
             console.log("  🔄 [MAINTENANCE] Manager re-synced with IO/Channels.");
+            this.fastUpdate().catch(() => {}); // Force refresh for new IO
             return;
         }
         this.isStarted = true;
 
         console.log("  🛠️ [MAINTENANCE] Manager started.");
+        
+        // 🚀 Immediate Pulse for instant session sync
+        this.fastUpdate().catch(err => console.error("❌ [MAINTENANCE] Initial pulse failed:", err));
 
         // 🟢 5s Loop: Fast Dashboard Updates (Credits, Skills, Status)
         setInterval(() => this.fastUpdate(), 5000);
@@ -128,6 +133,7 @@ export class MaintenanceManager {
                 dbStatus,
                 guardianStatus,
                 modelHistory: modelsManager.getModelHistory(),
+                scoutingMatrix: this.getScoutingMatrix(),
                 modelQuotas: (() => {
                     const quotas = getModelQuotas();
                     const merged: any = {};
@@ -226,5 +232,50 @@ export class MaintenanceManager {
 
     public getLastDashData(): any {
         return this.lastDashData;
+    }
+
+    public getScoutingMatrix(): any {
+        const allModels = modelsManager.getAllModels();
+        // Fallback to first user settings if multiple
+        const settings = Object.values(globalUserSettings)[0] || { maxInputPrice: 0.30 };
+        const userLimit = settings.maxInputPrice || 0.30;
+
+        const categories: Array<"overall" | "logic" | "creative"> = ["overall", "logic", "creative"];
+        const tiers: Array<"free" | "cheap" | "limit"> = ["free", "cheap", "limit"];
+
+        const matrix: any = {};
+        
+        categories.forEach(cat => {
+            matrix[cat] = {};
+            tiers.forEach(tier => {
+                const filtered = allModels.filter(m => {
+                    const price = m.inputPrice || 0;
+                    if (tier === "free") return price === 0;
+                    if (tier === "cheap") return price > 0 && price <= 0.05;
+                    if (tier === "limit") return price > 0 && price <= userLimit;
+                    return false;
+                });
+
+                // Helper to get score for sorting
+                const getScoreValue = (m: any) => {
+                    const r = m.ratings;
+                    if (!r) return 0;
+                    if (cat === "logic") return r.logic || 0;
+                    if (cat === "creative") return r.creative || 0;
+                    return ((r.logic || 0) + (r.summarization || 0) + (r.creative || 0)) / 3;
+                };
+
+                // Sort by score
+                filtered.sort((a, b) => getScoreValue(b) - getScoreValue(a));
+
+                matrix[cat][tier] = filtered.slice(0, 3).map(m => ({
+                    id: m.id,
+                    shortName: (m.id.split("/").pop() || m.id).replace(":free", ""),
+                    score: getScoreValue(m)
+                }));
+            });
+        });
+
+        return matrix;
     }
 }

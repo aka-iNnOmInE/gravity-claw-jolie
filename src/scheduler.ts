@@ -5,6 +5,7 @@ import * as path from "path";
 // import { executeScheduledTask } from "./bot.js"; // Removed to break circular dependency
 import { DateTime } from "luxon"; // cron library uses luxon internally
 import { emitDashUpdate } from "./dash-events.js";
+import { globalUserSettings } from "./settings.js";
 
 const SAVE_DIR = path.join(process.cwd(), "save");
 const DB_PATH = path.join(SAVE_DIR, "scheduler.sqlite");
@@ -238,9 +239,12 @@ export function startScheduler(client?: any) {
             const { modelScout } = await import("./model_scout.js");
             const { modelsManager } = await import("./models_manager.js");
             
-            // Re-Scout all free models + our 0.05 budget pearls
+            // 🕵️ Dynamic Budget-Aware Scouting
+            const settings = Object.values(globalUserSettings)[0] || { maxInputPrice: 0.50 };
+            const currentLimit = settings.maxInputPrice || 0.50;
+
             const candidates = modelsManager.getAllModels()
-                .filter((m: any) => m.inputPrice === 0 || (m.inputPrice && m.inputPrice <= 0.05))
+                .filter((m: any) => m.inputPrice === 0 || (m.inputPrice && m.inputPrice <= currentLimit))
                 .map((m: any) => m.id);
 
             for (const modelId of candidates) {

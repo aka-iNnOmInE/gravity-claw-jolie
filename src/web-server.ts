@@ -15,6 +15,7 @@ import { TelegramClient } from "telegram";
 import { diagnostics } from "./diagnostics.js";
 import { getOpenRouterAnalytics } from "./tools/manage-models.js";
 import { activityManager } from "./activity_manager.js";
+import { IntelligenceManager } from "./intelligence_manager.js";
 
 // Helper to load scouting ratings for dashboard
 function loadScoutingRatings(): any {
@@ -40,10 +41,23 @@ export function startWebServer(client: TelegramClient) {
     ioServer = new Server(server);
     const io = ioServer;
 
-    const PORT = 3000;
+    const PORT = Number(process.env.PORT) || 3000;
     const PUBLIC_DIR = path.join(process.cwd(), "public");
     console.log(`\n📂 [WEB] Serving static files from: ${PUBLIC_DIR}`);
     app.use(express.static(PUBLIC_DIR));
+    
+    // 🧠 Intelligence Hub: Serve project documents (RESTRICTED)
+    const auditDir = path.join(process.cwd(), "save", "audit");
+    app.use("/docs/audit", (req, res, next) => {
+        if (req.path.endsWith(".md") || req.path.endsWith(".html")) return next();
+        res.status(403).send("Access Denied");
+    }, express.static(auditDir));
+    
+    app.use("/docs/root", (req, res, next) => {
+        const allowedExtensions = [".md", ".html"];
+        if (allowedExtensions.some(ext => req.path.endsWith(ext))) return next();
+        res.status(403).send("Access Denied");
+    }, express.static(process.cwd()));
     
     // Listen to internal dashboard events and broadcast to web clients
     dashEvents.on("dash_update", (data) => {
@@ -60,6 +74,11 @@ export function startWebServer(client: TelegramClient) {
             return res.status(503).send("Telegram Disconnected");
         }
         res.status(200).send("OK");
+    });
+
+    app.get("/api/dash-status", (req, res) => {
+        const data = MaintenanceManager.getInstance().getLastDashData();
+        res.json(data || { error: "No data yet" });
     });
 
     io.on("connection", (socket) => {
@@ -99,6 +118,11 @@ export function startWebServer(client: TelegramClient) {
         if (lastData) {
             socket.emit("dash_update", lastData);
         }
+
+        // 🧠 Intelligence Hub Sync
+        IntelligenceManager.getInstance().refreshIndex().then(docs => {
+            socket.emit("intel_sync", { docs });
+        });
 
         socket.on("chat_input", async (data: { text: string }) => {
             // 🛡️ Fix #10: Input validation
@@ -173,9 +197,11 @@ export function startWebServer(client: TelegramClient) {
 
         socket.on("set_budget", (data: { input: number; output: number; userId?: number }) => {
             if (data.input < 0 || data.output < 0) return;
-            const uid = data.userId || Object.keys(globalUserSettings)[0] as unknown as number;
-            if (!globalUserSettings[uid]) globalUserSettings[uid] = { ttsEnabled: true };
+            const uid = data.userId || (Object.keys(globalUserSettings)[0] as unknown as number);
             
+            console.log(`💰 [ECONOMY] Setting budget for user ${uid}: $${data.input} / $${data.output}`);
+            
+            if (!globalUserSettings[uid]) globalUserSettings[uid] = { ttsEnabled: true };
             globalUserSettings[uid].maxInputPrice = data.input;
             globalUserSettings[uid].maxOutputPrice = data.output;
             globalUserSettings[uid].budgetLocked = true;
@@ -184,10 +210,18 @@ export function startWebServer(client: TelegramClient) {
             const bestModel = modelsManager.getBestModel({ userId: uid });
             const modelInfo = bestModel ? modelsManager.getModelInfo(bestModel) : null;
             
+            // 🔄 Immediate Sync to all clients
+            io.emit("budget_sync", { 
+                input: data.input, 
+                output: data.output, 
+                budgetLocked: true 
+            });
+
             io.emit("dash_update", {
                 credits: modelsManager.getCredits(),
                 activeModel: bestModel || "None",
-                activeModelPrices: modelInfo ? { input: modelInfo.inputPrice || 0, output: modelInfo.outputPrice || 0 } : { input: 0, output: 0 }
+                activeModelPrices: modelInfo ? { input: modelInfo.inputPrice || 0, output: modelInfo.outputPrice || 0 } : { input: 0, output: 0 },
+                scoutingMatrix: MaintenanceManager.getInstance().getScoutingMatrix()
             });
         });
 
@@ -231,6 +265,17 @@ export function startWebServer(client: TelegramClient) {
     setInterval(() => {
         if (ioServer) ioServer.emit("activity_sync", { data: activityManager.get24hActivity() });
     }, 10 * 60 * 1000);
+
+    server.on("error", (err: any) => {
+        if (err.code === "EADDRINUSE") {
+            console.error(`\n❌ [WEB] FATAL: Port ${PORT} is already in use by another process.`);
+            console.error(`   Ensure all zombie node processes are killed before restarting.`);
+            diagnostics.handleFatalError("web-server-port-conflict", err);
+        } else {
+            console.error("❌ [WEB] Server error:", err);
+            diagnostics.handleFatalError("web-server-error", err);
+        }
+    });
 
     server.listen(PORT, () => {
         console.log(`\n🚀 [WEB] Interface is running at http://localhost:${PORT}`);

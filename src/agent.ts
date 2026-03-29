@@ -102,6 +102,17 @@ export async function runAgent(
     } else if (wantsGroup) {
         systemPrompt += `\n- HINWEIS: Der User möchte, dass du hier im Chat antwortest.`;
     }
+
+    // 🛡️ [BUDGET] Heinz-Negotiation Handler (v6.2)
+    // If the user says "Ja" and the last bot message was a budget negotiation
+    const isAffirmative = normalized === "ja" || normalized === "bitte" || normalized === "ok" || normalized === "okay" || normalized.includes("mach das") || normalized.includes("einverstanden");
+    if (isAffirmative && history.length > 0) {
+        const lastMsg = history[history.length - 1];
+        if (lastMsg.role === "assistant" && typeof lastMsg.content === "string" && lastMsg.content.includes("Budget-Limit erreicht")) {
+            console.log("🎯 [AGENT] Budget-Negotiation approved. Lifting limits for this task pass.");
+            stabilityRequired = true; // Bypasses Sparfuchs "Free-Only" filter
+        }
+    }
     
     const tools = getAllTools();
     const initialModel = modelsManager.getBestModel({ 

@@ -14,17 +14,17 @@ class DiagnosticsManager {
         const dir = path.dirname(DIAG_LOG);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-        // 🛡️ Log Rotation: Archive yesterday's log if it's > 1MB
+        // 🛡️ Log Rotation: Archive yesterday's log if it's > 500KB (Conservative)
         this.rotateLogIfNeeded();
-        // Check for rotation every 6 hours
-        setInterval(() => this.rotateLogIfNeeded(), 6 * 60 * 60 * 1000);
+        // Check for rotation every 1 hour (Conservative)
+        setInterval(() => this.rotateLogIfNeeded(), 1 * 60 * 60 * 1000);
     }
 
     private rotateLogIfNeeded() {
         try {
             if (!fs.existsSync(DIAG_LOG)) return;
             const stats = fs.statSync(DIAG_LOG);
-            if (stats.size < 1 * 1024 * 1024) return; // Only rotate if > 1MB
+            if (stats.size < 500 * 1024) return; // Only rotate if > 500KB
 
             const dateStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
             const archiveDir = path.join(process.cwd(), "save", "logs");
