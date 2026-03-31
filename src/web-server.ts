@@ -256,6 +256,25 @@ export function startWebServer(client: TelegramClient) {
                 socket.emit("error", { message: error.message });
             }
         });
+
+        // 🔧 Layout Persistence
+        socket.on("save_layout", (data: { layout: any }) => {
+            const layoutPath = path.join(process.cwd(), "save", "layout.json");
+            try {
+                fs.writeFileSync(layoutPath, JSON.stringify(data.layout, null, 2));
+                console.log("💾 [LAYOUT] Dashboard arrangement saved to disk.");
+            } catch (e) {
+                console.error("❌ [LAYOUT] Failed to save layout:", e);
+            }
+        });
+
+        const layoutPath = path.join(process.cwd(), "save", "layout.json");
+        if (fs.existsSync(layoutPath)) {
+            try {
+                const layout = JSON.parse(fs.readFileSync(layoutPath, "utf-8"));
+                socket.emit("layout_sync", { layout });
+            } catch (e) { /* ignore */ }
+        }
     });
 
     // 4. Start/Update Maintenance Manager with IO server

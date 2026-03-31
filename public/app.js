@@ -1,19 +1,30 @@
+// --- 📟 Global Debug Console (Final Stand v10.0) ---
+const debugLog = (msg, isErr = false) => {
+    const consoleEl = document.getElementById('debug-console');
+    if (!consoleEl) { console.log(msg); return; }
+    const div = document.createElement('div');
+    if (isErr) div.className = 'err';
+    div.innerText = `[${new Date().toLocaleTimeString()}] ${isErr ? '❌' : 'ℹ️'} ${msg}`;
+    consoleEl.appendChild(div);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+};
+window.onerror = (msg, url, line, col, error) => {
+    debugLog(`${msg} (${line}:${col})`, true);
+    return false;
+};
+window.onunhandledrejection = (e) => {
+    debugLog(`Promise: ${e.reason}`, true);
+};
+
+debugLog("SYSTEM BOOTING...");
+
 const socket = io();
-const LAYOUT_VERSION = "2026.03.29.v5"; // 🚀 High-Density 4-Column Overhaul
+const LAYOUT_VERSION = "2026.03.30.v13"; // 🚀 ZERO-BASE RESET 🚀
 
 // 🛡️ Defensive DOM Accessors
 const getEl = (id) => document.getElementById(id);
-const micBtn = getEl('mic-btn');
-const orbBox = getEl('orb-box');
-const aiDisplay = getEl('ai-display');
-const userDisplay = getEl('user-display');
-const outputBox = getEl('output');
-const connStatus = getEl('conn-status');
-const reportBox = getEl('report-box');
-const reportContent = getEl('report-content');
-const dashTask = getEl('dash-task');
-const dashStatus = getEl('dash-status');
-const dashCheckpoint = getEl('dash-checkpoint');
+let micBtn, orbBox, aiDisplay, userDisplay, outputBox, connStatus, dashTask, dashStatus, dashCheckpoint;
+let chatInput, chatSend, chatLog, intelSearch, budgetBtn, lockBtn, magicToggle, inLimit, outLimit;
 
 let mediaRecorder;
 let audioChunks = [];
@@ -176,20 +187,20 @@ socket.on('dash_update', (data) => {
 
                 Object.entries(data.scoutingMatrix).forEach(([cat, tiers]) => {
                     const sec = document.createElement('div');
-                    sec.style.cssText = 'border-bottom: 1px solid rgba(255,255,255,0.03); padding-bottom: 8px;';
-                    sec.innerHTML = `<div style="font-weight:700; color:var(--accent); font-size:0.6rem; margin-bottom:5px; text-transform:uppercase;">${catMap[cat]||cat}</div>`;
+                    sec.style.cssText = 'border-bottom: 1px solid rgba(255,255,255,0.03); padding-bottom: 12px; margin-bottom: 12px;';
+                    sec.innerHTML = `<div style="font-weight:700; color:var(--accent); font-size:0.8rem; margin-bottom:8px; text-transform:uppercase;">${catMap[cat]||cat}</div>`;
                     const grid = document.createElement('div');
-                    grid.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;';
+                    grid.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;';
                     
                     Object.entries(tiers).forEach(([tier, models]) => {
                         const col = document.createElement('div');
                         const cfg = tierCfg[tier] || { label: tier, color: '#fff' };
-                        col.innerHTML = `<div style="font-size:0.5rem; color:${cfg.color}; margin-bottom:3px; opacity:0.6;">${cfg.label}</div>`;
+                        col.innerHTML = `<div style="font-size:0.7rem; color:${cfg.color}; margin-bottom:6px; opacity:0.6; font-weight:600;">${cfg.label.toUpperCase()}</div>`;
                         models.forEach((m, idx) => {
                             const name = m.modelId.split('/').pop().replace(':free','');
                             const item = document.createElement('div');
-                            item.style.cssText = `padding: 4px; background: rgba(255,255,255,${idx===0?'0.08':'0.02'}); border-radius: 6px; margin-bottom: 2px; border-left: 2px solid ${idx===0?cfg.color:'transparent'};`;
-                            item.innerHTML = `<div style="font-weight:700; font-size:0.7rem; color:#fff; overflow:hidden; text-overflow:ellipsis;">${name}</div><div style="font-size:0.45rem; opacity:0.6;">$${m.price.toFixed(4)}</div>`;
+                            item.style.cssText = `padding: 8px; background: rgba(255,255,255,${idx===0?'0.08':'0.02'}); border-radius: 8px; margin-bottom: 4px; border-left: 3px solid ${idx===0?cfg.color:'transparent'};`;
+                            item.innerHTML = `<div style="font-weight:700; font-size:0.9rem; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${name}</div><div style="font-size:0.65rem; opacity:0.6; font-family:monospace;">$${m.price.toFixed(4)}</div>`;
                             col.appendChild(item);
                         });
                         grid.appendChild(col);
@@ -209,10 +220,10 @@ socket.on('dash_update', (data) => {
                 grid.innerHTML = '';
                 Object.entries(data.modelQuotas).forEach(([k, q]) => {
                     const row = document.createElement('div');
-                    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:4px 8px; background:rgba(0,0,0,0.1); border-radius:8px; margin-bottom:2px;';
+                    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:rgba(0,0,0,0.1); border-radius:8px; margin-bottom:4px;';
                     let dots = '';
-                    for (let i=1; i<=5; i++) dots += `<span style="width:5px; height:5px; border-radius:50%; background:${i<=q.bars?'var(--accent)':'rgba(255,255,255,0.05)'}; margin-left:2px;"></span>`;
-                    row.innerHTML = `<span style="font-size:0.6rem;">${q.label.split(' ').pop()}</span><span style="display:flex;">${dots}</span>`;
+                    for (let i=1; i<=10; i++) dots += `<span style="width:6px; height:6px; border-radius:50%; background:${i<=q.bars?'var(--accent)':'rgba(255,255,255,0.05)'}; margin-left:3px;"></span>`;
+                    row.innerHTML = `<span style="font-size:0.8rem; font-weight:600;">${q.label.split(' ').pop()}</span><span style="display:flex;">${dots}</span>`;
                     grid.appendChild(row);
                 });
             }
@@ -223,9 +234,9 @@ socket.on('dash_update', (data) => {
             const list = getEl('skills-list');
             if (list) {
                 list.innerHTML = '';
-                data.skills.slice(0, 12).forEach(s => {
+                data.skills.slice(0, 16).forEach(s => {
                     const div = document.createElement('div');
-                    div.style.cssText = 'font-size:0.6rem; padding:3px 6px; background:rgba(255,255,255,0.03); border-radius:4px; text-align:center;';
+                    div.style.cssText = 'font-size:0.8rem; padding:6px 10px; font-weight:500; background:rgba(255,255,255,0.03); border-radius:6px; text-align:center; color:var(--text-dim); border:1px solid rgba(255,255,255,0.05);';
                     div.innerText = s;
                     list.appendChild(div);
                 });
@@ -250,82 +261,18 @@ socket.on('agent_response', (data) => {
     appendChatMessage({ role: 'assistant', text: data.text, timestamp: Date.now() });
 });
 
-// --- 🗨️ Chat Implementation ---
-const chatInput = getEl('chat-input');
-const chatSend = getEl('chat-send');
-const chatLog = getEl('chat-log');
-
+// --- 🗨️ Chat Implementation (Events moved to initUI) ---
 const appendChatMessage = (msg) => {
     if (!chatLog) return;
-    const div = document.createElement('div');
     const isAi = msg.role === 'assistant';
+    const div = document.createElement('div');
     div.className = `chat-bubble ${isAi ? 'bubble-ai' : 'bubble-user'}`;
     div.innerText = msg.text;
     chatLog.appendChild(div);
     chatLog.scrollTop = chatLog.scrollHeight;
 };
 
-if (chatSend && chatInput) {
-    const send = () => {
-        const text = chatInput.value.trim();
-        if (text) {
-            socket.emit('chat_input', { text });
-            appendChatMessage({ role: 'user', text, timestamp: Date.now() });
-            chatInput.value = '';
-            if (aiDisplay) aiDisplay.innerText = 'Jolie überlegt...';
-            if (orbBox) orbBox.classList.add('thinking');
-        }
-    };
-    chatSend.onclick = send;
-    chatInput.onkeydown = (e) => { if (e.key === 'Enter') send(); };
-}
-
-// --- 🎙️ Voice Hub (Push-to-Talk) ---
-if (micBtn) {
-    const startRecording = async () => {
-        if (isRecording) return;
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            mediaRecorder = new MediaRecorder(stream);
-            audioChunks = [];
-            mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
-            mediaRecorder.onstop = async () => {
-                const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-                const reader = new FileReader();
-                reader.readAsDataURL(audioBlob);
-                reader.onloadend = () => {
-                    const base64Audio = reader.result.split(',')[1];
-                    socket.emit('voice_input', { audio: base64Audio, format: 'webm' });
-                };
-            };
-            mediaRecorder.start();
-            isRecording = true;
-            if (orbBox) orbBox.classList.add('listening');
-            if (micBtn) micBtn.classList.add('listening');
-            if (aiDisplay) aiDisplay.innerText = 'Ich höre zu... (Halten zum Sprechen)';
-        } catch (e) { 
-            console.error("Mic error:", e); 
-            if (aiDisplay) aiDisplay.innerText = 'Mikrofon-Fehler! (Berechtigung prüfen)';
-        }
-    };
-
-    const stopRecording = () => {
-        if (!isRecording) return;
-        mediaRecorder.stop();
-        isRecording = false;
-        if (orbBox) orbBox.classList.remove('listening');
-        if (micBtn) micBtn.classList.remove('listening');
-        if (aiDisplay) aiDisplay.innerText = 'Verarbeite Stimme...';
-    };
-
-    micBtn.onmousedown = (e) => { e.preventDefault(); startRecording(); };
-    micBtn.onmouseup = (e) => { e.preventDefault(); stopRecording(); };
-    micBtn.onmouseleave = (e) => { if (isRecording) stopRecording(); };
-    
-    // Touch support
-    micBtn.ontouchstart = (e) => { e.preventDefault(); startRecording(); };
-    micBtn.ontouchend = (e) => { e.preventDefault(); stopRecording(); };
-}
+// --- 🎙️ Voice Hub (Events moved to initUI) ---
 
 // --- 📉 Activity Chart ---
 function renderActivity(data) {
@@ -421,67 +368,212 @@ function renderIntelDocs(docs) {
     });
 }
 
-const intelSearch = getEl('intel-search');
-if (intelSearch) {
-    intelSearch.oninput = (e) => {
-        const term = e.target.value.toLowerCase();
-        const filtered = allDocs.filter(d => 
-            d.title.toLowerCase().includes(term) || 
-            d.category.toLowerCase().includes(term) ||
-            d.filename.toLowerCase().includes(term)
-        );
-        renderIntelDocs(filtered);
-    };
-}
-
 // --- MAP VIEW IDS ---
 const views = ['dash-ops', 'dash-infra', 'intel', 'security', 'audits'];
-const navItems = views.map(v => getEl(`nav-${v}`));
-const viewContainers = views.map(v => getEl(`view-${v}`));
-const topTitle = getEl('top-title');
+let navItems = [];
+let viewContainers = [];
+let topTitle;
+
+function initUI() {
+    console.log("🦾 Initializing UI Elements...");
+    micBtn = getEl('mic-btn');
+    orbBox = getEl('orb-box');
+    aiDisplay = getEl('ai-display');
+    userDisplay = getEl('user-display');
+    outputBox = getEl('output');
+    connStatus = getEl('conn-status');
+    dashTask = getEl('dash-task');
+    dashStatus = getEl('dash-status');
+    dashCheckpoint = getEl('dash-checkpoint');
+    chatInput = getEl('chat-input');
+    chatSend = getEl('chat-send');
+    chatLog = getEl('chat-log');
+    intelSearch = getEl('intel-search');
+    budgetBtn = getEl('update-budget');
+    lockBtn = getEl('btn-toggle-lock');
+    magicToggle = getEl('magic-mode-toggle');
+    inLimit = getEl('max-input-price');
+    outLimit = getEl('max-output-price');
+
+    navItems = views.map(v => getEl(`nav-${v}`));
+    viewContainers = views.map(v => getEl(`view-${v}`));
+    topTitle = getEl('top-title');
+
+    const wrapper = document.querySelector('.wrapper');
+    if (wrapper) {
+        const rect = wrapper.getBoundingClientRect();
+        debugLog(`Audit: Wrapper Size ${Math.round(rect.width)}x${Math.round(rect.height)}`);
+        const style = window.getComputedStyle(wrapper);
+        debugLog(`Audit: Wrapper Display: ${style.display} / Visibility: ${style.visibility}`);
+    }
+
+    const widgetCount = document.querySelectorAll('.grid-stack-item').length;
+    debugLog(`DOM Audit: Found ${widgetCount} widgets.`);
+    debugLog(`DOM Audit: Found ${viewContainers.filter(c => !!c).length} active views.`);
+
+    // 🗨️ Attach Chat events
+    if (chatSend && chatInput) {
+        const send = () => {
+            const text = chatInput.value.trim();
+            if (text) {
+                socket.emit('chat_input', { text });
+                appendChatMessage({ role: 'user', text, timestamp: Date.now() });
+                chatInput.value = '';
+                if (aiDisplay) aiDisplay.innerText = 'Jolie überlegt...';
+                if (orbBox) orbBox.classList.add('thinking');
+            }
+        };
+        chatSend.onclick = send;
+        chatInput.onkeydown = (e) => { if (e.key === 'Enter') send(); };
+    }
+
+    // 🎙️ Attach Voice events
+    if (micBtn) {
+        const startRecording = async () => {
+            if (isRecording) return;
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+                mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+                mediaRecorder.onstop = async () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const reader = new FileReader();
+                    reader.readAsDataURL(audioBlob);
+                    reader.onloadend = () => {
+                        const base64Audio = reader.result.split(',')[1];
+                        socket.emit('voice_input', { audio: base64Audio, format: 'webm' });
+                    };
+                };
+                mediaRecorder.start();
+                isRecording = true;
+                if (orbBox) orbBox.classList.add('listening');
+                micBtn.classList.add('listening');
+                if (aiDisplay) aiDisplay.innerText = 'Ich höre zu... (Halten zum Sprechen)';
+            } catch (e) { 
+                console.error("Mic error:", e); 
+                if (aiDisplay) aiDisplay.innerText = 'Mikrofon-Fehler!';
+            }
+        };
+        const stopRecording = () => {
+            if (!isRecording) return;
+            mediaRecorder.stop();
+            isRecording = false;
+            if (orbBox) orbBox.classList.remove('listening');
+            micBtn.classList.remove('listening');
+            if (aiDisplay) aiDisplay.innerText = 'Verarbeite Stimme...';
+        };
+        micBtn.onmousedown = (e) => { e.preventDefault(); startRecording(); };
+        micBtn.onmouseup = (e) => { e.preventDefault(); stopRecording(); };
+        micBtn.onmouseleave = (e) => { if (isRecording) stopRecording(); };
+        micBtn.ontouchstart = (e) => { e.preventDefault(); startRecording(); };
+        micBtn.ontouchend = (e) => { e.preventDefault(); stopRecording(); };
+    }
+
+    // 🔌 Intelligence Hub events
+    if (intelSearch) {
+        intelSearch.oninput = (e) => {
+            const term = e.target.value.toLowerCase();
+            const filtered = allDocs.filter(d => 
+                d.title.toLowerCase().includes(term) || 
+                d.category.toLowerCase().includes(term) ||
+                d.filename.toLowerCase().includes(term)
+            );
+            renderIntelDocs(filtered);
+        };
+    }
+
+    // 💰 Budget Actions
+    if (budgetBtn) {
+        budgetBtn.onclick = () => {
+            const input = parseFloat(inLimit.value);
+            const output = parseFloat(outLimit.value);
+            if (!isNaN(input) && !isNaN(output)) {
+                socket.emit('set_budget', { input, output });
+                budgetBtn.innerText = '✅ SAVED';
+                budgetBtn.style.background = 'var(--success)';
+                setTimeout(() => { 
+                    budgetBtn.innerText = 'SAVE BUDGET'; 
+                    budgetBtn.style.background = '';
+                }, 2000);
+            }
+        };
+    }
+
+    // 🗺️ Navigation Handlers
+    views.forEach(v => {
+        const nav = getEl(`nav-${v}`);
+        if (nav) nav.onclick = (e) => { e.preventDefault(); showView(v); };
+    });
+
+    const dashParent = getEl('nav-dashboard');
+    if (dashParent) {
+        dashParent.onclick = (e) => {
+            e.preventDefault();
+            const last = localStorage.getItem('gravity_claw_active_view') || 'dash-ops';
+            showView(last.startsWith('dash-') ? last : 'dash-ops');
+        };
+    }
+}
 
 function showView(viewName) {
+    if (!views.includes(viewName)) {
+        console.warn(`🚨 Unknown view "${viewName}". Defaulting to "dash-ops"...`);
+        viewName = 'dash-ops';
+    }
+
     views.forEach((v, idx) => {
-        if (viewContainers[idx]) viewContainers[idx].style.display = (v === viewName) ? 'block' : 'none';
+        if (viewContainers[idx]) {
+            viewContainers[idx].style.display = (v === viewName) ? 'block' : 'none';
+            if (v === viewName) debugLog(`View Active: [view-${v}] -> display: block`);
+        }
         if (navItems[idx]) {
             if (v === viewName) navItems[idx].classList.add('active');
             else navItems[idx].classList.remove('active');
         }
     });
 
+    // 🔄 Sync GridStack with visibility (with small delay for width calculation)
+    setTimeout(() => {
+        try {
+            const activeGrid = (viewName === 'dash-ops') ? gridOps : (viewName === 'dash-infra' ? gridInfra : null);
+            if (activeGrid) {
+                activeGrid.onParentResize(); // Official v10 method
+                activeGrid.setStatic(!isEditMode);
+            }
+        } catch (e) {
+            console.warn("⚠️ [GS] View sync notice:", e.message);
+        }
+    }, 100);
+
     // Handle Dashboard Parent Active State
-    const navDash = getEl('nav-dashboard');
-    if (navDash) {
-        if (viewName.startsWith('dash-')) navDash.classList.add('active');
-        else navDash.classList.remove('active');
+    const dashParent = getEl('nav-dashboard');
+    if (dashParent) {
+        if (viewName.startsWith('dash-')) dashParent.classList.add('active');
+        else dashParent.classList.remove('active');
     }
 
     if (topTitle) {
         const titleMap = {
-            'dash-ops': '📊 Operations',
+            'dash-ops': '🚀 Operations',
             'dash-infra': '⚙️ Infrastructure',
             'intel': '🧠 Intelligence Hub',
             'security': '🛡️ Security',
             'audits': '📋 Audits'
         };
-        topTitle.innerText = titleMap[viewName] || viewName.toUpperCase();
+        topTitle.innerText = titleMap[viewName] || 'Dashboard';
     }
     
     if (viewName === 'audits') renderAuditDocs();
+
+    // 💾 Persist View Selection
+    localStorage.setItem('gravity_claw_active_view', viewName);
 }
 
-// Special handle for Dashboard Parent Click
-const navDash = getEl('nav-dashboard');
-if (navDash) {
-    navDash.onclick = (e) => {
-        e.preventDefault();
-        showView('dash-ops'); // Default to Ops
-    };
-}
 
-views.forEach(v => {
-    const nav = getEl(`nav-${v}`);
-    if (nav) nav.onclick = (e) => { e.preventDefault(); showView(v); };
+// 🚀 Initialize View from Persistence
+document.addEventListener('DOMContentLoaded', () => {
+    // Moved to layout manager initialization below
 });
 
 function renderAuditDocs() {
@@ -511,41 +603,7 @@ function renderAuditDocs() {
     });
 }
 
-// --- 💰 Budget Actions & Sync ---
-const budgetBtn = getEl('update-budget');
-const lockBtn = getEl('btn-toggle-lock');
-const magicToggle = getEl('magic-mode-toggle');
-const inLimit = getEl('max-input-price');
-const outLimit = getEl('max-output-price');
-
-if (budgetBtn) {
-    budgetBtn.onclick = () => {
-        const input = parseFloat(inLimit.value);
-        const output = parseFloat(outLimit.value);
-        if (!isNaN(input) && !isNaN(output)) {
-            socket.emit('set_budget', { input, output });
-            budgetBtn.innerText = '✅ SAVED';
-            budgetBtn.style.background = 'var(--success)';
-            setTimeout(() => { 
-                budgetBtn.innerText = 'SAVE BUDGET'; 
-                budgetBtn.style.background = '';
-            }, 2000);
-        }
-    };
-}
-
-if (lockBtn) {
-    lockBtn.onclick = () => {
-        const isLocked = lockBtn.classList.contains('active');
-        socket.emit('toggle_budget_lock', { locked: !isLocked });
-    };
-}
-
-if (magicToggle) {
-    magicToggle.onchange = (e) => {
-        socket.emit('toggle_magic_mode', { enabled: e.target.checked });
-    };
-}
+// --- 💰 Budget Actions & Sync (Listeners moved to initUI) ---
 
 socket.on('budget_sync', (data) => {
     if (inLimit && data.input !== undefined) inLimit.value = data.input;
@@ -568,4 +626,221 @@ socket.on('budget_sync', (data) => {
             lockBtn.style.borderColor = '';
         }
     }
+});
+// --- 🛠️ Dashboard Layout Manager (v8.0 Gridstack) ---
+let isEditMode = false;
+let gridOps, gridInfra;
+
+function applyLayout(grid, layoutData) {
+    if (!grid || !layoutData || !Array.isArray(layoutData)) return;
+    console.log("🧩 Applying Non-Destructive Layout...");
+    layoutData.forEach(item => {
+        if (!item.id) return;
+        const el = document.querySelector(`.grid-stack-item[gs-id="${item.id}"]`);
+        if (el) {
+            grid.update(el, { x: item.x, y: item.y, w: item.w, h: item.h });
+        }
+    });
+}
+
+function initLayout() {
+    try {
+        if (typeof GridStack === 'undefined') {
+            console.error("❌ [GS] GridStack library not found! Dashboard will remain static.");
+            debugLog("GridStack Missing", true);
+            return;
+        }
+        if (gridOps || gridInfra) {
+            debugLog("Layout already active");
+            return; 
+        }
+        
+        debugLog("Initializing Dynamic Layout Engine (v10.3)...");
+        const statusEl = document.getElementById('grid-status');
+        
+        // One-time safety cleanup for the new robust engine
+        if (!localStorage.getItem('gravity_claw_robust_v3')) {
+            localStorage.removeItem('gravity_claw_layout_v8');
+            localStorage.setItem('gravity_claw_robust_v3', 'DONE');
+            debugLog("Clean Layout State [FORCED]");
+        }
+
+        const gsConfig = {
+            column: 8,
+            cellHeight: 80,
+            margin: 12,
+            staticGrid: true, 
+            float: true,
+            handle: '.widget-header', 
+            resizable: { handles: 'e,s,se' }, 
+            alwaysShowResizeHandle: true
+        };
+
+        const opsContainer = document.querySelector('#grid-ops');
+        const infraContainer = document.querySelector('#grid-infra');
+
+        if (opsContainer) {
+            gridOps = GridStack.init(gsConfig, opsContainer);
+            debugLog("Ops Grid [OK]");
+        } else {
+            console.warn("⚠️ [GS] Container #grid-ops not found.");
+        }
+
+        if (infraContainer) {
+            gridInfra = GridStack.init(gsConfig, infraContainer);
+            debugLog("Infra Grid [OK]");
+        } else {
+            console.warn("⚠️ [GS] Container #grid-infra not found.");
+        }
+        
+        if (statusEl) {
+            statusEl.innerHTML = "[GS READY]";
+            statusEl.style.color = "var(--accent)";
+        }
+
+        // Apply saved positions safely
+        const local = localStorage.getItem('gravity_claw_layout_v8');
+        if (local) {
+            try {
+                const layout = JSON.parse(local);
+                if (layout.ops && gridOps) applyLayout(gridOps, layout.ops);
+                if (layout.infra && gridInfra) applyLayout(gridInfra, layout.infra);
+                debugLog("Positions Restored");
+            } catch (e) { debugLog("Restore Fail: " + e.message, true); }
+        }
+    } catch (e) {
+        console.error("❌ [GS] Init Exception:", e);
+        debugLog(`Init Error: ${e.message}`, true);
+        const statusEl = getEl('grid-status');
+        if (statusEl) statusEl.innerHTML = "[GS FAILED]";
+    }
+}
+
+function toggleEditMode() {
+    if (!gridOps) {
+        initLayout(); // Lazy init on first edit
+    }
+    
+    isEditMode = !isEditMode;
+    const btnEdit = getEl('btn-edit-layout');
+    const btnSave = getEl('btn-save-layout');
+    
+    if (gridOps) {
+        try {
+            gridOps.setStatic(!isEditMode);
+            gridOps.enableMove(isEditMode);
+            gridOps.enableResize(isEditMode);
+            gridOps.getGridItems().forEach(el => {
+                if (isEditMode) el.classList.add('editing');
+                else el.classList.remove('editing');
+            });
+        } catch (e) { console.error("❌ gridOps toggle failed", e); }
+    }
+    if (gridInfra) {
+        try {
+            gridInfra.setStatic(!isEditMode);
+            gridInfra.enableMove(isEditMode);
+            gridInfra.enableResize(isEditMode);
+            gridInfra.getGridItems().forEach(el => {
+                if (isEditMode) el.classList.add('editing');
+                else el.classList.remove('editing');
+            });
+        } catch (e) { console.error("❌ gridInfra toggle failed", e); }
+    }
+    console.log(`🛠️ [GS] Edit Mode: ${isEditMode} (v0311-FINAL-REPAIR-v2)`);
+
+    document.body.classList.toggle('drag-enabled', isEditMode);
+
+    document.querySelectorAll('.grid-stack-item').forEach(item => {
+        if (isEditMode) item.classList.add('editing');
+        else item.classList.remove('editing');
+    });
+
+    if (btnEdit) {
+        btnEdit.innerText = isEditMode ? '❌ CANCEL' : '🔧 EDIT';
+        btnEdit.style.borderColor = isEditMode ? 'var(--danger)' : 'var(--accent)';
+        btnEdit.style.color = isEditMode ? 'var(--danger)' : 'var(--accent)';
+    }
+    if (btnSave) btnSave.style.display = isEditMode ? 'inline-block' : 'none';
+}
+
+const btnEdit = getEl('btn-edit-layout');
+if (btnEdit) btnEdit.onclick = toggleEditMode;
+
+const btnSave = getEl('btn-save-layout');
+if (btnSave) {
+    btnSave.onclick = () => {
+        const layout = {
+            ops: gridOps.save(false), // save without content
+            infra: gridInfra.save(false)
+        };
+        localStorage.setItem('gravity_claw_layout_v8', JSON.stringify(layout));
+        socket.emit('save_layout', { layout }); 
+        
+        btnSave.innerText = '✅ SAVED';
+        setTimeout(() => {
+            btnSave.innerText = '💾 SAVE LAYOUT';
+            toggleEditMode();
+        }, 1000);
+    };
+}
+
+socket.on('layout_sync', (data) => {
+    console.log("📥 [LAYOUT] Received sync:", data);
+    if (data.layout) {
+        try {
+            if (data.layout.ops && Array.isArray(data.layout.ops) && data.layout.ops.length > 0 && gridOps) {
+                if (data.layout.ops[0].x !== undefined) {
+                    applyLayout(gridOps, data.layout.ops);
+                }
+            }
+            if (data.layout.infra && Array.isArray(data.layout.infra) && data.layout.infra.length > 0 && gridInfra) {
+                if (data.layout.infra[0].x !== undefined) {
+                    applyLayout(gridInfra, data.layout.infra);
+                }
+            }
+        } catch (e) {
+            console.error("❌ Layout Update Error:", e);
+        }
+    }
+});
+
+// 🚀 Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    initUI(); // Initialize DOM references first
+    
+    // Check for version migration
+    const lastVer = localStorage.getItem('gravity_claw_layout_ver');
+    if (lastVer !== LAYOUT_VERSION) {
+        console.warn("🚨 Old version detected. Clearing storage...");
+        localStorage.removeItem('gravity_claw_layout_v8');
+        localStorage.setItem('gravity_claw_layout_ver', LAYOUT_VERSION);
+    }
+
+    // Restore view (without GridStack init yet)
+    let savedView = localStorage.getItem('gravity_claw_active_view');
+    
+    // Safety Force Reset (Sanitize)
+    if (!savedView || !views.includes(savedView)) {
+        console.warn("🔄 Invalid or missing view. Resetting to dash-ops.");
+        savedView = 'dash-ops';
+    }
+    
+    debugLog("UI Ready. Active View: " + savedView);
+    showView(savedView);
+
+    // 🚀 Soft-Startup for Gridstack (500ms delay to allow CSS-First layout to settle)
+    setTimeout(() => {
+        debugLog("Starting Background Layout Engine...");
+        initLayout();
+    }, 500);
+
+    const statusEl = getEl('grid-status');
+    if (statusEl) {
+        statusEl.innerHTML = "[STATIC MODE]";
+        statusEl.style.color = "var(--text-dim)";
+    }
+
+    // Final Safety resize
+    setTimeout(() => { window.dispatchEvent(new Event('resize')); }, 300);
 });

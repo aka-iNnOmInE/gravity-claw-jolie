@@ -269,8 +269,8 @@ export class MaintenanceManager {
                 filtered.sort((a, b) => getScoreValue(b) - getScoreValue(a));
 
                 matrix[cat][tier] = filtered.slice(0, 3).map(m => ({
-                    id: m.id,
-                    shortName: (m.id.split("/").pop() || m.id).replace(":free", ""),
+                    modelId: m.id,
+                    price: m.inputPrice || 0,
                     score: getScoreValue(m)
                 }));
             });
