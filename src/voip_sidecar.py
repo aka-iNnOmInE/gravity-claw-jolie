@@ -5,53 +5,69 @@ import traceback
 import json
 import base64
 import struct
+import tempfile
+import wave
+import numpy as np
 from pyrogram import Client
 from pytgcalls import GroupCallFactory
+from pytgcalls.types import GroupCallRaw
+from faster_whisper import WhisperModel
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# 🧠 Transcription Factory (Local STT)
+STT_MODEL_SIZE = os.getenv("STT_MODEL_SIZE", "tiny")
+stt_model = WhisperModel(STT_MODEL_SIZE, device="cpu", compute_type="int8")
 
 def log(msg):
     with open("save/sidecar.log", "a", encoding="utf-8") as f:
         f.write(f"[{asyncio.get_event_loop().time()}] {msg}\n")
 
+# 🎙️ Audio Buffers (per user_id)
+user_buffers = {}
+BUFFER_LIMIT = 48000 * 2 * 10 # 10 seconds of raw PCM @ 48kHz
+TRANSCRIPTION_INTERVAL = 3.0 # seconds
+
 def convert_session(session_str, user_id):
     """ Converts GramJS/Telethon string to Pyrogram 2.0 format """
     try:
-        # GramJS strings use standard base64 and have a '1' prefix
         if session_str.startswith("1"):
             session_str = session_str[1:]
-            
         data = base64.b64decode(session_str + '=' * (len(session_str) % 4))
-        log(f"[SIDECAR] Decoded Data Len: {len(data)}")
-        
-        # Determine DC ID based on GramJS version
-        # v1: [version (1 byte)][dc_id (1 byte)]...
-        # v4: [dc_id (1 byte)][ip_len (1 byte)]...
-        if len(data) > 270: # Likely v1 or v4 with Auth Key at end
-            # Try to be smart about DC ID
-            if data[0] == 1: dc_id = data[1]
-            else: dc_id = data[0]
-        else:
-            dc_id = data[0]
-        
-        # In GramJS (StringSession), the AuthKey is the LAST 256 bytes.
+        if len(data) > 270: 
+            dc_id = data[1] if data[0] == 1 else data[0]
+        else: dc_id = data[0]
         auth_key = data[-256:]
-        
-        # Clean User ID (remove spaces, ensure int)
         clean_uid = int(str(user_id).strip())
-        
-        log(f"[SIDECAR] Conv: DC={dc_id}, UserID={clean_uid}")
         api_id = int(os.environ.get("TELEGRAM_API_ID", 0))
-        # Pyrogram v3 session format: [1 byte version] + packed[dc_id(B), api_id(I), test(肆), auth(256s), user(Q), bot(肆)] = 272 bytes total
-        # The unpacked part (271 bytes) starts at index 1.
         packed_data = struct.pack(">BI?256sQ?", dc_id, api_id, False, auth_key, clean_uid, False)
-        
-        log(f"[SIDECAR] Pyro Data Len: {len(packed_data)}")
         return base64.urlsafe_b64encode(packed_data).decode("ascii").replace("=", "")
     except Exception as e:
-        log(f"[SIDECAR] Session Conversion Error: {e}")
+        log(f"[SIDECAR] Conv Error: {e}")
         return None
+
+async def transcribe_buffer(user_name, pcm_data, writer):
+    if not pcm_data: return
+    try:
+        # 1. Convert to numpy array (S16 PCM)
+        audio_np = np.frombuffer(pcm_data, dtype=np.int16).astype(np.float32) / 32768.0
+        
+        # 2. Resample from 48kHz to 16kHz (take every 3rd sample if audio is mono 48k)
+        # Standard Telegram/pytgcalls raw is 48k mono
+        audio_16k = audio_np[::3]
+        
+        # 3. Transcribe
+        segments, _ = stt_model.transcribe(audio_16k, beam_size=5, language="de")
+        text = "".join([s.text for s in segments]).strip()
+        
+        if text and len(text) > 2:
+            log(f"[STT] {user_name}: {text}")
+            msg = json.dumps({"type": "transcript", "user": user_name, "text": text}) + "\n"
+            writer.write(msg.encode())
+            await writer.drain()
+    except Exception as e:
+        log(f"[STT] Proxy Error: {e}")
 
 async def main():
     api_id = os.getenv("TELEGRAM_API_ID")
@@ -60,102 +76,102 @@ async def main():
     user_id = os.getenv("TELEGRAM_USER_ID")
 
     try:
-        log("[SIDECAR] Init v7.0 (Pyrogram Hybrid)")
-        if not all([api_id, api_hash, session_str, user_id]):
-            log(f"[SIDECAR] FATAL: Missing credentials (API_ID: {bool(api_id)}, HASH: {bool(api_hash)}, SESSION: {bool(session_str)}, USER: {bool(user_id)})")
-            return
+        log("[SIDECAR] Init v8.5 (Whisper Engine v1.2)")
+        if not all([api_id, api_hash, session_str, user_id]): return
 
         pyro_session = convert_session(session_str, user_id)
-        if not pyro_session:
-            log("[SIDECAR] FATAL: Could not generate Pyrogram session")
-            return
-
-        app = Client(
-            "voip_sidecar_pyro", 
-            api_id=int(api_id), 
-            api_hash=api_hash, 
-            session_string=pyro_session,
-            in_memory=True,
-            device_model="GravityClaw-Signaling",
-            system_version="Linux-Bridge"
-        )
-        
-        log("[SIDECAR] Connecting Pyrogram...")
+        app = Client("voip_sidecar_pyro", api_id=int(api_id), api_hash=api_hash, session_string=pyro_session, in_memory=True)
         await app.start()
-        me = await app.get_me()
-        log(f"[SIDECAR] Pyrogram Connected: {me.first_name} (ID: {me.id})")
-
+        
         factory = GroupCallFactory(app)
         active_calls = {}
+        connected_writer = None
+
+        async def audio_processing_loop():
+            nonlocal connected_writer
+            while True:
+                await asyncio.sleep(TRANSCRIPTION_INTERVAL)
+                if not connected_writer: continue
+                # Process all users with buffers
+                for uid, buffer in list(user_buffers.items()):
+                    if len(buffer) > 4000: # Enough for a word
+                        pcm_to_process = bytes(buffer)
+                        user_buffers[uid] = bytearray()
+                        # Get user name if possible
+                        try:
+                            user = await app.get_users(uid)
+                            name = user.first_name or "User"
+                        except: name = f"User_{uid}"
+                        
+                        await transcribe_buffer(name, pcm_to_process, connected_writer)
+
+        asyncio.create_task(audio_processing_loop())
 
         async def handle_cmd(reader, writer):
+            nonlocal connected_writer
+            connected_writer = writer
             try:
-                data = await reader.read(4096)
-                if not data: return
-                msg = json.loads(data.decode())
-                cmd = msg.get("command") or msg.get("cmd")
-                
-                if cmd == "ping":
-                    writer.write(b"pong")
-                    await writer.drain()
-                    writer.close()
-                    return
+                while True:
+                    data = await reader.read(4096)
+                    if not data: break
+                    msg = json.loads(data.decode())
+                    cmd = msg.get("command") or msg.get("cmd")
+                    
+                    if cmd == "ping":
+                        writer.write(b"pong")
+                        await writer.drain()
+                        continue
 
-                if cmd == "call":
-                    peer_id = msg.get("peer_id")
-                    file_path = msg.get("audio_path")
-                    try: target_id = int(peer_id)
-                    except: target_id = peer_id
-                    
-                    log(f"[SIDECAR] CMD: CALL -> {target_id}")
-                    if target_id not in active_calls:
-                        gc = factory.get_file_group_call(file_path)
+                    if cmd == "call":
+                        peer_id = msg.get("peer_id")
+                        try: target_id = int(peer_id)
+                        except: target_id = peer_id
+                        
+                        # Use raw call for listening
+                        gc = factory.get_group_call() # Full duplex
                         active_calls[target_id] = gc
-                    else:
-                        gc = active_calls[target_id]
-                    
-                    if not gc.is_connected:
-                        try:
-                            log(f"[SIDECAR] Joining call...")
+
+                        # 👂 Capture Raw Audio
+                        # Note: pytgcalls 0.17+ uses on_raw_audio, v2.0 uses different approach
+                        # Assuming v2.0/v3.0 where raw capture is per-participant
+                        @gc.on_raw_audio
+                        async def on_raw(client, user_id, raw_data):
+                            if user_id not in user_buffers: user_buffers[user_id] = bytearray()
+                            user_buffers[user_id].extend(raw_data)
+                            if len(user_buffers[user_id]) > BUFFER_LIMIT:
+                                user_buffers[user_id] = user_buffers[user_id][-BUFFER_LIMIT:]
+
+                        if not gc.is_connected:
                             await gc.start(target_id)
                             await gc.set_is_mute(False)
-                            log(f"[SIDECAR] ACTIVE and UNMUTED.")
-                            response = "ok: call started"
-                        except Exception as e:
-                            log(f"[SIDECAR] Signaling Failure: {e}")
-                            response = f"error: {e}"
-                    else:
-                        response = "ok: active"
-                    
-                    writer.write(response.encode())
-                    await writer.drain()
-                    writer.close()
+                            writer.write(b"ok: call started")
+                        else:
+                            writer.write(b"ok: active")
+                        await writer.drain()
 
-                elif cmd == "hangup":
-                    peer_id = msg.get("peer_id")
-                    try: target = int(peer_id)
-                    except: target = peer_id
-                    if target in active_calls:
-                        await active_calls[target].stop()
-                        active_calls.pop(target)
-                        writer.write(b"ok: hung up")
-                    else:
-                        writer.write(b"error: no call")
-                    await writer.drain()
-                    writer.close()
+                    elif cmd == "hangup":
+                        peer_id = msg.get("peer_id")
+                        try: target = int(peer_id)
+                        except: target = peer_id
+                        if target in active_calls:
+                            await active_calls[target].stop()
+                            active_calls.pop(target)
+                            writer.write(b"ok: hung up")
+                        else:
+                            writer.write(b"error: no call")
+                        await writer.drain()
 
-            except Exception as e:
-                log(f"[SIDECAR] CMD ERR: {e}")
-                try: writer.close()
-                except: pass
+            except Exception as e: log(f"[SIDECAR] CMD ERR: {e}")
+            finally: 
+                connected_writer = None
+                writer.close()
 
         server = await asyncio.start_server(handle_cmd, '127.0.0.1', 6005)
         log("[SIDECAR] Port 6005 LSN.")
-        async with server:
-            await server.serve_forever()
+        async with server: await server.serve_forever()
 
-    except Exception as e:
-        log(f"[SIDECAR] CRITICAL: {traceback.format_exc()}")
+    except Exception as e: log(f"[SIDECAR] CRITICAL: {traceback.format_exc()}")
+
 
 if __name__ == "__main__":
     try:
@@ -163,3 +179,5 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
+    except Exception as e:
+        log(f"[SIDECAR] CRITICAL BOOT: {e}")

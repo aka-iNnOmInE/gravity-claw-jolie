@@ -3,420 +3,1077 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jolie Live - Gravity Claw Dashboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" rel="stylesheet"/>
+    <title>Gravity Claw — Jolie Dashboard</title>
+    <meta name="description" content="Gravity Claw Operational Dashboard - Real-time monitoring for Jolie AI Userbot">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="intel.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
-        :root {
-            --bg-body: #1a5e6a; --bg-card: #11454f; --bg-sidebar: #082c33; --bg-navbar: rgba(26, 94, 106, 0.9);
-            --accent: #00e5ff; --accent-glow: rgba(0, 229, 255, 0.2); --border: rgba(255, 255, 255, 0.1);
-            --text-main: #ffffff; --text-dim: #d1ebeb; --success: #00ff88; --warning: #ffcc00; --danger: #ff5252;
-            --sidebar-width: 260px; --topbar-height: 64px;
-        }
-        *, *::before, *::after { box-sizing: border-box; }
-        body { margin: 0; font-family: 'Inter', sans-serif; background-color: var(--bg-body); color: var(--text-main); overflow: hidden; -webkit-font-smoothing: antialiased; }
-        .wrapper { display: flex; height: 100vh; width: 100vw; }
-        .sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 100; }
-        .sidebar-brand { height: var(--topbar-height); display: flex; align-items: center; padding: 0 24px; gap: 12px; border-bottom: 1px solid var(--border); }
-        .sidebar-brand h1 { font-family: 'Outfit', sans-serif; font-size: 1.25rem; font-weight: 800; margin: 0; background: linear-gradient(135deg, #fff 0%, var(--accent) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-        .sidebar-nav { flex: 1; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; }
-        .nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: var(--text-dim); text-decoration: none; border-radius: 8px; font-size: 0.9rem; font-weight: 500; transition: all 0.2s; }
-        .nav-item:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
-        body.drag-enabled .grid-stack-item-content { border-color: var(--accent); box-shadow: 0 0 20px var(--accent-glow); }
-        body.drag-enabled .widget-header { cursor: move !important; }
-        .grid-stack-item.editing::after {
- padding: 24px; border-top: 1px solid var(--border); }
-        .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
-        .topbar { height: var(--topbar-height); background: var(--bg-navbar); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 32px; position: sticky; top: 0; z-index: 50; }
-        .topbar-stats { display: flex; gap: 24px; align-items: center; }
-        .stat-group { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
-        .stat-value { color: #fff; font-weight: 600; }
-        .content { flex: 1; overflow-y: auto; padding: 32px; }
-        .dashboard-grid { display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-rows: minmax(50px, auto); gap: 24px; max-width: 1600px; margin: 0 auto; }
-        .span-2 { grid-column: span 2; } 
-        .span-4 { grid-column: span 4; }
-        .span-6 { grid-column: span 6; }
-        .span-8 { grid-column: span 8; }
-        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-        .widget-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-        .widget-header h3 { margin: 0; font-size: 0.8rem; font-weight: 700; color: var(--text-dim); text-transform: uppercase; }
-        .card-body { padding: 24px; flex: 1; overflow: auto; max-width: 100%; position: relative; }
-        .orb-hub { display: flex; gap: 32px; align-items: center; }
-        .orb-container { width: 140px; height: 140px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.2); border-radius: 50%; position: relative; }
-        .orb { width: 70px; height: 70px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 40px var(--accent-glow); transition: all 0.4s; cursor: pointer; }
-        .orb.listening { transform: scale(1.15); background: var(--danger); }
-        .orb.thinking { animation: pulse-orb 2s infinite ease-in-out; }
-        @keyframes pulse-orb { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.8; } }
-        .brain-output { flex: 1; background: rgba(0,0,0,0.15); border-radius: 12px; padding: 20px; min-height: 120px; display: flex; flex-direction: column; justify-content: center; font-size: 1rem; }
-        .metric { margin-bottom: 16px; } .metric-label { font-size: 0.75rem; color: var(--text-dim); margin-bottom: 6px; } .metric-value { font-size: 1.5rem; font-weight: 700; font-family: 'Outfit', sans-serif; }
-        .pulse-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-        .success { background: var(--success); box-shadow: 0 0 10px var(--success); }
-        .chat-log { height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-        .chat-bubble { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.85rem; }
-        .bubble-ai { background: rgba(255,255,255,0.05); align-self: flex-start; } .bubble-user { background: var(--accent); color: #fff; align-self: flex-end; }
-        .control-group { background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; border: 1px solid var(--border); }
-        .btn-primary { background: var(--accent); color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
-        .input-dark { background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; width: 100%; }
-        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
-        .intel-row:hover { background: rgba(255,255,255,0.02); }
-        
-        /* 🔧 Edit Mode Styles */
-        .card.editing { border: 2px dashed var(--accent); position: relative; }
-        body.drag-enabled .widget-header { cursor: move !important; }
-        body.drag-enabled .grid-stack-item-content { border-color: var(--accent); cursor: default; }
+/* ═══════════════════════════════════════════════════════════════════════════
+   HYPER-MODERN OBSIDIAN — Design System v3.0
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-        /* Standard Resize Handles Styling */
-        .grid-stack-item .ui-resizable-handle { opacity: 0; transition: opacity 0.2s; background: var(--accent); }
-        .grid-stack-item:hover .ui-resizable-handle { opacity: 0.3; }
-        .grid-stack-item .ui-resizable-se { width: 12px; height: 12px; bottom: 2px; right: 2px; border-radius: 2px; background: var(--accent); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-        .grid-stack-item .ui-resizable-e { width: 4px; height: 50%; top: 25%; right: 0; cursor: e-resize; }
-        .grid-stack-item .ui-resizable-s { height: 4px; width: 50%; left: 25%; bottom: 0; cursor: s-resize; }
-        
-        .edit-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 229, 255, 0.05); display: none; z-index: 10; pointer-events: none; }
-        .card.editing .edit-overlay { display: block; }
-        .edit-controls { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; pointer-events: auto; background: var(--bg-card); padding: 4px; border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0,0,0,0.4); z-index: 100; }
-        .edit-btn { background: rgba(255,255,255,0.1); border: 1px solid var(--border); color: #fff; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 4px; font-size: 0.8rem; }
-        .edit-btn:hover { background: var(--accent); color: #000; }
-        .btn-layout-save { background: var(--success); color: #000; font-weight: 800; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; display: none; margin-left:12px; }
-        
-        /* 🔧 Dynamic Dashboard Grid */
-        .grid-stack { 
-            min-height: 85vh; 
-            width: 100%; 
-            position: relative; 
-        }
+:root {
+    --bg-primary: #1a1d23;    /* Refined Anthracite */
+    --bg-secondary: #24292e;  /* Lighter Anthracite for Header */
+    --bg-tertiary: #2f363d;   /* Contrast for inputs/cards */
+    --bg-glass: rgba(36, 41, 46, 0.9);
+    --accent-cyan: #3d85c6;   /* Matte Blue/Cyan */
+    --accent-teal: #34857b;   /* Matte Teal/Green */
+    --accent-amber: #cca300;  /* Matte Amber/Gold */
+    --accent-red: #bb3333;    /* Matte Red */
+    --accent-purple: #8e7cc3; /* Matte Purple */
+    --text-primary: #e1e4e8;  /* Off-white High Contrast */
+    --text-secondary: #959da5; /* Subtle Gray */
+    --text-muted: #586069;
+    --border-default: #444d56;
+    --border-accent: #3d85c6;
+    --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4);
+    --shadow-glow: none;      /* Removed Glows */
+    --gap: 16px;
+    --radius: 8px;            /* More geometric */
+    --radius-sm: 4px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+}
 
-        .grid-stack-item { position: relative; display: block; }
-        .grid-stack-item-content { background: var(--bg-card); border-radius: 16px; overflow: hidden !important; border: 1px solid var(--border); box-shadow: var(--shadow); width: 100%; height: 100%; position: relative; }
-        
-        /* 🚀 Operations Default Mapping */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-        /* ⚙️ Infrastructure Default Mapping */
-        #grid-infra > .grid-stack-item[gs-id="economy"]    { grid-column: span 2; grid-row: span 7; }
-        #grid-infra > .grid-stack-item[gs-id="health"]     { grid-column: span 2; grid-row: span 7; }
-        #grid-infra > .grid-stack-item[gs-id="scouting"]   { grid-column: span 4; grid-row: span 14; }
-        #grid-infra > .grid-stack-item[gs-id="quota"]      { grid-column: span 2; grid-row: span 7; }
-        #grid-infra > .grid-stack-item[gs-id="skills"]     { grid-column: span 2; grid-row: span 7; }
+body {
+    font-family: var(--font);
+    background: linear-gradient(180deg, #24292e 0%, #1a1d23 100%);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+}
 
-        
-        /* 📟 Debug Console (v10.0) */
-        #debug-console { 
-            position: fixed; bottom: 20px; right: 20px; width: 400px; max-height: 200px; 
-            background: rgba(0,0,0,0.85); border: 2px solid var(--accent); color: var(--accent);
-            font-family: monospace; font-size: 0.65rem; padding: 10px; border-radius: 8px;
-            overflow-y: auto; z-index: 10000; box-shadow: 0 0 20px rgba(0,0,0,0.5);
-            pointer-events: none; opacity: 0.9;
-        }
-        #debug-console div { margin-bottom: 2px; border-bottom: 1px solid rgba(0,229,255,0.1); padding-bottom: 2px; }
-        #debug-console .err { color: var(--danger); font-weight: 800; }
-        
-        /* 🧪 AUTOMATIC STANDARDS (v10.3): Let GridStack handle all positioning */
-        .grid-stack { position: relative; min-height: 200px; }
-        .grid-stack-item { visibility: visible !important; }
-        .grid-stack-item-content { border-radius: 12px; overflow: hidden; }
-        
-        /* Edit Mode Overlays */
-        .card.editing { border: 2px dashed var(--accent); }
-        body.drag-enabled .widget-header { cursor: move !important; }
-        
-        /* Custom Handle Markers (Visible on Hover) */
-        .ui-resizable-handle { opacity: 0; background: var(--accent); transition: opacity 0.2s; }
-        .grid-stack-item:hover .ui-resizable-handle { opacity: 0.4; }
-        .ui-resizable-se { clip-path: polygon(100% 0, 100% 100%, 0 100%); width: 12px; height: 12px; bottom: 2px; right: 2px; }
-        .ui-resizable-e { width: 4px; height: 40%; top: 30%; right: 0; }
-        .ui-resizable-s { height: 4px; width: 40%; left: 30%; bottom: 0; }
+/* 📺 Very Subtle Scanline (Matte) */
+body::after {
+    content: " ";
+    display: block;
+    position: fixed;
+    top: 0; left: 0; bottom: 0; right: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.02) 50%);
+    z-index: 9999;
+    background-size: 100% 2px;
+    pointer-events: none;
+    opacity: 0.2;
+}
 
-        /* Restore Card Design */
-        .card { 
-            background: rgba(255, 255, 255, 0.05) !important; 
-            border: 1px solid var(--border) !important;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-            backdrop-filter: blur(8px);
-        }
+/* ─── Header ──────────────────────────────────────────────────────────── */
+
+.dashboard-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-default);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(12px);
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.logo {
+    font-size: 17px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+.header-center {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    justify-content: center;
+}
+#dash-task {
+    font-size: 14px;
+    color: var(--text-secondary);
+    max-width: 400px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.checkpoint-badge {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--bg-tertiary);
+    color: var(--accent-purple);
+    border: 1px solid rgba(188, 140, 255, 0.3);
+}
+.header-right { display: flex; gap: 8px; }
+.header-right button {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 15px;
+    transition: all 0.2s;
+}
+.header-right button:hover {
+    border-color: var(--accent-cyan);
+    color: var(--text-primary);
+}
+#conn-status { font-size: 13px; color: var(--text-secondary); }
+
+/* ─── Status Dots ─────────────────────────────────────────────────────── */
+
+.status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 4px;
+    transition: all 0.3s;
+}
+.status-dot.green { background: var(--accent-teal); box-shadow: 0 0 6px var(--accent-teal); }
+.status-dot.amber { background: var(--accent-amber); box-shadow: 0 0 6px var(--accent-amber); }
+.status-dot.red   { background: var(--accent-red); box-shadow: 0 0 6px var(--accent-red); }
+.status-dot.off   { background: var(--text-muted); }
+
+@keyframes pulse-glow {
+    0%, 100% { opacity: 0.8; }
+    50% { opacity: 1; }
+}
+.status-dot.green { animation: pulse-glow 3s ease-in-out infinite; }
+
+/* ─── Navigation ──────────────────────────────────────────────────────── */
+
+.main-nav {
+    display: flex;
+    gap: 4px;
+    padding: 8px 20px;
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border-default);
+}
+.nav-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    padding: 10px 20px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+    position: relative;
+}
+.nav-btn:hover {
+    color: var(--accent-cyan);
+    background: rgba(0, 242, 255, 0.05);
+}
+.nav-btn.active {
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    border-top: 2px solid var(--accent-cyan);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.2);
+}
+.nav-btn.active::after { display: none; }
+
+/* ─── Smart Grid Layout (v3.1) ────────────────────────────────────────── */
+
+.view-container { 
+    display: none; 
+    padding: var(--gap);
+    height: calc(100vh - 105px); 
+    overflow-y: auto; 
+}
+.view-container.active { display: block; }
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: var(--gap);
+    align-items: start;
+}
+
+.widget-card {
+    background: var(--bg-glass);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    transition: all 0.3s ease;
+    animation: slide-up 0.4s ease-out;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    border-top: 1px solid rgba(255, 255, 255, 0.05); /* Inset Bevel */
+}
+.widget-card::before { display: none; }
+.widget-card:hover { 
+    border-color: var(--text-muted);
+}
+
+@keyframes slide-up {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Spans for 12-column grid */
+.span-12 { grid-column: span 12; }
+.span-10 { grid-column: span 10; }
+.span-9 { grid-column: span 9; }
+.span-8 { grid-column: span 8; }
+.span-7 { grid-column: span 7; }
+.span-6 { grid-column: span 6; }
+.span-5 { grid-column: span 5; }
+.span-4 { grid-column: span 4; }
+.span-3 { grid-column: span 3; }
+.span-2 { grid-column: span 2; }
+
+.row-span-1 { grid-row: span 1; }
+.row-span-2 { grid-row: span 2; }
+.row-span-3 { grid-row: span 3; }
+
+.widget-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+}
+
+/* 🧬 Modern Scouting Grid (Replaces Table) */
+.scouting-grid-container {
+    display: grid;
+    grid-template-columns: 60px 1fr 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+}
+.scouting-header-cell {
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border-default);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    font-size: 10px;
+    font-weight: 700;
+}
+.scouting-tier-label {
+    grid-column: 1;
+    font-weight: 700;
+    color: var(--accent-teal);
+    font-size: 11px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    white-space: nowrap;
+}
+.scouting-data-cell {
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    min-width: 0; /* CRITICAL: Allows ellipsis to work in Grid */
+    overflow: hidden;
+}
+
+.widget-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid var(--border-default);
+    user-select: none;
+    flex-shrink: 0;
+}
+.widget-header h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+}
+.widget-content {
+    padding: 15px 20px;
+    flex: 1;
+}
+
+/* ─── Stat Values ─────────────────────────────────────────────────────── */
+
+.stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 4px;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.3);
+}
+.stat-row:last-child { border-bottom: none; }
+.stat-label { font-size: 13px; color: var(--text-secondary); }
+.stat-value { font-size: 15px; font-weight: 600; font-family: var(--font-mono); }
+.stat-value.green { color: var(--accent-teal); }
+.stat-value.amber { color: var(--accent-amber); }
+.stat-value.red { color: var(--accent-red); }
+.stat-value.cyan { color: var(--accent-cyan); }
+.stat-value.purple { color: var(--accent-purple); }
+
+/* ─── Progress Bar ────────────────────────────────────────────────────── */
+
+.progress-bar {
+    height: 10px;
+    background: var(--bg-tertiary);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 8px;
+    border: 1px solid var(--border-default);
+}
+.progress-bar .fill {
+    height: 100%;
+    border-radius: 1px;
+    transition: width 0.5s ease;
+    background: var(--accent-cyan);
+    box-shadow: none;
+    position: relative;
+}
+.progress-bar .fill::after {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; bottom: 0; right: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
+}
+@keyframes bar-shine {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+
+/* ─── Activity Chart ──────────────────────────────────────────────────── */
+
+.activity-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 80px;
+    padding-top: 8px;
+}
+.activity-bar {
+    flex: 1;
+    background: linear-gradient(to top, var(--accent-cyan), var(--accent-teal));
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+    transition: height 0.5s ease;
+    opacity: 0.7;
+}
+.activity-bar:hover { opacity: 1; }
+
+/* ─── Chat ────────────────────────────────────────────────────────────── */
+
+#chat-log {
+    height: 520px; /* Tall Chat for 4-column layout */
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg-tertiary) transparent;
+}
+.chat-bubble {
+    max-width: 80%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    word-wrap: break-word;
+}
+.chat-bubble.user {
+    align-self: flex-end;
+    background: rgba(88, 166, 255, 0.15);
+    border: 1px solid var(--border-accent);
+    color: var(--text-primary);
+}
+.chat-bubble.assistant {
+    align-self: flex-start;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+}
+.chat-sender {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+.chat-input-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+#chat-input {
+    flex: 1;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+#chat-input:focus { border-color: var(--accent-cyan); }
+#chat-input::placeholder { color: var(--text-muted); }
+#chat-send, #mic-btn {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 15px;
+    transition: all 0.2s;
+}
+#chat-send:hover, #mic-btn:hover {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+#mic-btn.recording {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    background: rgba(187, 51, 51, 0.1);
+}
+
+/* ─── Orb ─────────────────────────────────────────────────────────────── */
+
+#orb-box {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--accent-cyan) 0%, transparent 70%);
+    opacity: 0.3;
+    margin: 12px auto;
+    transition: all 0.5s;
+}
+#orb-box.listening {
+    opacity: 1;
+    background: radial-gradient(circle, var(--accent-teal) 0%, transparent 70%);
+}
+#orb-box.thinking {
+    opacity: 1;
+    background: radial-gradient(circle, var(--accent-purple) 0%, transparent 70%);
+}
+
+/* ─── Skills (Pills) ─────────────────────────────────────────────────── */
+
+.skills-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.skill-pill {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: rgba(61, 133, 198, 0.1) !important;
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    white-space: nowrap;
+}
+
+/* ─── Quota Bars ──────────────────────────────────────────────────────── */
+
+.quota-grid { display: flex; flex-direction: column; gap: 8px; }
+.quota-item { display: flex; align-items: center; justify-content: space-between; width: 100%; transition: opacity 0.2s; }
+.quota-label { font-size: 12px; color: var(--text-secondary); text-align: left; }
+.quota-bars { display: flex; gap: 3px; }
+.quota-segment {
+    width: 20px; height: 10px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.05);
+    transition: all 0.3s;
+}
+.quota-segment.filled { 
+    background: var(--accent-teal); 
+    box-shadow: 0 0 8px var(--accent-teal);
+}
+.quota-segment.low { 
+    background: var(--accent-amber); 
+    box-shadow: 0 0 8px var(--accent-amber);
+}
+.quota-segment.empty { background: rgba(255, 255, 255, 0.03); }
+
+/* ─── Scouting Matrix ─────────────────────────────────────────────────── */
+
+.scouting-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.scouting-cell {
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-sm);
+    padding: 8px;
+    font-size: 12px;
+}
+.scouting-cell .tier-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+}
+.scouting-cell .model-name {
+    font-size: 13px;
+    color: var(--text-primary);
+    font-weight: 500;
+}
+.scouting-cell .model-price {
+    font-size: 11px;
+    color: var(--accent-teal);
+    font-family: var(--font-mono);
+}
+
+/* ─── Economy Controls ────────────────────────────────────────────────── */
+
+.economy-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.economy-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.economy-input {
+    width: 90px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    text-align: left;
+    outline: none;
+    transition: all 0.2s;
+}
+
+/* 🚫 Remove Spin Buttons */
+.economy-input::-webkit-outer-spin-button,
+.economy-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+}
+.economy-input[type=number] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.economy-input:focus { border-color: var(--accent-cyan); box-shadow: 0 0 5px rgba(0, 255, 255, 0.2); }
+.btn-primary {
+    background: rgba(88, 166, 255, 0.15);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    padding: 6px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+.btn-primary:hover { background: rgba(88, 166, 255, 0.25); }
+.toggle-switch {
+    position: relative;
+    width: 36px; height: 20px;
+    background: var(--bg-tertiary);
+    border-radius: 10px;
+    cursor: pointer;
+    border: 1px solid var(--border-default);
+    transition: all 0.3s;
+}
+.toggle-switch.active {
+    background: rgba(63, 185, 167, 0.3);
+    border-color: var(--accent-teal);
+}
+.toggle-switch::after {
+    content: '';
+    position: absolute;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    top: 2px; left: 2px;
+    transition: all 0.3s;
+}
+.toggle-switch.active::after {
+    left: 18px;
+    background: var(--accent-teal);
+}
+
+/* ─── Heartbeat Widget ────────────────────────────────────────────────── */
+
+.heartbeat-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.heartbeat-circle {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    transition: all 0.3s;
+}
+.heartbeat-circle.healthy { background: rgba(63, 185, 167, 0.2); border: 2px solid var(--accent-teal); }
+.heartbeat-circle.degraded { background: rgba(210, 153, 34, 0.2); border: 2px solid var(--accent-amber); }
+.heartbeat-circle.critical { background: rgba(248, 81, 73, 0.2); border: 2px solid var(--accent-red); }
+.heartbeat-checks { font-size: 12px; }
+.heartbeat-check { padding: 2px 0; color: var(--text-secondary); }
+
+/* ─── Intelligence Hub ────────────────────────────────────────────────── */
+
+.intel-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.intel-table th {
+    text-align: left;
+    padding: 10px 12px;
+    color: var(--text-secondary);
+    border-bottom: 2px solid var(--border-default);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-size: 11px;
+    background: rgba(255, 255, 255, 0.02);
+}
+.intel-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    color: var(--text-primary);
+    font-size: 13px;
+}
+.intel-table tr:hover td { background: var(--bg-tertiary); }
+.intel-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-weight: 500;
+}
+.intel-link:hover { text-decoration: underline; }
+#intel-search {
+    width: 100%;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font);
+    font-size: 14px;
+    margin-bottom: 12px;
+}
+#intel-search:focus { outline: none; border-color: var(--accent-cyan); }
+
+/* ─── Scrollbar ───────────────────────────────────────────────────────── */
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bg-tertiary); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* ─── Push-To-Talk Button ─────────────────────────────────────────────── */
+.round-mic-btn {
+    width: 60px !important;
+    height: 60px !important;
+    border-radius: 50% !important;
+    /* 3D Spheric Gradient */
+    background: linear-gradient(145deg, var(--accent-cyan), #1b53a0) !important;
+    border: none !important;
+    color: #ffffff !important;
+    font-size: 28px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    transition: all 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+    
+    /* 3D Layering: Drop Shadow + Top Highlight + Bottom Shade */
+    box-shadow: 
+        0 8px 15px rgba(0, 0, 0, 0.5), 
+        inset 0 4px 6px rgba(255, 255, 255, 0.4), 
+        inset 0 -4px 6px rgba(0, 0, 0, 0.25) !important;
+    margin: 15px auto !important;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5) !important;
+}
+
+.round-mic-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 
+        0 12px 20px rgba(88, 166, 255, 0.3), 
+        inset 0 4px 6px rgba(255, 255, 255, 0.5), 
+        inset 0 -4px 6px rgba(0, 0, 0, 0.2) !important;
+    filter: brightness(1.15);
+}
+
+.round-mic-btn.recording {
+    /* Pressed inward state (Red Warning) */
+    background: linear-gradient(145deg, #d93838, #ff6b6b) !important;
+    color: white !important;
+    transform: translateY(4px) scale(0.96) !important;
+    /* Inset shadows reversed to simulate physical depth being pushed down */
+    box-shadow: 
+        0 2px 5px rgba(255, 123, 114, 0.8),
+        inset 0 6px 10px rgba(0, 0, 0, 0.5),
+        inset 0 -2px 4px rgba(255, 255, 255, 0.2) !important;
+    animation: pulse-red-3d 1.5s infinite;
+}
+
+@keyframes pulse-red-3d {
+    0% { box-shadow: 0 2px 5px rgba(255, 123, 114, 0.8), inset 0 6px 10px rgba(0, 0, 0, 0.5); }
+    50% { box-shadow: 0 2px 25px rgba(255, 123, 114, 1), inset 0 6px 10px rgba(0, 0, 0, 0.5); }
+    100% { box-shadow: 0 2px 5px rgba(255, 123, 114, 0.8), inset 0 6px 10px rgba(0, 0, 0, 0.5); }
+}
+/* 🧪 EXPERIMENTAL: Scouting Information Box (Reversible) */
+.scouting-info-toggle {
+    cursor: pointer;
+    font-size: 14px;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+}
+.scouting-info-toggle:hover { opacity: 1; }
+.scouting-info-box {
+    display: none;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-cyan);
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    margin-bottom: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    border-left: 3px solid var(--accent-cyan);
+}
+.scouting-info-box.active { display: block; }
     </style>
 </head>
 <body>
-    <div class="wrapper">
-        <aside class="sidebar">
-            <div class="sidebar-brand"><h1>Jolie Live</h1></div>
-            <nav class="sidebar-nav">
-                <div class="nav-group">
-                    <div class="nav-label" style="font-size: 0.6rem; color: var(--text-dim); text-transform: uppercase; margin: 10px 16px 5px; opacity: 0.5;">Main Dashboard</div>
-                    <a href="#" class="nav-item active" id="nav-dashboard">📊 Dashboard</a>
-                    <div class="nav-submenu" id="dash-submenu" style="padding-left: 12px; display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px;">
-                        <a href="#" class="nav-subitem active" id="nav-dash-ops" style="display: flex; align-items: center; gap: 10px; padding: 6px 16px; color: var(--text-dim); text-decoration: none; border-radius: 6px; font-size: 0.8rem; transition: all 0.2s;">🚀 Operations</a>
-                        <a href="#" class="nav-subitem" id="nav-dash-infra" style="display: flex; align-items: center; gap: 10px; padding: 6px 16px; color: var(--text-dim); text-decoration: none; border-radius: 6px; font-size: 0.8rem; transition: all 0.2s;">⚙️ Infrastructure</a>
+
+<!-- ═══ HEADER ════════════════════════════════════════════════════════════ -->
+
+<header class="dashboard-header">
+    <div class="header-left">
+        <span class="logo">🪐 Gravity Claw</span>
+        <span class="status-dot off" id="conn-dot"></span>
+        <span id="conn-status">Verbinde...</span>
+    </div>
+    <div class="header-center">
+        <span id="dash-task">Bereit</span>
+        <span id="dash-checkpoint" class="checkpoint-badge"></span>
+    </div>
+    <div class="header-right">
+        <span class="checkpoint-badge" id="last-update">Sync: —</span>
+    </div>
+</header>
+
+<!-- ═══ NAVIGATION ════════════════════════════════════════════════════════ -->
+
+<nav class="main-nav">
+    <button class="nav-btn active" data-view="view-dash-ops">🚀 Operations</button>
+    <button class="nav-btn" data-view="view-dash-infra">⚙️ Infrastructure</button>
+    <button class="nav-btn" data-view="view-intel">🧠 Intelligence</button>
+    <button class="nav-btn" data-view="view-security">🛡️ Security</button>
+    <button class="nav-btn" data-view="view-audits">📋 Audits</button>
+</nav>
+
+<!-- ═══ VIEW: OPERATIONS ══════════════════════════════════════════════════ -->
+
+<div class="view-container active" id="view-dash-ops">
+    <div class="dashboard-grid">
+
+        <!-- Column 1: Manager & Brain Stack -->
+        <div class="widget-card span-3 row-span-1" id="widget-manager">
+            <div class="widget-header">
+                <h3>🏢 Manager <span class="status-dot green" id="memory-dot" style="margin-left:8px;"></span></h3>
+                <span class="scouting-info-toggle" onclick="document.getElementById('memory-info-box').classList.toggle('active')">ℹ️</span>
+            </div>
+            <div class="widget-content">
+                <div id="memory-info-box" class="scouting-info-box">
+                    <strong>🧠 Node.js Heap (Sovereign)</strong><br>
+                    Dieser Wert zeigt den Speicherverbrauch der "Denkeinheit" (V8 Engine) im Vergleich zum absoluten Limit (4 GB) an. <br>
+                    - **RSS:** Gesamter vom Prozess belegter Arbeitsspeicher.<br>
+                    - **Heap:** Der Bereich, in dem Jolie aktiv Daten verarbeitet.<br>
+                    Solange der Wert unter 85% bleibt, arbeitet das System optimal.
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Node.js Heap (Sovereign)</span>
+                    <span class="stat-value green" id="memory-val">—</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="fill" id="memory-bar" style="width: 0%; background: var(--accent-teal);"></div>
+                </div>
+                <div style="margin-top: 12px;"></div>
+                <div class="stat-row">
+                    <span class="stat-label">Loop Lag</span>
+                    <span class="stat-value cyan" id="lag-val">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Schritt</span>
+                    <span class="stat-value" id="step-val">— / —</span>
+                </div>
+                <div class="progress-bar"><div class="fill" id="step-bar" style="width: 0%"></div></div>
+            </div>
+        </div>
+
+        <!-- Column 2: Tall Chat -->
+        <div class="widget-card span-3 row-span-2" id="widget-chat">
+            <div class="widget-header"><h3>💬 Live Chat</h3></div>
+            <div class="widget-content">
+                <div id="chat-log"></div>
+                <div class="chat-input-row">
+                    <input type="text" id="chat-input" placeholder="Nachricht an Jolie..." autocomplete="off">
+                    <button id="chat-send">📤</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Column 3: Tall Heartbeat -->
+        <div class="widget-card span-3 row-span-2" id="widget-heartbeat">
+            <div class="widget-header"><h3>🫀 Heartbeat</h3></div>
+            <div class="widget-content">
+                <div class="heartbeat-status">
+                    <div class="heartbeat-circle healthy" id="heartbeat-status">💚</div>
+                    <div>
+                        <div style="font-size: 14px; font-weight:600;" id="heartbeat-label">Gesund</div>
+                        <div style="font-size: 11px; color:var(--text-muted);" id="heartbeat-timestamp">—</div>
                     </div>
                 </div>
-                <a href="#" class="nav-item" id="nav-intel">🧠 Intelligence Hub</a>
-                <a href="#" class="nav-item" id="nav-security">🛡️ Security</a>
-                <a href="#" class="nav-item" id="nav-audits">📋 Audits</a>
-            </nav>
-            <style>
-                .nav-subitem:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
-                .nav-subitem.active { color: var(--accent); font-weight: 700; background: rgba(0, 229, 255, 0.05); }
-            </style>
-            <div class="sidebar-footer">
-                <div style="font-size: 0.7rem; color: var(--text-dim);">Gravity Claw v2.6.2 (Restored)</div>
+                <div class="heartbeat-checks" id="heartbeat-checks">—</div>
+            </div>
+        </div>
+
+        <!-- Column 4: Activity & Cron Stack -->
+        <div class="widget-card span-3 row-span-1" id="widget-activity">
+            <div class="widget-header"><h3>📈 Aktivität (24h)</h3></div>
+            <div class="widget-content">
+                <div class="activity-chart" id="activity-chart"></div>
+            </div>
+        </div>
+
+        <!-- Column 1 Bottom: Brain Output -->
+        <div class="widget-card span-3 row-span-1" id="widget-interaction">
+            <div class="widget-header"><h3>🧠 Brain Output</h3></div>
+            <div class="widget-content">
+                <div id="orb-box"></div>
+                <div class="stat-row">
+                    <span class="stat-label">Du</span>
+                    <span class="stat-value" id="user-display" style="font-size: 13px; font-weight:400; overflow:hidden; text-overflow:ellipsis;">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Jolie</span>
+                    <span class="stat-value cyan" id="ai-display" style="font-size: 13px; font-weight:400; overflow:hidden; text-overflow:ellipsis;">Bereit</span>
+                </div>
+                <div style="text-align: center; margin-top: 15px;">
+                    <button id="mic-btn" class="round-mic-btn" title="Gedrückt halten">🎙️</button>
+                    <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Gedrückt halten = Sprechen</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Column 4 Bottom: Cron Tasks -->
+        <div class="widget-card span-3 row-span-1" id="widget-cron">
+            <div class="widget-header"><h3>⏰ Geplante Aufgaben</h3></div>
+            <div class="widget-content">
+                <div id="cron-list" style="font-size: 13px; color:var(--text-secondary);">Warte auf Sync...</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- ═══ VIEW: INFRASTRUCTURE ██████████████████████████████████████████████ -->
+
+<div class="view-container" id="view-dash-infra">
+    <div class="dashboard-grid">
+
+        <!-- Column 1: Economy -->
+        <div class="widget-card span-3 row-span-2" id="widget-economy">
+            <div class="widget-header"><h3>💰 Economy</h3></div>
+            <div class="widget-content">
+                <div class="stat-row">
+                    <span class="stat-label">Credits</span>
+                    <span class="stat-value cyan" id="credits-value">$—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Aktives Modell</span>
+                    <span class="stat-value" id="active-model-name" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">—</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Preise (I/O) pro 1M</span>
+                    <span class="stat-value" style="font-size: 11px;">$<span id="active-in-price">0</span> / $<span id="active-out-price">0</span></span>
+                </div>
+                <div class="economy-controls">
+                    <div class="economy-row">
+                        <span class="stat-label">Max Input</span>
+                        <input type="number" class="economy-input" id="max-input-price" step="0.01" value="0.30">
+                    </div>
+                    <div class="economy-row">
+                        <span class="stat-label">Max Output</span>
+                        <input type="number" class="economy-input" id="max-output-price" step="0.01" value="0.50">
+                    </div>
+                    <div class="economy-row">
+                        <span class="stat-label">Magic Mode</span>
+                        <div class="toggle-switch" id="magic-mode-toggle"></div>
+                    </div>
+                    <div class="economy-row">
+                        <span class="stat-label">Auto-Scouting</span>
+                        <div class="toggle-switch" id="auto-scouting-toggle"></div>
+                    </div>
+                    <button class="btn-primary" id="update-budget" style="width: 100%; margin-top: 5px;">💾 Budget speichern</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Column 2: Health & Quota (Stacked) -->
+        <div class="widget-col span-2 row-span-2">
+            <!-- Health -->
+            <div class="widget-card" id="widget-health" style="flex: 1;">
+                <div class="widget-header"><h3>🏥 Health</h3></div>
+                <div class="widget-content">
+                    <div class="stat-row">
+                        <span class="stat-label"><span class="status-dot off" id="latency-dot"></span> Latenz</span>
+                        <span class="stat-value" id="latency-val">—</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Uptime</span>
+                        <span class="stat-value green" id="uptime-val">—</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label"><span class="status-dot off" id="db-dot"></span> Datenbank</span>
+                        <span class="stat-value" id="db-val">—</span>
+                    </div>
+                </div>
+            </div>
+            <!-- Quota -->
+            <div class="widget-card" id="widget-quota" style="flex: 1;">
+                <div class="widget-header"><h3>🔋 Quota (IDE)</h3></div>
+                <div class="widget-content">
+                    <div id="quota-model-grid" class="quota-grid"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Column 3: Skills -->
+        <div class="widget-card span-2 row-span-2" id="widget-skills">
+            <div class="widget-header"><h3>🧬 Skills Engine</h3></div>
+                <div id="skills-list" class="skills-grid"></div>
+        </div>
+
+        <!-- Column 4: Scouting -->
+        <div class="widget-card span-5 row-span-2" id="widget-scouting">
+            <div class="widget-header">
+                <h3>📡 Scouting Intelligence</h3>
+                <span class="scouting-info-toggle" onclick="document.getElementById('scouting-info-box').classList.toggle('active')" title="Info einblenden">ℹ️</span>
+            </div>
+            <div class="widget-content">
+                <!-- 🧪 REVERSIBLE INFO BOX -->
+                <div id="scouting-info-box" class="scouting-info-box">
+                    <strong style="color:var(--text-primary); display:block; margin-bottom:4px;">📊 Status-Navigator:</strong>
+                    <div style="margin-bottom:8px;">
+                        • <span style="color:var(--accent-teal); font-weight:600;">Free</span> / <span style="color:var(--accent-cyan); font-weight:600;">Cheap</span>: Kosten-Kategorien.<br>
+                        • <span style="color:var(--accent-amber); font-weight:600;">Premium</span>: Modelle ab $0.05 / 1M Tokens.
+                    </div>
+                    <div style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">
+                        • <strong>Budget Lock:</strong> Modell ist teurer als dein eingestelltes Limit.<br>
+                        • <strong>Technical Gap:</strong> Echter Provider-Ausfall auf OpenRouter.<br>
+                        • <span style="color:var(--accent-purple);">Hinweis:</span> Antigravitys (Google) Limits betreffen Jolies Scouting <u>nicht</u>.
+                    </div>
+                </div>
+                <div id="scouting-matrix-root">
+                    <div style="color: var(--text-muted); font-style: italic; padding: 20px;">Lade Marktdaten...</div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- ═══ VIEW: INTELLIGENCE ════════════════════════════════════════════════ -->
+
+<div id="view-intel" class="view-container">
+    <div class="intel-layout">
+        <!-- Sidebar: Navigation & Index -->
+        <aside class="intel-sidebar">
+            <div class="intel-sidebar-header">
+                <input type="text" id="intel-search" placeholder="Codex durchsuchen..." class="search-input">
+            </div>
+            <div id="intel-nav-tree" class="intel-nav-tree">
+                <!-- Dynamic Navigation Categories -->
+                <div class="loading-spinner">Indiziere Gehirn...</div>
             </div>
         </aside>
 
-        <main class="main">
-            <header class="topbar">
-                <div class="topbar-stats">
-                    <div class="stat-group"><span class="pulse-dot success" id="conn-dot"></span> Status: <span class="stat-value" id="conn-status">Online</span></div>
-                    <div class="stat-group" id="top-title" style="font-family:'Outfit'; font-weight:800; color:var(--text-main); font-size:0.8rem; text-transform:uppercase;">📊 Operations</div>
-                    <div id="grid-status" style="font-size:0.6rem; color:var(--text-dim); margin-left:12px; font-family:monospace; background:rgba(0,0,0,0.2); padding:2px 6px; border-radius:4px; border:1px solid var(--border);">[CONNECTING...]</div>
-                </div>
-                <div class="topbar-stats">
-                    <div class="stat-group"><span id="dash-task">Idle</span></div>
-                    <div class="stat-group"><span id="dash-status">Ready</span></div>
-                    <div class="stat-group"><span id="dash-checkpoint" style="color:var(--success); font-weight:700;">SAS ACTIVE</span></div>
-                    <span id="grid-status" style="font-size:0.6rem; color:var(--text-dim); margin-left:12px; font-family:monospace;"></span>
-                    <button id="btn-edit-layout" class="nav-subitem" style="padding: 6px 16px; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; cursor: pointer;" title="Layout bearbeiten">🔧 EDIT</button>
-                    <button id="btn-save-layout" class="btn-layout-save">💾 SAVE LAYOUT</button>
-                    <button onclick="localStorage.removeItem('gravity_claw_layout_v8'); location.reload();" style="background:var(--danger); border:none; color:#fff; border-radius:4px; padding: 4px 8px; cursor:pointer;" title="Layout Zurücksetzen">🧹 RESET</button>
-                    <button onclick="location.reload()" style="background:none; border:none; cursor:pointer; font-size: 1.2rem; transition: transform 0.2s; padding: 4px;" title="Reload Session">🔄</button>
-                </div>
-            </header>
-
-            <!-- 📊 OPERATIONS VIEW (Desktop 1) -->
-            <div class="content" id="view-dash-ops">
-                <div class="grid-stack" id="grid-ops" gs-column="8">
-                    
-                    <div class="grid-stack-item" gs-w="4" gs-h="4" gs-x="0" gs-y="0" gs-id="manager">
-                        <div class="grid-stack-item-content">
-                            <div id="manager-widget" class="card">
-                                <div class="widget-header"><h3>🏢 Manager Dashboard</h3></div>
-                                <div class="card-body">
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                                        <div class="metric"><div class="metric-label">Memory</div><div id="memory-val" class="metric-value">-- %</div></div>
-                                        <div class="metric"><div class="metric-label">Pulse</div><div id="lag-val" class="metric-value">-- ms</div></div>
-                                    </div>
-                                    <div id="step-container" style="margin-top: 10px;">
-                                        <div style="display:flex; justify-content:space-between; font-size:0.6rem; margin-bottom:4px;"><span>Step Process</span><span id="step-val">0/0</span></div>
-                                        <div style="height:4px; background:rgba(0,0,0,0.2); border-radius:2px; overflow:hidden;">
-                                            <div id="step-bar" style="width:0%; height:100%; background:var(--accent); transition:width 0.4s;"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="4" gs-h="4" gs-x="4" gs-y="0" gs-id="activity">
-                        <div class="grid-stack-item-content">
-                            <div id="activity-widget" class="card">
-                                <div class="widget-header"><h3>📈 Activity (24h)</h3></div>
-                                <div class="card-body">
-                                    <div class="activity-chart" id="activity-chart" style="height:100px;"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="4" gs-h="5" gs-x="0" gs-y="4" gs-id="interaction">
-                        <div class="grid-stack-item-content">
-                            <div id="interaction-zone" class="card">
-                                <div class="widget-header"><h3>🧠 Brain Output</h3></div>
-                                <div class="card-body">
-                                    <div class="orb-hub" style="flex-direction: column; gap: 16px;">
-                                        <div class="orb-container" id="orb-box"><div class="orb" id="mic-btn"></div></div>
-                                        <div class="brain-output" id="output" style="width:100%;">
-                                            <div id="user-display" style="font-size:0.75rem; opacity:0.5; margin-bottom:4px;"></div>
-                                            <div id="ai-display">Ready for input.</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="4" gs-h="5" gs-x="4" gs-y="4" gs-id="chat">
-                        <div class="grid-stack-item-content">
-                            <div id="chat-widget" class="card">
-                                <div class="widget-header"><h3>💬 Live Chat</h3></div>
-                                <div class="card-body">
-                                    <div class="chat-log" id="chat-log" style="height:140px;"></div>
-                                    <div style="display:flex; gap:10px; margin-top:15px;">
-                                        <input id="chat-input" placeholder="Nachricht..." class="input-dark">
-                                        <button id="chat-send" class="btn-primary">🚀</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
+        <!-- Main: Viewer -->
+        <main class="intel-viewer">
+            <div id="intel-viewer-header" class="intel-viewer-header">
+                <div class="intel-breadcrumb" id="intel-breadcrumb">Project Codex &gt; Home</div>
+                <h2 id="intel-doc-title">Gravity Claw Intelligence Matrix</h2>
             </div>
-
-            <!-- ⚙️ INFRASTRUCTURE VIEW (Desktop 2) -->
-            <div class="content" id="view-dash-infra" style="display: none;">
-                <div class="grid-stack" id="grid-infra" gs-column="8">
-                    
-                    <div class="grid-stack-item" gs-w="2" gs-h="7" gs-x="0" gs-y="0" gs-id="economy">
-                        <div class="grid-stack-item-content">
-                            <div id="economy-widget" class="card">
-                                <div class="widget-header"><h3>💰 Economy</h3></div>
-                                <div class="card-body" style="padding: 16px;">
-                                    <div class="metric" style="margin-bottom: 8px;"><div class="metric-label">Balance</div><div id="credits-value" class="metric-value" style="font-size: 1.25rem;">$0.00</div></div>
-                                    <div style="padding: 10px; background: rgba(0,0,0,0.2); border-radius: 8px; margin-bottom: 8px;">
-                                        <div id="active-model-name" style="font-weight:700; font-size:0.85rem;">--</div>
-                                        <div style="font-size:0.55rem; opacity:0.6;"><span id="active-in-price">--</span> / <span id="active-out-price">--</span></div>
-                                    </div>
-                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-                                        <div>
-                                            <label style="font-size:0.5rem; color:var(--text-dim); text-transform:uppercase; margin-bottom:2px; display:block;">Max In $/M</label>
-                                            <input type="number" id="max-input-price" step="0.05" class="input-dark" style="padding: 3px 6px; font-size: 0.75rem;">
-                                        </div>
-                                        <div>
-                                            <label style="font-size:0.5rem; color:var(--text-dim); text-transform:uppercase; margin-bottom:2px; display:block;">Max Out $/M</label>
-                                            <input type="number" id="max-output-price" step="0.05" class="input-dark" style="padding: 3px 6px; font-size: 0.75rem;">
-                                        </div>
-                                    </div>
-                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.65rem;">
-                                        <span>✨ Magic Mode</span>
-                                        <label class="switch" style="transform: scale(0.8);"><input type="checkbox" id="magic-mode-toggle"><span class="slider"></span></label>
-                                    </div>
-                                    <div style="display: flex; gap: 6px;">
-                                        <button id="btn-toggle-lock" class="btn-primary" style="flex:1; font-size: 0.6rem; padding: 4px; background: rgba(255,255,255,0.05); border: 1px solid var(--border);">🔒 Lock</button>
-                                        <button id="update-budget" class="btn-primary" style="flex:2; font-size: 0.65rem; padding: 4px;">SAVE BUDGET</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="2" gs-h="7" gs-x="2" gs-y="0" gs-id="health">
-                        <div class="grid-stack-item-content">
-                            <div id="health-widget" class="card">
-                                <div class="widget-header"><h3>🏥 Health</h3></div>
-                                <div class="card-body" style="padding: 16px; display: grid; grid-template-columns: 1fr; gap: 12px;">
-                                    <div class="metric" style="margin-bottom:0;"><div class="metric-label" style="font-size: 0.6rem;">Latency</div><div class="metric-value" style="font-size:0.9rem;"><span class="pulse-dot" id="latency-dot"></span> <span id="latency-val">--</span></div></div>
-                                    <div class="metric" style="margin-bottom:0;"><div class="metric-label" style="font-size: 0.6rem;">Uptime</div><div id="uptime-val" class="metric-value" style="font-size:0.9rem;">--</div></div>
-                                    <div class="metric" style="margin-bottom:0;"><div class="metric-label" style="font-size: 0.6rem;">DB Status</div><div class="metric-value" style="font-size:0.9rem;"><span class="pulse-dot" id="db-dot"></span> <span id="db-val">--</span></div></div>
-                                    <div class="metric" style="margin-bottom:0;"><div class="metric-label" style="font-size: 0.6rem;">Integrity</div><div class="metric-value" style="font-size:0.9rem;"><span class="pulse-dot" id="integrity-dot"></span> <span id="integrity-status">--</span></div></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="4" gs-h="14" gs-x="4" gs-y="0" gs-id="scouting">
-                        <div class="grid-stack-item-content">
-                            <div id="scouting-widget" class="card">
-                                <div class="widget-header"><h3>📡 Scouting Intelligence</h3></div>
-                                <div class="card-body" style="overflow-y:auto; max-height: 100%;">
-                                    <div id="scouting-matrix-root"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="2" gs-h="7" gs-x="0" gs-y="7" gs-id="quota">
-                        <div class="grid-stack-item-content">
-                            <div id="quota-widget" class="card">
-                                <div class="widget-header"><h3>🔋 Quota</h3></div>
-                                <div class="card-body">
-                                    <div id="quota-model-grid" style="display:grid; gap:6px;"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid-stack-item" gs-w="6" gs-h="7" gs-x="2" gs-y="7" gs-id="skills">
-                        <div class="grid-stack-item-content">
-                            <div id="skills-widget" class="card">
-                                <div class="widget-header"><h3>🧬 Skills Engine</h3></div>
-                                <div class="card-body">
-                                    <div id="skills-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:8px;"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-            <!-- 🧠 INTELLIGENCE HUB VIEW -->
-            <div class="content" id="view-intel" style="display: none;">
-                <div class="card span-4" style="min-height: 80vh;">
-                    <div class="widget-header">
-                        <div style="display:flex; align-items:center; gap:24px;">
-                            <h3>🧠 Intelligence Hub</h3>
-                            <input type="text" id="intel-search" placeholder="Suche..." class="input-dark" style="width:300px;">
-                        </div>
-                        <div style="font-size: 0.7rem; color: var(--text-dim);">Index: <span id="intel-count">--</span> | Scan: <span id="intel-last-scan">--</span></div>
-                    </div>
-                    <div class="card-body">
-                        <table style="width:100%; border-collapse: collapse; font-size: 0.85rem;">
-                                <thead style="text-align:left; color:var(--text-dim); border-bottom:1px solid var(--border); cursor:pointer;">
-                                    <tr>
-                                        <th style="padding:12px;" onclick="sortDocs('category')">KATEGORIE <span id="sort-category"></span></th>
-                                        <th style="padding:12px;" onclick="sortDocs('filename')">DATEINAME <span id="sort-filename"></span></th>
-                                        <th style="padding:12px;" onclick="sortDocs('title')">TITEL <span id="sort-title"></span></th>
-                                        <th style="padding:12px;" onclick="sortDocs('relevance')">TAGS <span id="sort-relevance"></span></th>
-                                        <th style="padding:12px;" onclick="sortDocs('lastModified')">DATUM <span id="sort-lastModified">↕</span></th>
-                                        <th style="padding:12px; text-align:right;">AKTION</th>
-                                    </tr>
-                                </thead>
-                            <tbody id="intel-doc-list"></tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 🛡️ SECURITY VIEW -->
-            <div class="content" id="view-security" style="display:none;">
-                <div class="dashboard-grid">
-                    <div class="card span-2">
-                        <div class="card-header"><h3>🛡️ Sentinel Watchdog</h3></div>
-                        <div class="card-body">
-                            <div style="padding:24px; background:rgba(0,255,136,0.05); border:1px solid rgba(0,255,136,0.1); border-radius:12px; text-align:center;">
-                                <div style="font-size:1.5rem; margin-bottom:10px; color:var(--success);">🟢 ACTIVE</div>
-                                <div style="font-size:0.75rem; color:var(--text-dim);">Sentinel Audit System (SAS) v6.8 is monitoring all events.</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card span-2">
-                        <div class="card-header"><h3>🔒 Access Control</h3></div>
-                        <div class="card-body">
-                            <div class="metric">
-                                <div class="metric-label"><span class="pulse-dot success"></span> DB Integrity</div>
-                                <div id="db-val-security" class="metric-value" style="color:var(--success);">VERIFIED</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 📋 AUDITS VIEW -->
-            <div class="content" id="view-audits" style="display:none;">
-                <div class="card span-4" style="min-height: 80vh;">
-                    <div class="card-header"><h3>📋 Project Audit Logs</h3></div>
-                    <div class="card-body" style="overflow-y:auto; padding:0;">
-                        <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
-                            <thead style="text-align:left; color:var(--text-dim); border-bottom:1px solid var(--border);">
-                                <tr>
-                                    <th style="padding:12px;">KATEGORIE</th>
-                                    <th style="padding:12px;">DATEINAME</th>
-                                    <th style="padding:12px;">STATUS</th>
-                                    <th style="padding:12px; text-align:right;">AKTION</th>
-                                </tr>
-                            </thead>
-                            <tbody id="audit-doc-list"></tbody>
-                        </table>
-                    </div>
+            <div id="intel-content" class="intel-content-body markdown-body">
+                <!-- Markdown Render Area -->
+                <div class="welcome-screen">
+                    <div class="orb mini"></div>
+                    <h3>Willkommen im Codex</h3>
+                    <p>Wähle ein Dokument aus der Sidebar, um die kognitiven Baupläne von Jolie zu erkunden.</p>
                 </div>
             </div>
         </main>
-    <div id="debug-console">
-        <div style="font-weight:800; border-bottom:1px solid #00e5ff; margin-bottom:4px;">📟 AGENTIC DEBUGGER v10.3</div>
     </div>
+</div>
+
+<!-- ═══ VIEW: SECURITY ════════════════════════════════════════════════════ -->
+
+<div class="view-container" id="view-security">
+    <div class="dashboard-grid">
+        <div class="widget-card span-12" id="widget-security-hub">
+            <div class="widget-header"><h3>🛡️ Sentinel Detail Logs</h3></div>
+            <div class="widget-content">
+                <div class="stat-row">
+                    <span class="stat-label">Letzter Security-Scan</span>
+                    <span class="stat-value" id="sec-last-scan">—</span>
+                </div>
+                <div style="margin-top: 15px; color: var(--text-secondary); font-size: 13px;">
+                    Detaillierte Audit-Berichte werden hier nach dem nächsten Scan erscheinen.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ VIEW: AUDITS ══════════════════════════════════════════════════════ -->
+
+<div class="view-container" id="view-audits">
+    <div class="dashboard-grid">
+        <div class="widget-card span-12" id="widget-audit-hub">
+            <div class="widget-header"><h3>📋 Audit Logs</h3></div>
+            <div class="widget-content">
+                <table class="intel-table">
+                    <thead>
+                        <tr>
+                            <th>Kategorie</th>
+                            <th>Datei</th>
+                            <th>Titel</th>
+                            <th>Aktion</th>
+                        </tr>
+                    </thead>
+                    <tbody id="audit-table-body">
+                        <tr><td colspan="4" style="color:var(--text-muted);text-align:center;">Lade Audits...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ SCRIPTS ═══════════════════════════════════════════════════════════ -->
+    <!-- External Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
-    <script src="app.js?v=0311-ROBUST-OVERHAUL-v3"></script>
+    <script src="app_v2.js?v=20260402_H" defer></script>
 </body>
 </html>

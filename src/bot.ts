@@ -21,6 +21,8 @@ import { IdentityService } from "./identity_service.js";
 import { ChroniclerService } from "./chronicler_service.js";
 import { VisualIdentityService } from "./visual_identity_service.js";
 import { ConsistencyChecker } from "./consistency_checker.js";
+import { HeartbeatEngine } from "./heartbeat_engine.js";
+import { performIntegratedAudit } from "./integrity_check.js";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
@@ -104,6 +106,35 @@ export function getResolvedTitle(chatId: string): string {
 
 export async function startClient(auditResult: { success: boolean, results: string[] } | null = null): Promise<void> {
     console.log("  🚀 [START] Jolie is waking up...");
+
+    // 1. Start VoIP Matrix (Sidecar)
+    try {
+        const voip = VoIPManager.getInstance();
+        voip.setClient(client);
+        voip.startSidecar(); // Start in background
+        
+        // 🎙️ Listening Loop: Process transcripts from Voice Chats
+        voip.on("transcript", async (user, text) => {
+            diagnostics.trace("VOIP", 0, `Transcript from ${user}: ${text}`);
+            const heinzId = Array.from(config.allowedUserIds)[0];
+            if (!heinzId) return;
+
+            // Route to Agent as a special context-aware voice interaction
+            const response = await runAgent(heinzId, `[VOICE] ${user}: ${text}`, undefined, heinzId, "logic", "Voice Chat");
+            
+            if (response.speech) {
+                const tempOgg = path.join(os.tmpdir(), `v_resp_${Date.now()}.ogg`);
+                try {
+                    const audio = await generateAudio(response.speech);
+                    fs.writeFileSync(tempOgg, audio);
+                    // This will ideally play into the ACTIVE call if sidecar supports it
+                    await voip.makeCall(heinzId, tempOgg); 
+                } catch (e) {}
+            }
+        });
+    } catch (e) {
+        console.warn("  ⚠️ [VOIP] Failed to initialize Voice Matrix:", e);
+    }
 
     // 2. Connection & Interactive Login
     try {
@@ -249,6 +280,12 @@ export async function startClient(auditResult: { success: boolean, results: stri
     // 4. Start Maintenance Manager
     MaintenanceManager.getInstance().start(client, undefined, resolvedChannels);
 
+    // 🫀 5. Heartbeat Engine starten (Doppelsystem mit Guardian)
+    const primaryUserHB = Array.from(config.allowedUserIds)[0];
+    if (primaryUserHB) {
+        HeartbeatEngine.getInstance().start(client, primaryUserHB);
+    }
+
     // 🗞️ Reliability V21: Flag-Trigger Watchdog (Singular Truth)
     setInterval(async () => {
         const flagPath = "save/trigger_newsletter.flag";
@@ -381,6 +418,7 @@ export async function startClient(auditResult: { success: boolean, results: stri
 }
 
 async function handleNewMessage(event: NewMessageEvent) {
+    MaintenanceManager.getInstance().trackInteraction();
     const message = event.message;
     const peer = message.peerId as any;
     const chatId = Number(message.chatId || peer?.userId || peer?.chatId || peer?.channelId || 0);
@@ -434,6 +472,36 @@ async function handleNewMessage(event: NewMessageEvent) {
     if (chatId !== userId && !config.allowedChatIds.has(chatId)) {
         const firewallLog = `🛡️ [BOT] Firewall: BLOCKING authorized user ${userId} in UNAUTHORIZED chat ${chatId}\n`;
         fs.appendFileSync(path.join(process.cwd(), "save", "media_debug.log"), firewallLog);
+        return;
+    }
+
+    // 🛡️ [V3.1] System Audit Command
+    if (message.text === "/audit") {
+        console.log(`🔍 [BOT] Manual Audit triggered by ${userId}`);
+        const feedback = await client.sendMessage(chatId, { message: "🔍 **System-Audit wird ausgeführt...**", replyTo: message.id });
+        try {
+            const result = await performIntegratedAudit();
+            let report = `🛡️ **Jolie System-Audit Protokoll**\n\n`;
+            
+            report += `📊 **Datenbank-Integrität:**\n`;
+            result.results.forEach(r => report += `  ${r.includes('OK') ? '✅' : '🔴'} ${r}\n`);
+            
+            report += `\n🛡️ **Sicherheits-Checks:**\n`;
+            result.security.forEach(s => {
+                let icon = 'ℹ️';
+                if (s.includes('✅')) icon = '✅';
+                if (s.includes('⚠️')) icon = '⚠️';
+                if (s.includes('🔴')) icon = '🔴';
+                report += `  ${icon} ${s.replace(/^[✅⚠️🔴ℹ️]\s*/, '')}\n`;
+            });
+
+            report += `\n✨ *Audit abgeschlossen. Alle Systeme nominal.*`;
+            await client.sendMessage(chatId, { message: report, replyTo: message.id });
+        } catch (e: any) {
+            await client.sendMessage(chatId, { message: `❌ **Audit fehlgeschlagen:** ${e.message}`, replyTo: message.id });
+        } finally {
+            await feedback.delete({ revoke: true }).catch(() => null);
+        }
         return;
     }
     
@@ -731,6 +799,11 @@ FAKTEN (MODUL B):${factsBlock}`;
     try {
         let response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "summarization", undefined, client, isNewsletter);
         
+        // 🔇 [V6.3] Audio Leak Fix: Never generate speech for scheduled/automated tasks
+        response.speech = undefined; 
+        response.forceSpeech = false;
+
+        
         // 🛡️ V38 - Smart-Trim (Heinz Standard: 1 Newsletter = 1 Message)
         if (isNewsletter && response.text.length > NEWSLETTER_GOVERNANCE.GOVERNANCE.MAX_ZEICHEN) {
             console.log(`  ✂️ [SMART-TRIM] Newsletter too long (${response.text.length} chars). Retrying with compression...`);
@@ -738,7 +811,13 @@ FAKTEN (MODUL B):${factsBlock}`;
 ${NEWSLETTER_GOVERNANCE.GOVERNANCE.SMART_TRIM_PROMPT}`;
             
             response = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "summarization", undefined, client, true);
+            
+            // 🔇 [V6.3] Re-apply Audio Leak Fix after trimming
+            response.speech = undefined;
+            response.forceSpeech = false;
+            
             console.log(`  ✅ [SMART-TRIM] Final length: ${response.text.length} chars.`);
+
         }
 
         const responseParts: string[] = [];

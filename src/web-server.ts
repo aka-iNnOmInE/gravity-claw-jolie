@@ -44,14 +44,47 @@ export function startWebServer(client: TelegramClient) {
     const PORT = Number(process.env.PORT) || 3000;
     const PUBLIC_DIR = path.join(process.cwd(), "public");
     console.log(`\n📂 [WEB] Serving static files from: ${PUBLIC_DIR}`);
-    app.use(express.static(PUBLIC_DIR));
     
-    // 🧠 Intelligence Hub: Serve project documents (RESTRICTED)
+    // 🧠 Intelligence Hub: Fallback logic for documentation links
+    // This allows requests for .md files to resolve to the correct directory automatically.
     const auditDir = path.join(process.cwd(), "save", "audit");
+    const skillsDir = path.join(process.cwd(), ".agents", "skills");
+    
+    app.use((req, res, next) => {
+        const lowerPath = req.path.toLowerCase();
+        if (lowerPath.endsWith(".md")) {
+            const fileName = path.basename(req.path);
+            
+            // Priority: 1. save/audit, 2. .agents/skills, 3. root
+            const locations = [
+                path.join(auditDir, fileName),
+                path.join(skillsDir, fileName),
+                path.join(process.cwd(), fileName)
+            ];
+
+            for (const loc of locations) {
+                if (fs.existsSync(loc)) {
+                    console.log(`📡 [SERVER] Routing docs request: ${req.path} -> ${loc}`);
+                    return res.sendFile(loc);
+                }
+            }
+
+            console.warn(`⚠️ [SERVER] Docs request failed: ${req.path} (No matching file found)`);
+        }
+        next();
+    });
+
+    app.use(express.static(PUBLIC_DIR));
+
     app.use("/docs/audit", (req, res, next) => {
         if (req.path.endsWith(".md") || req.path.endsWith(".html")) return next();
         res.status(403).send("Access Denied");
     }, express.static(auditDir));
+    
+    app.use("/docs/skills", (req, res, next) => {
+        if (req.path.endsWith(".md")) return next();
+        res.status(403).send("Access Denied");
+    }, express.static(path.join(process.cwd(), ".agents", "skills")));
     
     app.use("/docs/root", (req, res, next) => {
         const allowedExtensions = [".md", ".html"];
@@ -97,6 +130,7 @@ export function startWebServer(client: TelegramClient) {
                 syncEnabled: globalUserSettings[uid].telegramSyncEnabled,
                 budgetLocked: globalUserSettings[uid].budgetLocked,
                 magicModeEnabled: globalUserSettings[uid].magicModeEnabled,
+                backgroundScoutingEnabled: globalUserSettings[uid].backgroundScoutingEnabled,
                 userId: uid
             });
         }
@@ -121,7 +155,20 @@ export function startWebServer(client: TelegramClient) {
 
         // 🧠 Intelligence Hub Sync
         IntelligenceManager.getInstance().refreshIndex().then(docs => {
+            console.log(`📡 [WEB] Sending ${docs.length} intel documents to client ${socket.id}`);
             socket.emit("intel_sync", { docs });
+            // Also emit for Audits tab (only Strategic & Audits docs)
+            const audits = docs.filter(d => d.category === "Strategy & Audits" || d.category === "Session Journals");
+            socket.emit("audit_sync", { docs: audits });
+        }).catch(err => {
+            console.error("❌ [WEB] Failed to sync Intelligence Hub:", err);
+        });
+        
+        socket.on("request_intel", () => {
+            console.log(`📥 [WEB] Client ${socket.id} requested manual intel sync.`);
+            IntelligenceManager.getInstance().refreshIndex().then(docs => {
+                socket.emit("intel_sync", { docs });
+            });
         });
 
         socket.on("chat_input", async (data: { text: string }) => {
@@ -136,6 +183,9 @@ export function startWebServer(client: TelegramClient) {
             }
             const sanitizedText = data.text.trim();
             console.log(`💬 [WEB] Received chat input: "${sanitizedText.slice(0, 50)}..."`);
+            
+            const reqId = ++socket.data.activeRequestId;
+
             try {
                 const primaryUserId = Array.from(config.allowedUserIds)[0] || 0;
                 const settings = globalUserSettings[primaryUserId];
@@ -150,6 +200,12 @@ export function startWebServer(client: TelegramClient) {
                     client
                 });
 
+                // 2. Check if aborted
+                if (reqId !== socket.data.activeRequestId) {
+                    console.log(`🛑 [WEB] Chat response suppressed (aborted by user).`);
+                    return;
+                }
+
                 // 3. Emit response to Dashboard
                 socket.emit("agent_response", {
                     text: agentResponse.text,
@@ -159,8 +215,17 @@ export function startWebServer(client: TelegramClient) {
 
             } catch (error: any) {
                 console.error("❌ [WEB] Chat error:", error);
-                socket.emit("error", { message: error.message });
+                if (reqId === socket.data.activeRequestId) {
+                    socket.emit("error", { message: error.message });
+                }
             }
+        });
+
+        socket.on("abort_agent", () => {
+            if (socket.data) {
+                socket.data.activeRequestId++;
+            }
+            console.log("🛑 [WEB] Received abort signal from client. Current operations canceled.");
         });
 
         socket.on("toggle_telegram_sync", (data: { enabled: boolean }) => {
@@ -191,6 +256,19 @@ export function startWebServer(client: TelegramClient) {
                 
                 // Sync to all clients
                 io.emit("budget_sync", { magicModeEnabled: data.enabled });
+            }
+        });
+        
+        socket.on("toggle_background_scouting", (data: { enabled: boolean }) => {
+            const uid = Object.keys(globalUserSettings)[0] as unknown as number;
+            if (uid) {
+                if (!globalUserSettings[uid]) globalUserSettings[uid] = { ttsEnabled: true };
+                globalUserSettings[uid].backgroundScoutingEnabled = data.enabled;
+                saveSettings();
+                console.log(`📡 Background Scouting ${data.enabled ? 'Enabled' : 'Disabled'} for user ${uid}`);
+                
+                // Sync to all clients
+                io.emit("budget_sync", { backgroundScoutingEnabled: data.enabled });
             }
         });
 
@@ -225,10 +303,18 @@ export function startWebServer(client: TelegramClient) {
             });
         });
 
+        let _serverActiveRequestIdCounter = 0; // Initialize counter for this socket
+        socket.data = socket.data || {};
+        socket.data.activeRequestId = 0;
+
         socket.on("voice_input", async (data: { audio: string; format: string }) => {
             console.log(`🎙️ [WEB] Received voice input (${data.format}, ${Math.round(data.audio.length / 1024)} KB)`);
+            const reqId = ++socket.data.activeRequestId;
             try {
                 const text = await transcribeAudio(data.audio, data.format);
+                
+                if (reqId !== socket.data.activeRequestId) return; // check abortion
+                
                 socket.emit("transcription", { text });
                 if (!text) return;
 
@@ -242,18 +328,23 @@ export function startWebServer(client: TelegramClient) {
                     client
                 });
 
+                if (reqId !== socket.data.activeRequestId) return; // check abortion
+
                 const speechText = agentResponse.speech || agentResponse.text;
                 const audioBuffer = await generateAudio(speechText);
                 
+                if (reqId !== socket.data.activeRequestId) return; // check abortion
+
                 socket.emit("agent_response", {
                     text: agentResponse.text,
                     audio: audioBuffer.toString("base64"),
-                    modelId: agentResponse.modelId,
-                    speech: agentResponse.speech
+                    modelId: agentResponse.modelId
                 });
             } catch (error: any) {
                 console.error("❌ [WEB] Voice error:", error);
-                socket.emit("error", { message: error.message });
+                if (reqId === socket.data.activeRequestId) {
+                    socket.emit("error", { message: "Spracherkennung oder Verarbeitung fehlgeschlagen." });
+                }
             }
         });
 

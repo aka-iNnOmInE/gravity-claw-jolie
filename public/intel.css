@@ -1,0 +1,137 @@
+/**
+ * 📚 Project Codex — intel.css
+ * Styles for the Wiki-style Documentation Hub
+ */
+
+.intel-layout {
+    display: flex;
+    height: 100%;
+    background: var(--bg-card);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Sidebar */
+.intel-sidebar {
+    width: 300px;
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.intel-sidebar-header {
+    padding: 15px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.search-input {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: white;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.search-input:focus {
+    border-color: var(--accent-teal);
+    outline: none;
+    background: rgba(255, 126, 255, 0.08);
+}
+
+.intel-nav-tree {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 0;
+}
+
+.intel-cat-header {
+    padding: 12px 20px 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.intel-nav-item {
+    padding: 8px 20px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.2s;
+    border-left: 3px solid transparent;
+}
+
+.intel-nav-item:hover {
+    background: rgba(255, 255, 255, 0.03);
+    color: white;
+}
+
+.intel-nav-item.active {
+    background: rgba(0, 229, 255, 0.1);
+    color: var(--accent-teal);
+    border-left-color: var(--accent-teal);
+}
+
+/* Viewer Area */
+.intel-viewer {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-main);
+}
+
+.intel-viewer-header {
+    padding: 20px 40px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.intel-breadcrumb {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+}
+
+/* Markdown Content Styling */
+.intel-content-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 40px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    max-width: 900px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.markdown-body h1 { border-bottom: 1px solid var(--accent-teal); padding-bottom: 10px; margin-bottom: 25px; color: white; }
+.markdown-body h2 { border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px; margin-top: 35px; color: var(--accent-teal); }
+.markdown-body h3 { margin-top: 25px; color: var(--accent-cyan); }
+.markdown-body p { margin-bottom: 16px; }
+.markdown-body code { background: rgba(0,0,0,0.3); padding: 2px 5px; border-radius: 4px; font-family: var(--font-mono); font-size: 13px; color: #ff79c6; }
+.markdown-body pre { background: rgba(0,0,0,0.5); padding: 15px; border-radius: 8px; overflow-x: auto; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.05); }
+.markdown-body a { color: var(--accent-teal); text-decoration: none; border-bottom: 1px dashed var(--accent-teal); }
+.markdown-body a:hover { border-bottom-style: solid; }
+.markdown-body blockquote { border-left: 4px solid var(--accent-teal); background: rgba(0,229,255,0.05); padding: 15px 20px; margin: 20px 0; font-style: italic; }
+
+/* Welcome Screen */
+.welcome-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    opacity: 0.5;
+    text-align: center;
+}
+
+.welcome-screen .orb.mini {
+    width: 80px; height: 80px; margin-bottom: 20px;
+}

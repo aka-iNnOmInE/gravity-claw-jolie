@@ -28,6 +28,12 @@ export interface DashUpdateData {
     systemMessage?: string;
     systemStatus?: string;
     modelQuotas?: Record<string, { bars: number; label: string; refreshMin: number; tier: string; specialty: string; droughtUntil?: number }>;
+    heartbeat?: {
+        timestamp: number;
+        status: "healthy" | "degraded" | "critical";
+        checks: { name: string; status: string; message: string }[];
+        tickDurationMs: number;
+    };
 }
 
 class DashboardEmitter extends EventEmitter {}

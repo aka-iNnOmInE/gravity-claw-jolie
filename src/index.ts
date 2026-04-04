@@ -4,12 +4,18 @@ if (typeof (global as any).self === "undefined") {
 }
 
 import { config } from "./config.js";
-
 import { client, startClient } from "./bot.js";
 import { diagnostics } from "./diagnostics.js";
 import * as fs from "fs";
 import * as path from "path";
+
+console.log("🚀 Starting Project Gravity Claw...");
+console.log("🔥 [SYSTEM] FORCING RELOAD - DOCUMENT ROUTING ENABLED");
+
 import { performIntegratedAudit } from "./integrity_check.js";
+import { HeartbeatEngine } from "./heartbeat_engine.js";
+import { startWebServer } from "./web-server.js";
+import { startScheduler } from "./scheduler.js";
 
 export let startupAuditResult: { success: boolean; results: string[] } | null = null;
 
@@ -18,6 +24,8 @@ const LOCK_FILE = path.join(process.cwd(), "save", "bot.lock");
 let heartbeatInterval: NodeJS.Timeout | null = null;
 
 async function acquireLock() {
+    const PORT = Number(process.env.PORT) || 3000;
+
     const startHeartbeat = () => {
         heartbeatInterval = setInterval(() => {
             try {
@@ -42,7 +50,7 @@ async function acquireLock() {
                     const lastHeartbeat = lock.heartbeat;
                     const now = Date.now();
                     
-                    // Critical Audit: Is the PID actually running?
+                    // ─── Phase 1: Standard Stale/Zombie Check ──────────────────────
                     const isRunning = await diagnostics.isProcessRunning(oldPid);
                     const isStale = (now - lastHeartbeat) > 90000; // 90s threshold
                     
@@ -51,6 +59,25 @@ async function acquireLock() {
                         console.log(`  🕯️ [LOCK] Clearing orphaned lock: ${reason}`);
                         fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: now }));
                         return true;
+                    }
+                    
+                    // ─── Phase 2: Automated Self-Healing (Handoff) ─────────────────
+                    // NEW: If the old process is alive, check if it also owns the bot's PORT.
+                    // If it does, and we are starting a new instance, it's a redundant ghost.
+                    const portPid = await diagnostics.getPidOnPort(PORT);
+                    if (portPid === oldPid) {
+                        console.warn(`\n  🛡️ [LOCK] Automated Rescue: Redundant process (PID: ${oldPid}) detected on Port ${PORT}.`);
+                        console.warn(`  🛡️ [LOCK] Terminating ghost instance to liberate resources...`);
+                        
+                        const killed = await diagnostics.killProcess(oldPid);
+                        if (killed) {
+                            console.log(`  ✅ [LOCK] Blockade cleared. Waiting for socket liberation...`);
+                            await new Promise(r => setTimeout(r, 2000)); // Grace period
+                            fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, heartbeat: Date.now() }));
+                            return true;
+                        } else {
+                            console.error(`  ❌ [LOCK] Automated Rescue failed. Manual intervention required.`);
+                        }
                     }
                     
                     if (!isRetry) {
@@ -161,11 +188,11 @@ async function boot() {
             }
         }
 
-        const { startWebServer } = await import("./web-server.js");
+        // 5. Start Web Dashboard
         startWebServer(client);
 
-        // Start autonomous model scouting
-        import("./orchestrator.js").then(m => m.startScoutingLoop(client));
+        // Start autonomous model scouting (Migrated to MaintenanceManager with Idle-Detection)
+        // import("./orchestrator.js").then(m => m.startScoutingLoop(client));
     } catch (err) {
         console.error("❌ Failed to start Gravity Claw:", err);
         process.exit(1);
@@ -176,6 +203,7 @@ async function boot() {
 
 function shutdown(signal: string) {
     console.log(`\n👋 Received ${signal}. Shutting down...`);
+    HeartbeatEngine.getInstance().stop();
     releaseLock();
     if (client) client.disconnect();
     process.exit(0);

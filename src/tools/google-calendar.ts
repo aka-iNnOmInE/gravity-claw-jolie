@@ -8,35 +8,59 @@ export const googleCalendarListTool = {
         type: "object",
         properties: {
             account: { type: "string", enum: ["main", "assistant"], description: "Which account to check (main: heinz.maroschek@gmail.com, assistant: assi.openclaw@gmail.com)" },
-            maxResults: { type: "integer", description: "How many events to return (default 10)", default: 10 }
+            maxResults: { type: "integer", description: "How many events to return (default 10)", default: 10 },
+            calendarName: { type: "string", description: "Optional: Name of the shared calendar to check (e.g. 'Alex'). If not provided, lists from all visible calendars." }
         },
         required: ["account"]
     }
 };
 
 export async function executeGoogleCalendarList(input: Record<string, unknown>): Promise<string> {
-    const { account, maxResults = 10 } = input as { account: "main" | "assistant"; maxResults?: number };
+    const { account, maxResults = 10, calendarName } = input as { account: "main" | "assistant"; maxResults?: number; calendarName?: string };
     try {
         const calendar = await getCalendarApi(account);
-        const res = await calendar.events.list({
-            calendarId: "primary",
-            timeMin: new Date().toISOString(),
-            maxResults,
-            singleEvents: true,
-            orderBy: "startTime",
-        });
-
-        const events = res.data.items;
-        if (!events || events.length === 0) {
-            return `No upcoming events found in the ${account} calendar.`;
+        
+        // 1. Get all available calendars
+        const calendarList = await calendar.calendarList.list();
+        const availableCalendars = calendarList.data.items || [];
+        
+        let targets = availableCalendars;
+        if (calendarName) {
+            targets = availableCalendars.filter(c => 
+                c.summary?.toLowerCase().includes(calendarName.toLowerCase()) ||
+                c.id?.toLowerCase() === calendarName.toLowerCase()
+            );
+            if (targets.length === 0) {
+                return `❌ Could not find a calendar matching '${calendarName}'. Available: ${availableCalendars.map(c => c.summary).join(", ")}`;
+            }
         }
 
-        const list = events.map((event) => {
-            const start = event.start?.dateTime || event.start?.date;
-            return `📅 ${start} - ${event.summary}`;
-        }).join("\n");
+        const allEvents: string[] = [];
+        
+        for (const target of targets) {
+            const res = await calendar.events.list({
+                calendarId: target.id!,
+                timeMin: new Date().toISOString(),
+                maxResults: Math.max(1, Math.floor(maxResults / targets.length)),
+                singleEvents: true,
+                orderBy: "startTime",
+            });
 
-        return `Upcoming events for ${account} account:\n${list}`;
+            const events = res.data.items || [];
+            if (events.length > 0) {
+                const list = events.map((event) => {
+                    const start = event.start?.dateTime || event.start?.date;
+                    return `   • [${target.summary}] ${start} - ${event.summary}`;
+                });
+                allEvents.push(...list);
+            }
+        }
+
+        if (allEvents.length === 0) {
+            return `No upcoming events found in ${calendarName ? `'${calendarName}'` : "any available calendars"} for ${account}.`;
+        }
+
+        return `Upcoming events for ${account} (${targets.length} calendars scanned):\n${allEvents.join("\n")}`;
     } catch (error: any) {
         console.error("❌ Google Calendar List Error:", error);
         return `Error fetching calendar for ${account}: ${error.message}`;

@@ -9,6 +9,7 @@ export interface UserSettings {
     telegramSyncEnabled?: boolean;
     budgetLocked?: boolean;
     magicModeEnabled?: boolean;
+    backgroundScoutingEnabled?: boolean;
 }
 
 const SETTINGS_FILE = path.join(process.cwd(), "save", "user_settings.json");

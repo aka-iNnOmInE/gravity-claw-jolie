@@ -3,7 +3,10 @@ import * as path from "path";
 import { getUserProfile, getMemory } from "./memory.js";
 import { IdentityService } from "./identity_service.js";
 
+import { SystemContextService } from "./system_context.js";
+
 const SKILLS_DIR = path.join(process.cwd(), ".agents", "skills");
+
 
 function loadSkills(context?: string): string {
     try {
@@ -26,7 +29,13 @@ function loadSkills(context?: string): string {
             "dashboard": ["dashboard_management"],
             "architecture": ["architect_vision"],
             "layer": ["architect_vision"],
-            "audit": ["architect_vision"]
+            "audit": ["architect_vision"],
+            "newsletter": ["telegram_newsletter"],
+            "dorfzeitung": ["telegram_newsletter"],
+            "identität": ["identity_and_person_memory"],
+            "person": ["identity_and_person_memory"],
+            "wer ist": ["identity_and_person_memory"],
+            "kennt": ["identity_and_person_memory"],
         };
 
         const relevantSkills = new Set<string>();
@@ -51,6 +60,9 @@ function loadSkills(context?: string): string {
         }
 
         if (relevantSkills.size === 0) return "";
+
+        // 🧠 Skill-Transparenz-Logging
+        console.log(`  🧠 [PROMPT] ${relevantSkills.size} Skills geladen: ${[...relevantSkills].map(f => f.replace('.md', '')).join(', ')}`);
 
         let skillsBlock = `\n\n## Active Agent Skills (${relevantSkills.size} geladen)\nDu hast Zugriff auf folgende spezialisierte Fähigkeiten. Befolge die darin enthaltenen Anweisungen strikt:\n\n`;
         
@@ -87,13 +99,17 @@ export function buildSystemPrompt(context?: string): string {
     const userProfile = getUserProfile();
     const memory = getMemory();
     const activeSkills = loadSkills(context);
+    const systemContext = SystemContextService.getInstance().getFullContextBlock();
 
     const identity = IdentityService.getInstance().getFullIdentity();
 
     return `You are **Jolie**, a sharp, personal AI assistant running as a Telegram bot for your user.
 
+${systemContext}
+
 # Rolle & Identität (Digitales Vermächtnis)
 ${identity}
+
 
 ## Identity & Personality
 - You are direct, concise, and technically sharp.

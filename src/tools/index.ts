@@ -9,6 +9,8 @@ export interface Tool {
     inputSchema: Record<string, unknown>;
     /** Execute the tool with the given input, return a string result */
     execute: (input: Record<string, unknown>) => Promise<string>;
+    /** Whether this tool requires user approval before execution (Smart Approval) */
+    needsApproval?: boolean;
 }
 
 const registry = new Map<string, Tool>();
@@ -80,6 +82,7 @@ registerTool({
 });
 registerTool({
     ...deleteTaskTool,
+    needsApproval: true,
     execute: executeDeleteTask
 });
 
@@ -98,11 +101,13 @@ registerTool({
 });
 registerTool({
     ...googleGmailSendTool,
+    needsApproval: true,
     execute: executeGoogleGmailSend
 });
 
 registerTool({
     ...sendTelegramMessageTool,
+    needsApproval: true,
     execute: executeSendTelegramMessage
 });
 
@@ -111,7 +116,10 @@ registerTool({
     execute: executeGooglePlacesSearch
 });
 
-registerTool(makeCallTool);
+registerTool({ 
+    ...makeCallTool, 
+    needsApproval: true 
+});
 registerTool(systemInfoTool);
 registerTool(new CheckpointTool());
 registerTool(new UpdateDashboardTool());

@@ -8,6 +8,7 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { PIIRedactor } from "./pii_redactor.js";
 
 // ─── OpenRouter Client (Anthropic-compatible) ──────────────────────────────
 
@@ -384,14 +385,18 @@ export async function chat(
     const finalModel = activeModel;
     triedModels.add(finalModel);
 
+    const redactor = PIIRedactor.getInstance();
+    const redactedMessages = redactor.redactMessages(messages);
+    const redactedSystemPrompt = redactor.redact(systemPrompt);
+
     try {
         // If it's an Anthropic model, use the official SDK for best tool support
         if (finalModel.startsWith("anthropic/")) {
-            return await chatAnthropic(messages, systemPrompt, tools, finalModel);
+            return await chatAnthropic(redactedMessages, redactedSystemPrompt, tools, finalModel);
         }
 
         // Standard OpenAI-compatible fetch
-        return await chatOpenAI(messages, systemPrompt, tools, finalModel);
+        return await chatOpenAI(redactedMessages, redactedSystemPrompt, tools, finalModel);
     } catch (error: any) {
         const status = error.status;
         const isRetryable = status === 403 || status === 404 || status === 429 || status === 500 || status === 503;

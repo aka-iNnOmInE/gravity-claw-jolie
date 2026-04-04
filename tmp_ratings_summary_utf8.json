@@ -1,0 +1,1634 @@
+﻿[
+  {
+    "id": "meta-llama/llama-3.1-8b-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 4385.125
+  },
+  {
+    "id": "google/gemma-2-9b-it:free",
+    "success": 0.8571428571428571,
+    "logic": 1,
+    "creative": 0.75,
+    "sum": 1,
+    "lat": 4237.142857142857
+  },
+  {
+    "id": "mistralai/mistral-7b-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 4384
+  },
+  {
+    "id": "microsoft/phi-3-mini-128k-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3748.5714285714284
+  },
+  {
+    "id": "google/gemma-7b-it:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2680.8571428571427
+  },
+  {
+    "id": "meta-llama/llama-3-8b-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 6049.285714285715
+  },
+  {
+    "id": "qwen/qwen-2-7b-instruct:free",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 4803
+  },
+  {
+    "id": "huggingfaceh4/zephyr-7b-beta:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3807.5714285714284
+  },
+  {
+    "id": "sophosympatheia/midnight-miqu-7b-v1.5:free",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "openai/gpt-4o-mini",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1443.3333333333333
+  },
+  {
+    "id": "meta-llama/llama-3.1-70b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 4413
+  },
+  {
+    "id": "anthropic/claude-3-haiku",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2070
+  },
+  {
+    "id": "google/gemini-2.0-flash-lite-001",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1189.75
+  },
+  {
+    "id": "mistralai/mistral-small-24b-instruct-2501",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1165
+  },
+  {
+    "id": "deepseek/deepseek-chat",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 3528
+  },
+  {
+    "id": "qwen/qwen-2.5-72b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3661
+  },
+  {
+    "id": "meta-llama/llama-3.1-8b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1916.6666666666667
+  },
+  {
+    "id": "arcee-ai/trinity-large-preview:free",
+    "success": 0.8333333333333334,
+    "logic": 0.6666666666666666,
+    "creative": 0,
+    "sum": 1,
+    "lat": 4349.166666666667
+  },
+  {
+    "id": "microsoft/phi-3-medium-128k-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 5338.666666666667
+  },
+  {
+    "id": "open-orca/mistral-7b-openorca:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3094.1666666666665
+  },
+  {
+    "id": "nvidia/nemotron-3-super-120b-a12b:free",
+    "success": 0.94,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0.8235294117647058,
+    "lat": 8682.58
+  },
+  {
+    "id": "minimax/minimax-m2.5:free",
+    "success": 0.8571428571428571,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 6708.142857142857
+  },
+  {
+    "id": "openrouter/free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 7552.428571428572
+  },
+  {
+    "id": "stepfun/step-3.5-flash:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 11304.42857142857
+  },
+  {
+    "id": "liquid/lfm-2.5-1.2b-thinking:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 8298.285714285714
+  },
+  {
+    "id": "liquid/lfm-2.5-1.2b-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 764.2857142857143
+  },
+  {
+    "id": "nvidia/nemotron-3-nano-30b-a3b:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1726.142857142857
+  },
+  {
+    "id": "arcee-ai/trinity-mini:free",
+    "success": 0.7142857142857143,
+    "logic": 1,
+    "creative": 0.75,
+    "sum": 1,
+    "lat": 3416.8571428571427
+  },
+  {
+    "id": "nvidia/nemotron-nano-12b-v2-vl:free",
+    "success": 0.5714285714285714,
+    "logic": 0.5,
+    "creative": 1,
+    "sum": 0,
+    "lat": 6103.571428571428
+  },
+  {
+    "id": "qwen/qwen3-next-80b-a3b-instruct:free",
+    "success": 0.8571428571428571,
+    "logic": 0.75,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1684.857142857143
+  },
+  {
+    "id": "nvidia/nemotron-nano-9b-v2:free",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "openai/gpt-oss-120b:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1813.142857142857
+  },
+  {
+    "id": "openai/gpt-oss-20b:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3433.4285714285716
+  },
+  {
+    "id": "z-ai/glm-4.5-air:free",
+    "success": 0.8571428571428571,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0.75,
+    "lat": 4690.857142857143
+  },
+  {
+    "id": "qwen/qwen3-coder:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 4492
+  },
+  {
+    "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3029.714285714286
+  },
+  {
+    "id": "google/gemma-3n-e2b-it:free",
+    "success": 0.6363636363636364,
+    "logic": 1,
+    "creative": 0.6666666666666666,
+    "sum": 1,
+    "lat": 1342.1818181818182
+  },
+  {
+    "id": "google/gemma-3n-e4b-it:free",
+    "success": 0.25,
+    "logic": 0.3333333333333333,
+    "creative": 0.4,
+    "sum": 0,
+    "lat": 370
+  },
+  {
+    "id": "qwen/qwen3-4b:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 5636.166666666667
+  },
+  {
+    "id": "mistralai/mistral-small-3.1-24b-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 4734.166666666667
+  },
+  {
+    "id": "google/gemma-3-4b-it:free",
+    "success": 0.2857142857142857,
+    "logic": 0,
+    "creative": 0.6666666666666666,
+    "sum": 0,
+    "lat": 672.2857142857143
+  },
+  {
+    "id": "google/gemma-3-12b-it:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3509.4285714285716
+  },
+  {
+    "id": "google/gemma-3-27b-it:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3561.714285714286
+  },
+  {
+    "id": "meta-llama/llama-3.3-70b-instruct:free",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 1,
+    "lat": 6709.142857142857
+  },
+  {
+    "id": "meta-llama/llama-3.2-3b-instruct:free",
+    "success": 0.8571428571428571,
+    "logic": 1,
+    "creative": 0.6666666666666666,
+    "sum": 1,
+    "lat": 1578
+  },
+  {
+    "id": "nousresearch/hermes-3-llama-3.1-405b:free",
+    "success": 0.8571428571428571,
+    "logic": 1,
+    "creative": 0.5,
+    "sum": 1,
+    "lat": 2884.285714285714
+  },
+  {
+    "id": "google/gemini-2.0-flash-001",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 795.5
+  },
+  {
+    "id": "kwaipilot/kat-coder-pro-v2",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 2062
+  },
+  {
+    "id": "reka/reka-edge",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1033
+  },
+  {
+    "id": "minimax/minimax-m2.7",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 9303.5
+  },
+  {
+    "id": "openai/gpt-5.4-nano",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 930
+  },
+  {
+    "id": "mistralai/mistral-small-2603",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 681.5
+  },
+  {
+    "id": "nvidia/nemotron-3-super-120b-a12b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3092
+  },
+  {
+    "id": "bytedance-seed/seed-2.0-lite",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 5278
+  },
+  {
+    "id": "qwen/qwen3.5-9b",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 10680
+  },
+  {
+    "id": "inception/mercury-2",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1323
+  },
+  {
+    "id": "google/gemini-3.1-flash-lite-preview",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1038
+  },
+  {
+    "id": "bytedance-seed/seed-2.0-mini",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 4233
+  },
+  {
+    "id": "qwen/qwen3.5-35b-a3b",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 2984
+  },
+  {
+    "id": "qwen/qwen3.5-27b",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 7155
+  },
+  {
+    "id": "qwen/qwen3.5-122b-a10b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 9566.5
+  },
+  {
+    "id": "qwen/qwen3.5-flash-02-23",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 3318
+  },
+  {
+    "id": "liquid/lfm-2-24b-a2b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 941.5
+  },
+  {
+    "id": "qwen/qwen3.5-plus-02-15",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 13073
+  },
+  {
+    "id": "minimax/minimax-m2.5",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 5493
+  },
+  {
+    "id": "qwen/qwen3-coder-next",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2480
+  },
+  {
+    "id": "stepfun/step-3.5-flash",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 4559.5
+  },
+  {
+    "id": "upstage/solar-pro-3",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2209.5
+  },
+  {
+    "id": "minimax/minimax-m2-her",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 2782.5
+  },
+  {
+    "id": "z-ai/glm-4.7-flash",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 4582
+  },
+  {
+    "id": "allenai/olmo-3.1-32b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1250.5
+  },
+  {
+    "id": "bytedance-seed/seed-1.6-flash",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 15586.5
+  },
+  {
+    "id": "bytedance-seed/seed-1.6",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 7941
+  },
+  {
+    "id": "minimax/minimax-m2.1",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 9321
+  },
+  {
+    "id": "mistralai/mistral-small-creative",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 978
+  },
+  {
+    "id": "allenai/olmo-3.1-32b-think",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0.5,
+    "lat": 939.5
+  },
+  {
+    "id": "xiaomi/mimo-v2-flash",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1120.5
+  },
+  {
+    "id": "nvidia/nemotron-3-nano-30b-a3b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3433
+  },
+  {
+    "id": "z-ai/glm-4.6v",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 5095
+  },
+  {
+    "id": "nex-agi/deepseek-v3.1-nex-n1",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2727
+  },
+  {
+    "id": "essentialai/rnj-1-instruct",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 305.5
+  },
+  {
+    "id": "openrouter/bodybuilder",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "amazon/nova-2-lite-v1",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 2318
+  },
+  {
+    "id": "mistralai/ministral-14b-2512",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 756.5
+  },
+  {
+    "id": "mistralai/ministral-8b-2512",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 505.5
+  },
+  {
+    "id": "mistralai/ministral-3b-2512",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 515
+  },
+  {
+    "id": "arcee-ai/trinity-mini",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 952.5
+  },
+  {
+    "id": "deepseek/deepseek-v3.2",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1775.5
+  },
+  {
+    "id": "prime-intellect/intellect-3",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 8931.5
+  },
+  {
+    "id": "allenai/olmo-3-32b-think",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 14441.5
+  },
+  {
+    "id": "x-ai/grok-4.1-fast",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 6314
+  },
+  {
+    "id": "openai/gpt-5.1-codex-mini",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1606
+  },
+  {
+    "id": "kwaipilot/kat-coder-pro",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 2253
+  },
+  {
+    "id": "mistralai/voxtral-small-24b-2507",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 717.5
+  },
+  {
+    "id": "openai/gpt-oss-safeguard-20b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1099.5
+  },
+  {
+    "id": "nvidia/nemotron-nano-12b-v2-vl",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3508.5
+  },
+  {
+    "id": "minimax/minimax-m2",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 8811.5
+  },
+  {
+    "id": "qwen/qwen3-vl-32b-instruct",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 0.5,
+    "sum": 0,
+    "lat": 780.5
+  },
+  {
+    "id": "liquid/lfm2-8b-a1b",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 298
+  },
+  {
+    "id": "liquid/lfm-2.2-6b",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "ibm-granite/granite-4.0-h-micro",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2010.5
+  },
+  {
+    "id": "qwen/qwen3-vl-8b-thinking",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 2840.5
+  },
+  {
+    "id": "qwen/qwen3-vl-8b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1087
+  },
+  {
+    "id": "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+    "success": 0.5,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 4112.5
+  },
+  {
+    "id": "baidu/ernie-4.5-21b-a3b-thinking",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 5246.5
+  },
+  {
+    "id": "google/gemini-2.5-flash-image",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 4011.5
+  },
+  {
+    "id": "qwen/qwen3-vl-30b-a3b-thinking",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3881.5
+  },
+  {
+    "id": "qwen/qwen3-vl-30b-a3b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1088.5
+  },
+  {
+    "id": "deepseek/deepseek-v3.2-exp",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 2392.5
+  },
+  {
+    "id": "thedrummer/cydonia-24b-v4.1",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1254.5
+  },
+  {
+    "id": "google/gemini-2.5-flash-lite-preview-09-2025",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 5288
+  },
+  {
+    "id": "qwen/qwen3-vl-235b-a22b-thinking",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 6282
+  },
+  {
+    "id": "qwen/qwen3-vl-235b-a22b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1799.5
+  },
+  {
+    "id": "deepseek/deepseek-v3.1-terminus",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 772
+  },
+  {
+    "id": "x-ai/grok-4-fast",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1264.5
+  },
+  {
+    "id": "alibaba/tongyi-deepresearch-30b-a3b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3475
+  },
+  {
+    "id": "qwen/qwen3-coder-flash",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1597
+  },
+  {
+    "id": "qwen/qwen3-next-80b-a3b-thinking",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 7520
+  },
+  {
+    "id": "qwen/qwen3-next-80b-a3b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1245.5
+  },
+  {
+    "id": "meituan/longcat-flash-chat",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1752.5
+  },
+  {
+    "id": "qwen/qwen-plus-2025-07-28:thinking",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 7525.5
+  },
+  {
+    "id": "qwen/qwen-plus-2025-07-28",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1920
+  },
+  {
+    "id": "nvidia/nemotron-nano-9b-v2",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2543
+  },
+  {
+    "id": "qwen/qwen3-30b-a3b-thinking-2507",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 20396
+  },
+  {
+    "id": "x-ai/grok-code-fast-1",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 3783.5
+  },
+  {
+    "id": "nousresearch/hermes-4-70b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1029.5
+  },
+  {
+    "id": "deepseek/deepseek-chat-v3.1",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 5267
+  },
+  {
+    "id": "baidu/ernie-4.5-21b-a3b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1301
+  },
+  {
+    "id": "baidu/ernie-4.5-vl-28b-a3b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1400
+  },
+  {
+    "id": "openai/gpt-5-mini",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 12009.5
+  },
+  {
+    "id": "openai/gpt-5-nano",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 14565.5
+  },
+  {
+    "id": "openai/gpt-oss-120b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 3582.5
+  },
+  {
+    "id": "openai/gpt-oss-20b",
+    "success": 0.5,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 11219.5
+  },
+  {
+    "id": "mistralai/codestral-2508",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 4015
+  },
+  {
+    "id": "qwen/qwen3-coder-30b-a3b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3241.5
+  },
+  {
+    "id": "qwen/qwen3-30b-a3b-instruct-2507",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1707.5
+  },
+  {
+    "id": "z-ai/glm-4.5-air",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 4347
+  },
+  {
+    "id": "qwen/qwen3-235b-a22b-thinking-2507",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 6455.5
+  },
+  {
+    "id": "z-ai/glm-4-32b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1771
+  },
+  {
+    "id": "qwen/qwen3-coder",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1889.5
+  },
+  {
+    "id": "bytedance/ui-tars-1.5-7b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 2535
+  },
+  {
+    "id": "google/gemini-2.5-flash-lite",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1574
+  },
+  {
+    "id": "qwen/qwen3-235b-a22b-2507",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 3338.5
+  },
+  {
+    "id": "mistralai/devstral-small",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 522
+  },
+  {
+    "id": "tencent/hunyuan-a13b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1596.5
+  },
+  {
+    "id": "tngtech/deepseek-r1t2-chimera",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 11596
+  },
+  {
+    "id": "baidu/ernie-4.5-300b-a47b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 4154
+  },
+  {
+    "id": "inception/mercury",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1377.5
+  },
+  {
+    "id": "mistralai/mistral-small-3.2-24b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1940
+  },
+  {
+    "id": "google/gemini-2.5-flash",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 960.5
+  },
+  {
+    "id": "x-ai/grok-3-mini",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 6006.5
+  },
+  {
+    "id": "google/gemma-3n-e4b-it",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 2048
+  },
+  {
+    "id": "arcee-ai/spotlight",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "inception/mercury-coder",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1379
+  },
+  {
+    "id": "meta-llama/llama-guard-4-12b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 686.5
+  },
+  {
+    "id": "qwen/qwen3-30b-a3b",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 4905.5
+  },
+  {
+    "id": "qwen/qwen3-8b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 3472.5
+  },
+  {
+    "id": "qwen/qwen3-14b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 5514
+  },
+  {
+    "id": "qwen/qwen3-32b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 8764.5
+  },
+  {
+    "id": "qwen/qwen2.5-coder-7b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1067.5
+  },
+  {
+    "id": "openai/gpt-4.1-nano",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1215
+  },
+  {
+    "id": "x-ai/grok-3-mini-beta",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 7315
+  },
+  {
+    "id": "meta-llama/llama-4-maverick",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 800
+  },
+  {
+    "id": "meta-llama/llama-4-scout",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1682.5
+  },
+  {
+    "id": "qwen/qwen2.5-vl-32b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1817
+  },
+  {
+    "id": "deepseek/deepseek-chat-v3-0324",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1896.5
+  },
+  {
+    "id": "mistralai/mistral-small-3.1-24b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 9278
+  },
+  {
+    "id": "allenai/olmo-2-0325-32b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1148
+  },
+  {
+    "id": "google/gemma-3-4b-it",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 918
+  },
+  {
+    "id": "google/gemma-3-12b-it",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 824
+  },
+  {
+    "id": "openai/gpt-4o-mini-search-preview",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 1917.5
+  },
+  {
+    "id": "google/gemma-3-27b-it",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1879
+  },
+  {
+    "id": "qwen/qwq-32b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 9224.5
+  },
+  {
+    "id": "mistralai/mistral-saba",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 824.5
+  },
+  {
+    "id": "meta-llama/llama-guard-3-8b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 688
+  },
+  {
+    "id": "qwen/qwen-vl-plus",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 644
+  },
+  {
+    "id": "qwen/qwen-turbo",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1376.5
+  },
+  {
+    "id": "qwen/qwen-plus",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1792
+  },
+  {
+    "id": "deepseek/deepseek-r1-distill-qwen-32b",
+    "success": 0.5,
+    "logic": 0.5,
+    "creative": 0,
+    "sum": 0,
+    "lat": 14921.5
+  },
+  {
+    "id": "minimax/minimax-01",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1476
+  },
+  {
+    "id": "microsoft/phi-4",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1056.5
+  },
+  {
+    "id": "cohere/command-r7b-12-2024",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1358.5
+  },
+  {
+    "id": "meta-llama/llama-3.3-70b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 5575.5
+  },
+  {
+    "id": "amazon/nova-lite-v1",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1467
+  },
+  {
+    "id": "amazon/nova-micro-v1",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1362.5
+  },
+  {
+    "id": "qwen/qwen-2.5-7b-instruct",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1170
+  },
+  {
+    "id": "thedrummer/rocinante-12b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 876.5
+  },
+  {
+    "id": "meta-llama/llama-3.2-3b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1259.5
+  },
+  {
+    "id": "meta-llama/llama-3.2-1b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 980.5
+  },
+  {
+    "id": "meta-llama/llama-3.2-11b-vision-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1708.5
+  },
+  {
+    "id": "cohere/command-r-08-2024",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1068.5
+  },
+  {
+    "id": "nousresearch/hermes-3-llama-3.1-70b",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1907.5
+  },
+  {
+    "id": "sao10k/l3-lunaris-8b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1014.5
+  },
+  {
+    "id": "mistralai/mistral-nemo",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 795.5
+  },
+  {
+    "id": "openai/gpt-4o-mini-2024-07-18",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 1176
+  },
+  {
+    "id": "google/gemma-2-9b-it",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 721
+  },
+  {
+    "id": "nousresearch/hermes-2-pro-llama-3-8b",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1164.5
+  },
+  {
+    "id": "meta-llama/llama-3-8b-instruct",
+    "success": 1,
+    "logic": 0,
+    "creative": 0,
+    "sum": 1,
+    "lat": 1065
+  },
+  {
+    "id": "openrouter/auto",
+    "success": 1,
+    "logic": 1,
+    "creative": 0,
+    "sum": 0,
+    "lat": 1881.5
+  },
+  {
+    "id": "mistralai/mistral-7b-instruct-v0.1",
+    "success": 1,
+    "logic": 1,
+    "creative": 1,
+    "sum": 0,
+    "lat": 3898.5
+  },
+  {
+    "id": "gryphe/mythomax-l2-13b",
+    "success": 1,
+    "logic": 0,
+    "creative": 1,
+    "sum": 1,
+    "lat": 2193.5
+  },
+  {
+    "id": "google/lyria-3-pro-preview",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "google/lyria-3-clip-preview",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  },
+  {
+    "id": "qwen/qwen3.6-plus-preview:free",
+    "success": 0,
+    "logic": 0,
+    "creative": 0,
+    "sum": 0,
+    "lat": 0
+  }
+]

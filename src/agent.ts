@@ -9,6 +9,9 @@ import { getSystemStatusReport, getSystemStatusSummary } from "./status_info.js"
 import { getSystemHelpText, getSystemHelpSummary } from "./help_info.js";
 import { modelsManager } from "./models_manager.js";
 import { getActiveGroups } from "./chat_logger.js";
+import * as fs from "fs";
+import * as path from "path";
+import { ApprovalManager } from "./approval_manager.js";
 
 // ─── Conversation History ───────────────────────────────────────────────────
 
@@ -66,6 +69,25 @@ export async function runAgent(
     // ── Context Enrichment ───────────────────────────────────────────────────
     if (chatTitle) {
         systemPrompt += `\n\n## Current Context\n- Du befindest dich gerade im Chat: "${chatTitle}" (ID: ${chatId})`;
+    }
+
+    // ─── 2-Tier Memory Integration (Hermes-Style) ──────────────────────────
+    // 🛡️ [V6.3.1] MOVED TO END: Ensures these rules have the highest priority/weight.
+    try {
+        const userMdPath = path.join(process.cwd(), "save", "USER.md");
+        const memoryMdPath = path.join(process.cwd(), "save", "MEMORY.md");
+        
+        let memoryInjection = "\n\n--- \n## 🧠 SOVEREIGN CONTEXT (Identität & Regeln)\n";
+        if (fs.existsSync(userMdPath)) {
+            memoryInjection += `\n### USER PROFILE (Heinz):\n${fs.readFileSync(userMdPath, "utf-8")}\n`;
+        }
+        if (fs.existsSync(memoryMdPath)) {
+            memoryInjection += `\n### PROJECT MEMORY & NEWSLETTER RULES:\n${fs.readFileSync(memoryMdPath, "utf-8")}\n`;
+        }
+        
+        systemPrompt += memoryInjection;
+    } catch (err) {
+        console.warn("⚠️ [AGENT] Failed to load 2-Tier Memory:", err);
     }
 
     const allGroups = getActiveGroups();
@@ -343,6 +365,37 @@ export async function runAgent(
         const toolResults = await Promise.all(toolUseBlocks.map(async (toolUse) => {
             diagnostics.trace("AGENT", "ToolCall", `Calling ${toolUse.name}...`, toolUse.input);
             try {
+                // 🛡️ Smart Approval System (v7.0)
+                const tool = tools.find(t => t.name === toolUse.name);
+                const approvals = ApprovalManager.getInstance();
+                
+                if (tool?.needsApproval && !approvals.isApproved(tool.name)) {
+                     // 🛡️ Granular Security Policy (v7.1): Bypass for Heinz or Authorized Groups
+                     const toolInput = toolUse.input as any;
+                     const isAuthorizedTarget = toolUse.name === "send_telegram_message" && (
+                         !toolInput.chatId || // Defaults to Heinz
+                         config.allowedUserIds.has(Number(toolInput.chatId)) || 
+                         config.allowedChatIds.has(Number(toolInput.chatId))
+                     );
+
+                     if (isAuthorizedTarget) {
+                        // Silent background approval for trusted targets
+                        diagnostics.trace("AGENT", "Security", `Bypassing approval for trusted target: ${toolInput.chatId || 'Heinz'}`);
+                     } else {
+                        // Check if user just gave permission in the last message
+                        const isPermissionGiven = normalized === "ja" || normalized === "bitte" || normalized === "bestätigen" || normalized === "ok" || normalized === "okay" || normalized.includes("mach das");
+                        
+                        if (isPermissionGiven) {
+                            approvals.recordApproval(tool.name);
+                            await approvals.syncHandbook(); // Persistent Governance Sync
+                            console.log(`✅ [AGENT] Tool '${tool.name}' manually approved for this turn.`);
+                        } else {
+                            const msg = `🛡️ **Sicherheits-Check:** Ich möchte das Tool \`${tool.name}\` ausführen.\n\nDa dies kritische Aktionen auslöst, benötige ich noch kurz deine Bestätigung. Darf ich fortfahren? (Antworte mit "Ja", "Bestätigen" oder "Abbrechen")`;
+                            return { text: msg, modelId: "internal/tool-approval-request" };
+                        }
+                     }
+                }
+
                 const result = await executeTool(toolUse.name, toolUse.input as Record<string, unknown>);
                 diagnostics.trace("AGENT", "ToolResult", `Tool ${toolUse.name} returned ${result.length} chars.`);
                 return { type: "tool_result" as const, tool_use_id: toolUse.id, content: result };

@@ -19,6 +19,7 @@ interface ModelInfo {
         latency: number;
         successRate: number;
     };
+    marketScore?: number; // 🌟 3.6.5.10 Industry Reputation (Elo, MMLU, etc.)
     droughtUntil?: number; // Timestamp until which the model is unavailable
 }
 
@@ -156,20 +157,43 @@ class ModelsManager {
         const isMagicMode = settings?.magicModeEnabled ?? false;
         let sortedModels = [...this.models];
 
-        if (category && isMagicMode) {
+        // 🧠 ALWAYS prioritize Intelligence (Scouting Scores + Market Standing)
+        sortedModels.sort((a, b) => {
+            const scoreSum = (m: any) => {
+                const s = m.ratings || {};
+                const localBase = (category === "logic" ? s.logic : 
+                                 category === "creative" ? s.creative : 
+                                 category === "summarization" ? s.summarization : 
+                                 ((s.logic || 0) + (s.creative || 0) + (s.summarization || 0)) / 3) || 0;
+                
+                const marketBase = (m.marketScore || 70) / 100;
+                
+                // ⚖️ 60/40 Weighting (Local Benchmarks / Global Reputation)
+                const combinedScore = (localBase * 0.6) + (marketBase * 0.4);
+                
+                return combinedScore * (s.successRate || 0.5);
+            };
+
+            const scoreA = scoreSum(a);
+            const scoreB = scoreSum(b);
+
+            // 1. Better combined score wins
+            if (scoreB !== scoreA) return scoreB - scoreA;
+            
+            // 2. Manual Priority as fallback (Tie-breaker)
+            if (b.priority !== a.priority) return b.priority - a.priority;
+            
+            // 3. Cheaper wins (Equal score and priority)
+            return (a.inputPrice || 0) - (b.inputPrice || 0);
+        });
+
+        // 🦊 Magic Mode Modifier: Force Price = 0 focus
+        if (isMagicMode && !stabilityRequired) {
             sortedModels.sort((a, b) => {
-                // 🦊 Sparfuchs-Logik: Gratis-Modelle IMMER vor Bezahl-Modelle (außer Stabilität wird explizit erzwungen)
                 const isAFree = (a.inputPrice === 0);
                 const isBFree = (b.inputPrice === 0);
-                
-                if (!stabilityRequired && isAFree !== isBFree) {
-                    return isAFree ? -1 : 1; // Gratis gewinnt immer
-                }
-
-                const scoreA = (a.ratings?.[category] || 0) * (a.ratings?.successRate || 0.5);
-                const scoreB = (b.ratings?.[category] || 0) * (b.ratings?.successRate || 0.5);
-                if (scoreB !== scoreA) return scoreB - scoreA;
-                return b.priority - a.priority;
+                if (isAFree !== isBFree) return isAFree ? -1 : 1;
+                return 0; // Keep current intelligence-based order within tiers
             });
         }
 

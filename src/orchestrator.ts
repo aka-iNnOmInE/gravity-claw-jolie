@@ -10,7 +10,9 @@ import { TelegramClient } from "telegram";
 import { activityManager } from "./activity_manager.js";
 import { modelScout } from "./model_scout.js";
 import { modelsManager } from "./models_manager.js";
-import { BudgetExceededError } from "./llm.js";
+import { BudgetExceededError, chat } from "./llm.js";
+import * as fs from "fs";
+import * as path from "path";
 
 let isScouting = false;
 let userTaskActive = false;
@@ -110,6 +112,42 @@ export async function processInteraction(params: InteractionParams): Promise<Age
 
     userTaskActive = false;
     if (userTaskLockResolve) { userTaskLockResolve(); userTaskLockResolve = null; }
+
+    // ─── 🧠 Reflection Phase (Autonomous Learning) ─────────────────────────
+    if (!response.modelId.startsWith("internal/") && category !== "summarization") {
+        (async () => {
+            try {
+                // Determine if this interaction added anything noteworthy
+                const reflectionPrompt = `Du bist Jolies "Langzeitgedächtnis" (Modul R).
+Analysiere die letzte Interaktion und prüfe, ob es NEUE Fakten über den User (Heinz) oder wichtige Projekt-Regeln gibt, die wir uns permanent merken müssen.
+
+FAKTEN-CHECK:
+- Wurde ein neuer Name, Ort oder eine neue Vorliebe genannt?
+- Gab es eine Korrektur vom User bzgl. deines Verhaltens (z.B. "Keine Linien!")?
+
+ANTWORTE NUR, WENN ES ETWAS NEUES GIBT. Formatiere deine Antwort als Markdown-Listenpunkte (z.B. "- [${new Date().toISOString().split('T')[0]}] Der User bevorzugt...").
+Antworte mit "KEINE NEUEN ERKENNTNISSE", wenn nichts Relevantes dabei war.
+
+LETZTE INTERAKTION:
+User: "${text}"
+Jolie: "${response.text.slice(0, 500)}..."`;
+
+                const reflection = await chat([], reflectionPrompt, [], "auto");
+                const reflectionText = reflection.content[0].type === "text" ? reflection.content[0].text : "";
+                
+                if (reflectionText && !reflectionText.includes("KEINE NEUEN ERKENNTNISSE")) {
+                    const memoryMdPath = path.join(process.cwd(), "save", "MEMORY.md");
+                    fs.appendFileSync(memoryMdPath, `\n${reflectionText}\n`);
+                    console.log(`🧠 [ORCHESTRATOR] Reflection saved: New knowledge identified.`);
+                }
+            } catch (err) {
+                // Fail silently for reflection to not disturb original response
+                diagnostics.trace("ORCHESTRATOR", "Reflection_Error", `Memory reflection failed: ${err instanceof Error ? err.message : err}`);
+            }
+
+        })().catch(() => {});
+    }
+
     return response;
 }
 

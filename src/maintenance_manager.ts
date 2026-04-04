@@ -10,9 +10,15 @@ import * as path from "path";
 import Database from "better-sqlite3";
 import { getModelQuotas, AG_MODEL_REGISTRY } from "./usage_tracker.js";
 import { getAllTasks } from "./scheduler.js";
+import * as v8 from "v8";
 import { diagnostics } from "./diagnostics.js";
 import { canLog } from "./bot.js";
 import { globalUserSettings } from "./settings.js";
+import { modelScout } from "./model_scout.js";
+import { activityManager } from "./activity_manager.js";
+
+const IDLE_THRESHOLD_MS = 10 * 60 * 1000; // 10 Minutes
+const SCOUT_INTERVAL_MS = 20 * 60 * 1000; // 20 Minutes
 
 export class MaintenanceManager {
     private static instance: MaintenanceManager;
@@ -25,6 +31,7 @@ export class MaintenanceManager {
     private channels: any[] = [];
     private lastLagCheck: number = Date.now();
     private lastDashData: any = null;
+    private lastInteraction: number = Date.now();
 
     private constructor() {}
 
@@ -63,6 +70,54 @@ export class MaintenanceManager {
 
         // 🛡️ 1s Loop: Event Loop Lag Sentinel
         setInterval(() => this.monitorLag(), 1000);
+
+        // 📡 20m Loop: Background Scouting (Idle-Detection)
+        setInterval(() => this.backgroundScoutingLoop(), SCOUT_INTERVAL_MS);
+    }
+
+    public trackInteraction() {
+        this.lastInteraction = Date.now();
+    }
+
+    private async backgroundScoutingLoop() {
+        try {
+            // Pick first user settings (Governance default)
+            const settings = Object.values(globalUserSettings)[0];
+            if (!settings || !settings.backgroundScoutingEnabled) return;
+
+            // Check comprehensive activity (Diagnostics + ToolCalls)
+            const isIdle = activityManager.isIdle();
+            const messageIdleTime = Date.now() - this.lastInteraction;
+            
+            // Requires BOTH diagnostic idleness AND no recent manual messages
+            if (!isIdle || messageIdleTime < IDLE_THRESHOLD_MS) {
+                if (canLog()) {
+                    const reason = !isIdle ? "Recent System Activity" : `Recent Message (${Math.round(messageIdleTime/1000/60)}m)`;
+                    console.log(`  💤 [SCOUT] Deferred: ${reason}`);
+                }
+                return;
+            }
+
+            console.log(`  📡 [SCOUT] Autonomous background run starting (System is IDLE)...`);
+            
+            // 1. Proactive Discovery (New models on OpenRouter)
+            try {
+                await modelsManager.discoverNewModels();
+            } catch (e) {
+                console.error("  ⚠️ [SCOUT] Discovery failed:", e);
+            }
+
+            // 2. Pick next candidate
+            const candidateId = modelsManager.getScoutingCandidate();
+            if (candidateId) {
+                console.log(`  🎯 [SCOUT] Selected candidate: ${candidateId}`);
+                await modelScout.scoutModel(candidateId);
+            } else {
+                console.log("  ✅ [SCOUT] No candidates found. All models documented.");
+            }
+        } catch (error) {
+            console.error("❌ [MAINTENANCE] Background scouting loop error:", error);
+        }
     }
 
     private monitorLag() {
@@ -75,6 +130,7 @@ export class MaintenanceManager {
             console.warn(msg);
             diagnostics.trace("SYSTEM", "Lag", msg, { lagMs: lag, actualDelta: delta });
         }
+
         
         this.lastLagCheck = now;
     }
@@ -115,9 +171,10 @@ export class MaintenanceManager {
             } catch { guardianStatus = "Error"; }
 
             const memUsage = process.memoryUsage();
-            const memoryPercentage = (memUsage.heapUsed / memUsage.heapTotal) * 100;
+            const heapStats = v8.getHeapStatistics();
+            const memoryPercentage = (memUsage.heapUsed / heapStats.heap_size_limit) * 100;
             const cronTasks = getAllTasks().filter(t => t.is_active === 1);
-
+            
             const dashData: any = {
                 skills,
                 integrity,
@@ -127,7 +184,11 @@ export class MaintenanceManager {
                 activeModelPrices: modelInfo ? { input: modelInfo.inputPrice || 0, output: modelInfo.outputPrice || 0 } : undefined,
                 uptime: Math.floor(Date.now() / 1000) - this.startupTime,
                 latency: this.lastLatencyMs,
-                memory: memoryPercentage,
+                memory: {
+                    pct: memoryPercentage,
+                    usedMB: Math.round(memUsage.rss / 1024 / 1024),
+                    limitMB: Math.round(heapStats.heap_size_limit / 1024 / 1024)
+                },
                 cronTasks,
                 voipStatus,
                 dbStatus,
@@ -146,7 +207,7 @@ export class MaintenanceManager {
                                 refreshMin: reg.refreshMin, 
                                 tier: reg.tier,
                                 specialty: reg.specialty,
-                                droughtUntil: modelData ? modelData.droughtUntil : undefined
+                                droughtUntil: modelData?.droughtUntil
                             };
                         } catch (innerE) {
                             console.error(`⚠️ [MAINTENANCE] Quota error for ${key}:`, innerE);
@@ -240,39 +301,66 @@ export class MaintenanceManager {
         const settings = Object.values(globalUserSettings)[0] || { maxInputPrice: 0.30 };
         const userLimit = settings.maxInputPrice || 0.30;
 
+        let ratingsData: any = {};
+        try {
+            const rPath = path.join(process.cwd(), "save", "audit", "model_ratings.json");
+            if (fs.existsSync(rPath)) ratingsData = JSON.parse(fs.readFileSync(rPath, "utf-8"));
+        } catch (e) {
+            console.error("⚠️ [MAINTENANCE] Failed to read model_ratings.json for Matrix");
+        }
+
         const categories: Array<"overall" | "logic" | "creative"> = ["overall", "logic", "creative"];
-        const tiers: Array<"free" | "cheap" | "limit"> = ["free", "cheap", "limit"];
 
         const matrix: any = {};
         
         categories.forEach(cat => {
-            matrix[cat] = {};
-            tiers.forEach(tier => {
-                const filtered = allModels.filter(m => {
-                    const price = m.inputPrice || 0;
-                    if (tier === "free") return price === 0;
-                    if (tier === "cheap") return price > 0 && price <= 0.05;
-                    if (tier === "limit") return price > 0 && price <= userLimit;
-                    return false;
-                });
+            // Helper to get score for sorting directly from model_ratings.json
+            const getScoreValue = (m: any) => {
+                const ratingObj = ratingsData[m.id] || {};
+                const s = ratingObj.categoryScores || {};
+                
+                const localBase = (cat === "logic" ? s.logic : 
+                                 cat === "creative" ? s.creative : 
+                                 ((s.logic || 0) + (s.creative || 0) + (s.summarization || 0)) / 3) || 0;
+                
+                const marketBase = (m.marketScore || 70) / 100;
+                
+                // ⚖️ 60/40 Weighting (Local Benchmarks / Global Reputation)
+                const combinedScore = (localBase * 0.6) + (marketBase * 0.4);
+                
+                // 🌪️ Granularitäts-Faktor: Latenz-Abzug (0.01 pro 1000ms)
+                const latencyPenalty = (ratingObj.averageLatency || 0) / 100000;
+                const pricePenalty = (m.inputPrice || 0) / 1000;
+                
+                return Math.max(0, combinedScore - latencyPenalty - pricePenalty);
+            };
 
-                // Helper to get score for sorting
-                const getScoreValue = (m: any) => {
-                    const r = m.ratings;
-                    if (!r) return 0;
-                    if (cat === "logic") return r.logic || 0;
-                    if (cat === "creative") return r.creative || 0;
-                    return ((r.logic || 0) + (r.summarization || 0) + (r.creative || 0)) / 3;
-                };
+            // Filter models that are actually working and exclude meta-models
+            const filtered = allModels.filter(m => {
+                if (m.id === 'auto' || m.id === 'bodybuilder' || m.id === 'openrouter/free') return false;
+                if ((m.inputPrice || 0) < 0) return false; // 🛡️ Fail-safe filter for meta-models
+                const rawRating = ratingsData[m.id] || {};
+                if (rawRating.successRate !== undefined && rawRating.successRate < 0.2) return false;
+                return true;
+            });
 
-                // Sort by score
-                filtered.sort((a, b) => getScoreValue(b) - getScoreValue(a));
+            // Sort by score
+            filtered.sort((a, b) => getScoreValue(b) - getScoreValue(a));
 
-                matrix[cat][tier] = filtered.slice(0, 3).map(m => ({
+            // 🌟 3.6.5.8 Absolute Ranking (Unified List per Category)
+            matrix[cat] = filtered.slice(0, 10).map(m => {
+                const scoreObj = ratingsData[m.id] || {};
+                const catScoreObj = scoreObj.categoryScores || {};
+                return {
                     modelId: m.id,
                     price: m.inputPrice || 0,
-                    score: getScoreValue(m)
-                }));
+                    outPrice: m.outputPrice || 0,
+                    score: Number((getScoreValue(m) * 100).toFixed(1)),
+                    logic: Math.round((catScoreObj.logic || 0) * 100),
+                    creative: Math.round((catScoreObj.creative || 0) * 100),
+                    latency: Math.round(scoreObj.averageLatency || 0),
+                    successRate: scoreObj.successRate !== undefined ? Math.round(scoreObj.successRate * 100) : 100,
+                };
             });
         });
 
