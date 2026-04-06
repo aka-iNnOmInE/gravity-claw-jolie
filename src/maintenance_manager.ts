@@ -16,6 +16,7 @@ import { canLog } from "./bot.js";
 import { globalUserSettings } from "./settings.js";
 import { modelScout } from "./model_scout.js";
 import { activityManager } from "./activity_manager.js";
+import { MemoryManager } from "./memory_manager.js";
 
 const IDLE_THRESHOLD_MS = 10 * 60 * 1000; // 10 Minutes
 const SCOUT_INTERVAL_MS = 20 * 60 * 1000; // 20 Minutes
@@ -174,6 +175,7 @@ export class MaintenanceManager {
             const heapStats = v8.getHeapStatistics();
             const memoryPercentage = (memUsage.heapUsed / heapStats.heap_size_limit) * 100;
             const cronTasks = getAllTasks().filter(t => t.is_active === 1);
+            const memoryV11 = MemoryManager.getInstance().getStats();
             
             const dashData: any = {
                 skills,
@@ -189,6 +191,7 @@ export class MaintenanceManager {
                     usedMB: Math.round(memUsage.rss / 1024 / 1024),
                     limitMB: Math.round(heapStats.heap_size_limit / 1024 / 1024)
                 },
+                memoryV11,
                 cronTasks,
                 voipStatus,
                 dbStatus,

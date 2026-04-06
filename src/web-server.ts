@@ -16,6 +16,7 @@ import { diagnostics } from "./diagnostics.js";
 import { getOpenRouterAnalytics } from "./tools/manage-models.js";
 import { activityManager } from "./activity_manager.js";
 import { IntelligenceManager } from "./intelligence_manager.js";
+import { PermissionManager } from "./permission_manager.js";
 
 // Helper to load scouting ratings for dashboard
 function loadScoutingRatings(): any {
@@ -114,8 +115,11 @@ export function startWebServer(client: TelegramClient) {
         res.json(data || { error: "No data yet" });
     });
 
-    io.on("connection", (socket) => {
+    io.on("connection", async (socket: any) => {
         console.log("🌐 [WEB] New client connected");
+        
+        // 🧱 Initialize Socket Data (v7.2 Hotfix)
+        socket.data = { activeRequestId: 0 };
 
         socket.emit("system_status", { 
             telegramOnline: client && client.connected 
@@ -146,6 +150,13 @@ export function startWebServer(client: TelegramClient) {
 
         // Emit initial model history
         socket.emit("dash_update", { modelHistory });
+
+        // 🛡️ Permission Hub Sync
+        socket.emit("permission_sync", PermissionManager.getInstance().getConfig());
+        
+        // 🛡️ [V8.0] Smart-Rule Sync
+        const { ApprovalManager } = await import('./approval_manager.js');
+        socket.emit("smart_rule_sync", { rules: ApprovalManager.getInstance().getRules() });
 
         // 🚀 Fix: Immediate Dashboard Sync for new connections
         const lastData = MaintenanceManager.getInstance().getLastDashData();
@@ -270,6 +281,62 @@ export function startWebServer(client: TelegramClient) {
                 // Sync to all clients
                 io.emit("budget_sync", { backgroundScoutingEnabled: data.enabled });
             }
+        });
+
+        // 🛡️ [PERMISSION HUB] WebSocket Handlers
+        socket.on("update_zone_permission", (data: { zoneId: string; level: 'locked' | 'manual' | 'auto' }) => {
+            console.log(`🛡️ [SECURITY] Updating Zone ${data.zoneId} to ${data.level}`);
+            PermissionManager.getInstance().updateZoneLevel(data.zoneId, data.level);
+            // Sync back to all clients
+            io.emit("permission_sync", PermissionManager.getInstance().getConfig());
+        });
+
+        socket.on("update_tool_permission", (data: { toolName: string; level: 'locked' | 'manual' | 'auto' }) => {
+            console.log(`🛡️ [SECURITY] Updating Tool ${data.toolName} to ${data.level}`);
+            PermissionManager.getInstance().updateToolLevel(data.toolName, data.level);
+            // Sync back to all clients
+            io.emit("permission_sync", PermissionManager.getInstance().getConfig());
+        });
+
+        // 🛡️ [V8.0] Smart-Rule Handlers
+        socket.on("update_smart_rule", (data: { tool: string; entityId: string; updates: any }) => {
+            console.log(`🛡️ [SECURITY] Updating Smart-Rule: ${data.tool}:${data.entityId}`);
+            const approvals = (global as any).ApprovalManager?.getInstance() || require('./approval_manager.js').ApprovalManager.getInstance();
+            approvals.updateRule(data.tool, data.entityId, data.updates);
+            io.emit("smart_rule_sync", { rules: approvals.getRules() });
+        });
+
+        // 🛡️ [V9.0] Sovereign Unified Matrix Global Save Handler
+        socket.on("apply_sovereign_updates", (data: { changes: any }) => {
+            console.log(`🛡️ [SECURITY] Global Sovereign Save: ${Object.keys(data.changes).length} changes.`);
+            const approvals = (global as any).ApprovalManager?.getInstance() || require('./approval_manager.js').ApprovalManager.getInstance();
+            const permissions = (global as any).PermissionManager?.getInstance() || require('./permission_manager.js').PermissionManager.getInstance();
+
+            for (const [id, updates] of Object.entries(data.changes)) {
+                if (id.startsWith('zone_')) {
+                    // Zone Update logic (maps to Zone 0, 1, 2, 3)
+                    // For now we keep the existing zone structure and update its global level if needed
+                    // or just log the granular operation block.
+                } else {
+                    const [tool, entityId] = id.split(':');
+                    approvals.updateRule(tool, entityId, updates);
+                }
+            }
+            
+            // Sync all clients
+            io.emit("smart_rule_sync", { rules: approvals.getRules() });
+            io.emit("dash_notify", { 
+                type: 'success', 
+                message: 'Sovereign Matrix erfolgreich gespeichert.',
+                icon: '🛡️'
+            });
+        });
+
+        socket.on("revoke_smart_rule", (data: { tool: string; entityId: string }) => {
+            console.log(`🛡️ [SECURITY] Revoking Smart-Rule: ${data.tool}:${data.entityId}`);
+            const approvals = (global as any).ApprovalManager?.getInstance() || require('./approval_manager.js').ApprovalManager.getInstance();
+            approvals.revokeRule(data.tool, data.entityId);
+            io.emit("smart_rule_sync", { rules: approvals.getRules() });
         });
 
 

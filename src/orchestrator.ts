@@ -64,7 +64,7 @@ export async function processInteraction(params: InteractionParams): Promise<Age
         response = { text: help.text, speech: help.speech, modelId: "internal/help" };
     } else {
         // 2. Default to Agent (with category-aware model selection)
-        response = await runAgent(chatId, text, imageInfo, userId, category, undefined, client);
+        response = await runAgent(chatId, text, imageInfo, userId, String(userName), category, undefined, client);
     }
 
     // 3. Sync Logic (Mirroring)
@@ -113,43 +113,61 @@ export async function processInteraction(params: InteractionParams): Promise<Age
     userTaskActive = false;
     if (userTaskLockResolve) { userTaskLockResolve(); userTaskLockResolve = null; }
 
-    // ─── 🧠 Reflection Phase (Autonomous Learning) ─────────────────────────
+    // ─── 🧠 V11.0: Active Memory Processing (Option A+) ─────────────────────
+    // Replaces the old naive "Reflection Phase" with intelligent conflict resolution.
     if (!response.modelId.startsWith("internal/") && category !== "summarization") {
         (async () => {
             try {
-                // Determine if this interaction added anything noteworthy
-                const reflectionPrompt = `Du bist Jolies "Langzeitgedächtnis" (Modul R).
-Analysiere die letzte Interaktion und prüfe, ob es NEUE Fakten über den User (Heinz) oder wichtige Projekt-Regeln gibt, die wir uns permanent merken müssen.
+                const memMgr = (await import("./memory_manager.js")).MemoryManager.getInstance();
+                const result = await memMgr.processInteraction(
+                    String(userName),
+                    text,
+                    response.text
+                );
 
-FAKTEN-CHECK:
-- Wurde ein neuer Name, Ort oder eine neue Vorliebe genannt?
-- Gab es eine Korrektur vom User bzgl. deines Verhaltens (z.B. "Keine Linien!")?
+                // If there are CLARIFY questions, send them on BOTH channels
+                if (result.clarifications.length > 0) {
+                    const clarifyBlock = result.clarifications
+                        .map(c => `🤔 ${c.question}`)
+                        .join("\n\n");
 
-ANTWORTE NUR, WENN ES ETWAS NEUES GIBT. Formatiere deine Antwort als Markdown-Listenpunkte (z.B. "- [${new Date().toISOString().split('T')[0]}] Der User bevorzugt...").
-Antworte mit "KEINE NEUEN ERKENNTNISSE", wenn nichts Relevantes dabei war.
+                    const clarifyMsg = `💭 **Kurze Rückfrage zu meinem Gedächtnis:**\n\n${clarifyBlock}`;
+                    
+                    // Channel 1: Telegram
+                    if (client && client.connected) {
+                        const primaryUserId = Array.from(config.allowedUserIds)[0];
+                        if (primaryUserId) {
+                            await client.sendMessage(primaryUserId, { message: clarifyMsg }).catch(() => null);
+                        }
+                    }
 
-LETZTE INTERAKTION:
-User: "${text}"
-Jolie: "${response.text.slice(0, 500)}..."`;
+                    // Channel 2: Dashboard (Live-Chat Widget)
+                    emitDashUpdate({ 
+                        chatMessage: { 
+                            role: 'assistant', 
+                            text: clarifyMsg, 
+                            type: 'text',
+                            sender: 'Jolie (Gedächtnis)',
+                            timestamp: Date.now() 
+                        } 
+                    });
+                }
 
-                const reflection = await chat([], reflectionPrompt, [], "auto");
-                const reflectionText = reflection.content[0].type === "text" ? reflection.content[0].text : "";
-                
-                if (reflectionText && !reflectionText.includes("KEINE NEUEN ERKENNTNISSE")) {
-                    const memoryMdPath = path.join(process.cwd(), "save", "MEMORY.md");
-                    fs.appendFileSync(memoryMdPath, `\n${reflectionText}\n`);
-                    console.log(`🧠 [ORCHESTRATOR] Reflection saved: New knowledge identified.`);
+                if (result.added.length > 0 || result.updated.length > 0) {
+                    diagnostics.trace("MEMORY", "V11", 
+                        `+${result.added.length} /${result.updated.length} -${result.deleted.length} ?${result.clarifications.length}`
+                    );
                 }
             } catch (err) {
-                // Fail silently for reflection to not disturb original response
-                diagnostics.trace("ORCHESTRATOR", "Reflection_Error", `Memory reflection failed: ${err instanceof Error ? err.message : err}`);
+                // Fail silently – memory processing must never break the main flow
+                diagnostics.trace("MEMORY", "V11_Error", `${err instanceof Error ? err.message : err}`);
             }
-
         })().catch(() => {});
     }
 
     return response;
 }
+
 
 /**
  * Starts the autonomous model scouting loop.

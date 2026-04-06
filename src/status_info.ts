@@ -1,4 +1,5 @@
 import { modelsManager } from "./models_manager.js";
+import { MemoryManager } from "./memory_manager.js";
 import { getLogSize } from "./logger.js";
 import { getTavilyUsage, TAVILY_CREDIT_LIMIT, getGoogleMapsUsage } from "./usage_tracker.js";
 import { getMemorySizes } from "./memory.js";
@@ -41,6 +42,7 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
     const mapsUsage = collect(() => getGoogleMapsUsage(), 0);
     const memory = collect(() => getMemorySizes(), { user: "??", memory: "??" });
     const vdb = collect(() => getMemoryStats(), { count: 0, dbSize: "0 B" });
+    const memMgrStats = collect(() => MemoryManager.getInstance().getStats(), { activeFacts: 0, totalFacts: 0, pendingClarify: 0 });
     
     // Asynchronous / DB Metrics with absolute timeouts
     const audit = await withTimeout(diagnostics.getProcessAudit(), { count: 0, pids: [], namedPids: [] });
@@ -68,6 +70,7 @@ export async function getSystemStatusReport(ttsEnabled: boolean): Promise<{ text
         `🗺️ **Maps Requests:** \`${mapsUsage}\` (monatlich)`,
         `🧠 **Gedächtnis:** user.md \`${memory.user}\` | memory.md \`${memory.memory}\``,
         `🗄️ **Vektor-DB:** \`${vdb.count}\` Einträge (\`${vdb.dbSize}\`)`,
+        `🧠 **Aktiv-Memory (A+):** \`${memMgrStats.activeFacts}\` Fakten (${memMgrStats.pendingClarify} offen)`,
         `🛡️ **Process Guard:** \`${audit.count}\` aktive Instanz(en) (${audit.namedPids.map((p: any) => `${p.name} [\`${p.pid}\`]`).join(", ")})`,
         `⏰ **Geplante Tasks:**${tasksList}`,
         "",

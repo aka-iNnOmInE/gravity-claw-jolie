@@ -171,6 +171,19 @@ socket.on("dash_update", (data) => {
             dot.className = "status-dot " + getMemoryColor(pct);
         }
     }
+
+    // ─── Memory V11 (Active Memory) ──────────────────────────────────────
+    if (data.memoryV11) {
+        const m = data.memoryV11;
+        setText("mem-v11-active", m.activeFacts);
+        setText("mem-v11-obsolete", m.obsoleteFacts);
+        setText("mem-v11-pending", m.pendingClarify);
+        
+        const alertEl = document.getElementById("mem-v11-alert");
+        if (alertEl) {
+            alertEl.style.display = m.pendingClarify > 0 ? "block" : "none";
+        }
+    }
     if (data.loopLag !== undefined) {
         const el = document.getElementById("lag-val");
         if (el) {
@@ -348,7 +361,7 @@ function renderScoutingMatrix(matrix) {
     categories.forEach(cat => {
         const models = matrix[cat.id] || [];
         html += `<div class="scouting-column">
-            <div class="scouting-column-header" style="padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.1); margin-bottom:15px; colorOver:var(--text-muted); font-weight:700; font-size:10px; letter-spacing:1.5px; opacity:0.6;">
+            <div class="scouting-column-header" style="padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.1); margin-bottom:15px; color:var(--text-muted); font-weight:700; font-size:10px; letter-spacing:1.5px; opacity:0.6;">
                 ${cat.emoji} ${cat.name}
             </div>`;
         
@@ -611,7 +624,7 @@ function appendChatMessage(msg) {
     // Play audio if available
     if (msg.audio) {
         try {
-            const audioData = "data:audio/ogg;base64," + msg.audio;
+            const audioData = "data:audio/mpeg;base64," + msg.audio; // ⚡ [V7.6] Direct MP3
             // Stop currently playing audio
             if (window.currentAudio) {
                 window.currentAudio.pause();
@@ -848,3 +861,212 @@ console.log("🚀 Gravity Claw Intelligence Dashboard initialized.");
 
 
 
+// 🛡️ [PERMISSION HUB] Sync & Controls
+socket.on("permission_sync", (config) => {
+    console.log("🛡️ [SECURITY] Permissions synced:", config);
+    renderPermissionZones(config.zones);
+    renderPermissionTools(config.tools);
+});
+
+function renderPermissionZones(zones) {
+    const grid = document.getElementById("permission-zones-grid");
+    if (!grid || !zones) return;
+
+    grid.innerHTML = Object.values(zones).map(z => {
+        const level = z.level || 'locked';
+        return `
+            <div class="widget-card" style="border-left: 3px solid ${level === 'locked' ? 'var(--accent-red)' : level === 'manual' ? 'var(--accent-amber)' : 'var(--accent-teal)'}; padding: 15px;">
+                <div style="display:flex; justify-content:space-between; align-items:start; margin-bottom:10px;">
+                    <h4 style="font-size:14px; color:var(--text-primary);">${z.name}</h4>
+                    <span style="font-size:10px; padding:2px 6px; border-radius:4px; background:var(--bg-tertiary); color:var(--text-secondary); text-transform:uppercase;">${level}</span>
+                </div>
+                <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">${z.description}</p>
+                
+                <div style="background:rgba(0,0,0,0.2); padding:8px; border-radius:4px; font-size:11px; color:var(--accent-amber); margin-bottom:15px; border:1px solid rgba(204, 163, 0, 0.1);">
+                    ${z.warning}
+                </div>
+
+                <div style="display:flex; gap:10px;">
+                    <button class="perm-btn ${level === 'locked' ? 'active' : ''}" style="flex:1; font-size:10px; padding:6px 0;" onclick="updateZonePermission('${z.id}', 'locked')">Locked</button>
+                    <button class="perm-btn ${level === 'manual' ? 'active' : ''}" style="flex:1; font-size:10px; padding:6px 0;" onclick="updateZonePermission('${z.id}', 'manual')">Manual</button>
+                    <button class="perm-btn ${level === 'auto' ? 'active' : ''}" style="flex:1; font-size:10px; padding:6px 0;" onclick="updateZonePermission('${z.id}', 'auto')" ${z.id === 'zone0' ? 'disabled style="opacity:0.3; cursor:not-allowed"' : ''}>Auto</button>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+function renderPermissionTools(tools) {
+    const container = document.getElementById("permission-tools-list");
+    if (!container || !tools) return;
+
+    container.innerHTML = Object.entries(tools).map(([name, level]) => {
+        return `
+            <div class="stat-row" style="padding: 10px; background:var(--bg-tertiary); border-radius:4px;">
+                <span class="stat-label" style="font-size:11px; font-family:var(--font-mono)">${name}</span>
+                <select class="economy-input" style="width:auto; font-size:11px; padding:2px 5px;" onchange="updateToolPermission('${name}', this.value)">
+                    <option value="locked" ${level === 'locked' ? 'selected' : ''}>Locked</option>
+                    <option value="manual" ${level === 'manual' ? 'selected' : ''}>Manual</option>
+                    <option value="auto" ${level === 'auto' ? 'selected' : ''}>Auto</option>
+                </select>
+            </div>
+        `;
+    }).join("");
+}
+
+window.updateZonePermission = function(zoneId, level) {
+    console.log("📤 [SECURITY] Sending zone update:", zoneId, level);
+    socket.emit("update_zone_permission", { zoneId, level });
+};
+
+window.updateToolPermission = function(toolName, level) {
+    console.log("📤 [SECURITY] Sending tool update:", toolName, level);
+    socket.emit("update_tool_permission", { toolName, level });
+};
+
+
+// 🛡️ [V9.0] SOVEREIGN UNIFIED MATRIX LOGIC
+let pendingChanges = {};
+let currentRules = [];
+
+const RISK_MAP = {
+    'send_telegram_message': { risk: 'Datenweitergabe nach außen.', consequence: 'Informationen könnten an unbefugte Dritte gelangen.' },
+    'write_repo_file': { risk: 'Programmcode-Manipulation.', consequence: 'Mein Verhalten könnte sich unvorhersehbar ändern.' },
+    'make_call': { risk: 'Kosten & Identitäts-Nutzung.', consequence: 'Anrufe in deinem Namen könnten getätigt werden.' },
+    'google_calendar_add': { risk: 'Termin-Manipulation.', consequence: 'Dein Zeitplan könnte sabotiert werden.' },
+    'google_calendar_list': { risk: 'Privatsphäre-Verlust.', consequence: 'Private Termine werden für mich sichtbar.' }
+};
+
+socket.on("smart_rule_sync", (data) => {
+    console.log("🛡️ [SECURITY] Matrix synced:", data);
+    currentRules = data.rules || [];
+    if (Object.keys(pendingChanges).length === 0) {
+        renderSovereignMatrix();
+    }
+});
+
+window.handleWriteChange = function(id, checked) {
+    trackChange(id, 'write', checked);
+    if (checked) {
+        // v9.4 Sovereign Coupling: If W is checked, R must be checked too
+        const readCheck = document.getElementById(`read-${id}`);
+        if (readCheck && !readCheck.checked) {
+            readCheck.checked = true;
+            trackChange(id, 'read', true);
+        }
+    }
+};
+
+function renderSovereignMatrix() {
+    const body = document.getElementById("sovereign-matrix-body");
+    if (!body) return;
+
+    body.innerHTML = currentRules.map(rule => {
+        const id = `${rule.tool}:${rule.entityId}`;
+        const change = pendingChanges[id] || {};
+        const ops = { ...rule.allowedOps, ...(change.allowedOps || {}) };
+        const notes = change.notes !== undefined ? change.notes : (rule.notes || "");
+        
+        const statusClass = rule.status === 'auto' ? 'row-auto' : rule.status === 'manual' ? 'row-manual' : 'row-locked';
+        const progress = rule.tool.startsWith('zone_') ? 'MASTER' : `${rule.count}/${rule.threshold}`;
+        const date = rule.lastUpdated ? new Date(rule.lastUpdated).toLocaleDateString() : '---';
+
+        // v9.2: Visibility intelligence
+        const isReadTool = rule.tool.endsWith('_list') || rule.tool.startsWith('read_') || rule.tool.endsWith('_get');
+        const isWriteTool = rule.tool.endsWith('_add') || rule.tool.startsWith('write_') || rule.tool.startsWith('send_');
+        const isDeleteTool = rule.tool.includes('delete') || rule.tool.includes('remove');
+
+        return `
+            <tr class="${statusClass}" data-id="${id}">
+                <td style="padding:12px; font-size:10px;">${date}</td>
+                <td style="padding:12px;"><strong>${rule.entityName || rule.entityId}</strong></td>
+                <td style="padding:12px;"><code style="color:var(--accent-cyan); font-size:11px;">${rule.tool}</code></td>
+                <td style="padding:12px; color:var(--text-muted); font-size:10px;">${rule.zoneName || 'Zone 3: Sandbox'}</td>
+                <td style="text-align:center;">
+                    <input type="checkbox" id="read-${id}" class="op-checkbox" ${ops.read ? 'checked' : ''} 
+                        ${!isReadTool && rule.status !== 'auto' ? 'disabled style="opacity:0.2"' : ''}
+                        onchange="trackChange('${id}', 'read', this.checked)">
+                </td>
+                <td style="text-align:center;">
+                    <input type="checkbox" id="write-${id}" class="op-checkbox" ${ops.write ? 'checked' : ''} 
+                        ${!isWriteTool ? 'disabled style="opacity:0.2"' : ''}
+                        style="${rule.count > 0 && !ops.write ? 'outline:2px solid #ff9100; outline-offset:2px' : ''}"
+                        onchange="handleWriteChange('${id}', this.checked)">
+                </td>
+                <td style="text-align:center;">
+                    <input type="checkbox" id="delete-${id}" class="op-checkbox" ${ops.delete ? 'checked' : ''} 
+                        ${!isDeleteTool ? 'disabled style="opacity:0.2"' : ''}
+                        onchange="trackChange('${id}', 'delete', this.checked)">
+                </td>
+                <td style="padding:12px; text-align:center;">
+                    <span style="font-size:12px; font-weight:700; color:var(--text-secondary); font-family:var(--font-mono)">
+                        ${isReadTool ? rule.count : '-'}/${isWriteTool ? rule.count : '-'}/${isDeleteTool ? rule.count : '-'}
+                    </span>
+                </td>
+                <td style="padding:12px; position:relative;">
+                    <input type="text" class="edit-note-input" value="${notes}" onchange="trackNote('${id}', this.value)" placeholder="Notiz...">
+                </td>
+                <td style="text-align:right; padding:12px;">
+                    <button class="perm-btn" style="padding:4px 8px; font-size:10px;" onclick="revokeSmartRule('${rule.tool}', '${rule.entityId}')">Reset</button>
+                </td>
+            </tr>
+        `;
+    }).join("");
+}
+
+window.trackChange = function(id, op, val) {
+    if (!pendingChanges[id]) pendingChanges[id] = { allowedOps: {} };
+    if (!pendingChanges[id].allowedOps) pendingChanges[id].allowedOps = {};
+    pendingChanges[id].allowedOps[op] = val;
+    updateSaveButton();
+};
+
+window.trackNote = function(id, val) {
+    if (!pendingChanges[id]) pendingChanges[id] = {};
+    pendingChanges[id].notes = val;
+    updateSaveButton();
+};
+
+function updateSaveButton() {
+    const btn = document.getElementById("btn-save-sovereign");
+    if (Object.keys(pendingChanges).length > 0) {
+        btn.style.display = "block";
+        btn.classList.add("save-btn-active");
+    } else {
+        btn.style.display = "none";
+    }
+}
+
+window.saveSovereignChanges = function() {
+    console.log("📤 [SECURITY] Applying Sovereign Updates:", pendingChanges);
+    socket.emit("apply_sovereign_updates", { changes: pendingChanges });
+    pendingChanges = {};
+    updateSaveButton();
+};
+
+window.showRiskPopover = function(tool) {
+    const meta = RISK_MAP[tool] || { risk: 'Allgemeine Operation', consequence: 'Aktion wird im Systemprotokoll dokumentiert.' };
+    alert(`🚨 Risikohinweis [${tool}]\n\nRisiko: ${meta.risk}\nFolge: ${meta.consequence}`);
+};
+
+window.revokeSmartRule = function(tool, entityId) {
+    if (confirm(`Möchtest du das gelernte Vertrauen für '${tool}' (${entityId}) wirklich zurücksetzen?`)) {
+        socket.emit("revoke_smart_rule", { tool, entityId });
+    }
+};
+
+// Search Filter
+document.addEventListener('DOMContentLoaded', () => {
+    const search = document.getElementById("sovereign-search");
+    if (search) {
+        search.addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            document.querySelectorAll("#sovereign-matrix-body tr").forEach(row => {
+                row.style.display = row.innerText.toLowerCase().includes(term) ? "" : "none";
+            });
+        });
+    }
+    
+    const saveBtn = document.getElementById("btn-save-sovereign");
+    if (saveBtn) saveBtn.onclick = saveSovereignChanges;
+});

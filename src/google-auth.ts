@@ -50,8 +50,18 @@ export async function getGoogleClient(accountType: AccountType): Promise<OAuth2C
 
     if (fs.existsSync(tokenPath)) {
         console.log(`📡 [GOOGLE AUTH] Loading existing token for: ${accountType}`);
-        const token = fs.readFileSync(tokenPath, "utf8");
-        oAuth2Client.setCredentials(JSON.parse(token));
+        const tokenData = fs.readFileSync(tokenPath, "utf8");
+        const tokens = JSON.parse(tokenData);
+        oAuth2Client.setCredentials(tokens);
+
+        // 🛡️ [V8.2] Auto-Sync: Ensure periodic refreshes are persisted to disk
+        oAuth2Client.on("tokens", (updatedTokens) => {
+            console.log(`💾 [GOOGLE AUTH] Syncing refreshed tokens for ${accountType} to disk.`);
+            // Merge updated tokens with existing ones to maintain the refresh_token
+            const merged = { ...tokens, ...updatedTokens };
+            fs.writeFileSync(tokenPath, JSON.stringify(merged, null, 2));
+        });
+
         return oAuth2Client;
     }
 
@@ -98,4 +108,20 @@ export async function getCalendarApi(accountType: AccountType) {
 export async function getGmailApi(accountType: AccountType) {
     const auth = await getGoogleClient(accountType);
     return google.gmail({ version: "v1", auth });
+}
+
+/**
+ * 🩺 [V8.2] Pro-actively verify if the Google token is still valid.
+ */
+export async function verifyGoogleToken(accountType: AccountType): Promise<{ success: boolean; error?: string }> {
+    try {
+        const auth = await getGoogleClient(accountType);
+        // Simple call to check validity (e.g., getting user info or just listing calendars)
+        const calendar = google.calendar({ version: "v3", auth });
+        await calendar.calendarList.list({ maxResults: 1 });
+        return { success: true };
+    } catch (err: any) {
+        console.error(`❌ [GOOGLE AUTH] Verification failed for ${accountType}:`, err.message);
+        return { success: false, error: err.message };
+    }
 }

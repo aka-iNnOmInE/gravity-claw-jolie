@@ -26,12 +26,18 @@ export async function executeGoogleCalendarList(input: Record<string, unknown>):
         
         let targets = availableCalendars;
         if (calendarName) {
-            targets = availableCalendars.filter(c => 
-                c.summary?.toLowerCase().includes(calendarName.toLowerCase()) ||
-                c.id?.toLowerCase() === calendarName.toLowerCase()
-            );
+            const search = calendarName.toLowerCase();
+            targets = availableCalendars.filter(c => {
+                const summary = (c.summary || "").toLowerCase();
+                // 🛡️ [V8.2] Smart Alias Mapping (e.g. Alex -> Alexandra)
+                if (search === "alex" || search === "ali") {
+                    return summary.includes("alex") || summary.includes("ali") || summary.includes("dienstl");
+                }
+                return summary.includes(search) || c.id?.toLowerCase() === search;
+            });
+
             if (targets.length === 0) {
-                return `❌ Could not find a calendar matching '${calendarName}'. Available: ${availableCalendars.map(c => c.summary).join(", ")}`;
+                return `❌ Konnte keinen Kalender finden, der auf '${calendarName}' passt. Verfügbar: ${availableCalendars.map(c => c.summary).join(", ")}`;
             }
         }
 
@@ -57,13 +63,19 @@ export async function executeGoogleCalendarList(input: Record<string, unknown>):
         }
 
         if (allEvents.length === 0) {
-            return `No upcoming events found in ${calendarName ? `'${calendarName}'` : "any available calendars"} for ${account}.`;
+            return `Keine anstehenden Termine in ${calendarName ? `'${calendarName}'` : "deinen verfügbaren Kalendern"} für ${account} gefunden.`;
         }
 
-        return `Upcoming events for ${account} (${targets.length} calendars scanned):\n${allEvents.join("\n")}`;
+        return `Anstehende Termine für ${account} (${targets.length} Kalender durchsucht):\n${allEvents.join("\n")}`;
     } catch (error: any) {
         console.error("❌ Google Calendar List Error:", error);
-        return `Error fetching calendar for ${account}: ${error.message}`;
+        
+        // 🛡️ [V8.2] User-friendly error for revoked tokens
+        if (error.message?.includes("invalid_grant")) {
+            return `🔒 **Sicherheits-Check notwendig:** Mein Zugriff auf das Google-Konto (${account}) ist abgelaufen. Bitte erneuere die Anmeldung einmalig über das Dashboard oder sende /login an Jolie.`;
+        }
+        
+        return `Fehler beim Abrufen des Kalenders (${account}): ${error.message}`;
     }
 }
 

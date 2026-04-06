@@ -28,7 +28,7 @@ import { spawn } from "child_process";
 
 const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000; // 5 Minuten
 const RAM_WARNING_THRESHOLD = 0.85; // 85%
-const GUARDIAN_STALE_THRESHOLD_MS = 10 * 60 * 1000; // 10 Minuten
+const GUARDIAN_STALE_THRESHOLD_MS = 30 * 60 * 1000; // 🛡️ [V8.2] 30 Minuten (Großzügiger bei hoher Last)
 const EVENT_LOOP_LAG_THRESHOLD_MS = 2000;
 const ALERT_COOLDOWN_MS = 30 * 60 * 1000; // 30 Minuten pro Alert-Typ
 
@@ -325,7 +325,7 @@ export class HeartbeatEngine {
                 const ageHours = (ageMins / 60).toFixed(1);
                 
                 let message = `Guardian reagiert nicht (letzter Eintrag vor ${ageMins} Min.)`;
-                const isVeryStale = ageMins > 15; // 15 Min. als Schwelle für Auto-Revive
+                const isVeryStale = ageMins > 25; // 🛡️ [V8.2] Erst nach 25 Min warnen/handeln
                 
                 if (ageMins > 1440) { // Mehr als 1 Tag
                     message = `🔴 Guardian GESTOPPT (seit ${ageHours}h keine Aktivität). Bitte guardian.ps1 neu starten!`;
@@ -376,6 +376,13 @@ export class HeartbeatEngine {
         console.log(`  ❇️ [HEARTBEAT] Starte Guardian-Revival (Alter: ${ageMins} Min.)...`);
 
         try {
+            // 🛡️ [V7.8] Singleton: Check if a Guardian is already running
+            const isRunning = await this.isGuardianRunning();
+            if (isRunning) {
+                console.log(`  🛡️ [HEARTBEAT] Revival abgebrochen: Ein Guardian-Prozess wurde bereits gefunden.`);
+                return;
+            }
+
             // Benachrichtigung an Telegram (Bevor wir starten)
             if (this.client && this.primaryUserId) {
                 const msg = `❇️ **[SYSTEM] Recovery-Aktion**\nDer Guardian reagiert seit ${ageMins} Min. nicht. Jolie startet den Wächter jetzt autonom neu...`;
@@ -385,9 +392,17 @@ export class HeartbeatEngine {
             // PowerShell Script im Hintergrund starten (Detached)
             const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", scriptPath], {
                 detached: true,
-                stdio: "ignore",
+                stdio: ["ignore", "pipe", "pipe"], // Capture output
                 windowsHide: true,
                 cwd: process.cwd()
+            });
+
+            const debugLog = path.join(process.cwd(), "save", "revival_debug.log");
+            child.stdout?.on('data', (data) => {
+                fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDOUT: ${data.toString()}\n`);
+            });
+            child.stderr?.on('data', (data) => {
+                fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDERR: ${data.toString()}\n`);
             });
 
             child.unref(); // Prozess vom Haupt-Event-Loop entkoppeln
@@ -402,6 +417,26 @@ export class HeartbeatEngine {
         } catch (err: any) {
             console.error(`  ❌ [HEARTBEAT] Revival-Error:`, err.message);
         }
+    }
+
+    /**
+     * 🛡️ [V7.8] Prüft, ob bereits ein Guardian-Prozess aktiv ist.
+     */
+    private async isGuardianRunning(): Promise<boolean> {
+        return new Promise((resolve) => {
+            // Wir suchen nach powershell-Prozessen, die 'guardian.ps1' im Aufruf haben.
+            // Auf Windows nutzen wir wmic oder Get-CimInstance via powershell.
+            const cmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' }";
+            const child = spawn("powershell", ["-Command", cmd]);
+            
+            let stdout = "";
+            child.stdout.on("data", (data: any) => stdout += data.toString());
+            child.on("close", () => {
+                const isRunning = stdout.trim().length > 0;
+                resolve(isRunning);
+            });
+            child.on("error", () => resolve(false));
+        });
     }
 
     private checkMissedJobs(): HealthCheckResult {
@@ -442,9 +477,9 @@ export class HeartbeatEngine {
         if (!fs.existsSync(flagPath)) return null;
 
         try {
-            const raw = fs.readFileSync(flagPath, "utf-8");
-            // 🛡️ [V6.4] Safe JSON: Try parsing, but ensure the file is removed to avoid notification loops
-            const data = JSON.parse(raw);
+            const raw = fs.readFileSync(flagPath, "utf-8").trim();
+            const cleanRaw = raw.replace(/^[^\{]*|[^\}]*$/g, "");
+            const data = JSON.parse(cleanRaw);
             fs.unlinkSync(flagPath);
 
             return {

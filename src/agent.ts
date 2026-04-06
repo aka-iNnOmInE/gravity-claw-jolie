@@ -12,6 +12,8 @@ import { getActiveGroups } from "./chat_logger.js";
 import * as fs from "fs";
 import * as path from "path";
 import { ApprovalManager } from "./approval_manager.js";
+import { PermissionManager } from "./permission_manager.js";
+import { MemoryManager } from "./memory_manager.js";
 
 // ─── Conversation History ───────────────────────────────────────────────────
 
@@ -58,6 +60,7 @@ export async function runAgent(
     userMessage: string,
     imageInfo?: ImageInfo,
     senderId?: number,
+    userName?: string,
     category?: "logic" | "summarization" | "creative",
     chatTitle?: string,
     client?: TelegramClient,
@@ -83,6 +86,15 @@ export async function runAgent(
         }
         if (fs.existsSync(memoryMdPath)) {
             memoryInjection += `\n### PROJECT MEMORY & NEWSLETTER RULES:\n${fs.readFileSync(memoryMdPath, "utf-8")}\n`;
+        }
+
+        // 🧠 [V11.0] Atomic Fact Store Injection (The "Logical Truth")
+        if (userName) {
+            const memMgr = MemoryManager.getInstance();
+            const facts = memMgr.getActiveFactsForPrompt(userName);
+            if (facts) {
+                memoryInjection += `\n### ATOMIC USER FACTS (Priorisierte Wahrheit):\n${facts}\n`;
+            }
         }
         
         systemPrompt += memoryInjection;
@@ -257,15 +269,16 @@ export async function runAgent(
     }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
 
     let taskModel: string | null = initialModel;
+    const localMaxIterations = category === "summarization" ? 4 : config.maxAgentIterations;
 
-    while (iterations < config.maxAgentIterations) {
+    while (iterations < localMaxIterations) {
         iterations++;
         
         // 📊 Iteration Update
         await executeTool("update_dashboard", { 
             memory: memoryUsage,
             step: iterations,
-            max_steps: config.maxAgentIterations
+            max_steps: localMaxIterations
         }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
 
         const isScouting = category === "summarization" && (userMessage.includes("Geplanter Auftrag") || userMessage.includes("Newsletter"));
@@ -365,35 +378,101 @@ export async function runAgent(
         const toolResults = await Promise.all(toolUseBlocks.map(async (toolUse) => {
             diagnostics.trace("AGENT", "ToolCall", `Calling ${toolUse.name}...`, toolUse.input);
             try {
-                // 🛡️ Smart Approval System (v7.0)
+                // 🛡️ [V7.1] Permission Bridge & Sovereign Governance
                 const tool = tools.find(t => t.name === toolUse.name);
-                const approvals = ApprovalManager.getInstance();
+                const permissions = PermissionManager.getInstance();
+                const toolInput = toolUse.input as any;
                 
-                if (tool?.needsApproval && !approvals.isApproved(tool.name)) {
-                     // 🛡️ Granular Security Policy (v7.1): Bypass for Heinz or Authorized Groups
-                     const toolInput = toolUse.input as any;
-                     const isAuthorizedTarget = toolUse.name === "send_telegram_message" && (
-                         !toolInput.chatId || // Defaults to Heinz
-                         config.allowedUserIds.has(Number(toolInput.chatId)) || 
-                         config.allowedChatIds.has(Number(toolInput.chatId))
-                     );
+                // 1. Determine Permission level for this specific action
+                let requiredLevel: 'locked' | 'manual' | 'auto' = 'auto';
 
-                     if (isAuthorizedTarget) {
-                        // Silent background approval for trusted targets
-                        diagnostics.trace("AGENT", "Security", `Bypassing approval for trusted target: ${toolInput.chatId || 'Heinz'}`);
-                     } else {
-                        // Check if user just gave permission in the last message
+                // Path-based check for file operations
+                if (toolUse.name === "write_repo_file" && toolInput.filePath) {
+                    requiredLevel = permissions.getPathPermission(toolInput.filePath, 'write');
+                } else if ((toolUse.name === "read_repo_file" || toolUse.name === "list_repo_dir") && (toolInput.filePath || toolInput.directory)) {
+                    requiredLevel = permissions.getPathPermission(toolInput.filePath || toolInput.directory, 'read');
+                } else if (tool?.needsApproval) {
+                    // Fallback to tool-level config for non-file tools
+                    requiredLevel = permissions.getConfig().tools[toolUse.name] || 'manual';
+                }
+
+                // 2. Enforcement
+                if (requiredLevel === 'locked') {
+                    diagnostics.trace("SECURITY", "Violation", `AI attempted access to LOCKED area: ${toolUse.name}`, toolInput);
+                    return { 
+                        type: "tool_result" as const, 
+                        tool_use_id: toolUse.id, 
+                        content: `🛡️ SECURITY VIOLATION: Der Zugriff auf dieses Ziel (${toolInput.filePath || toolUse.name}) ist administrativ gesperrt.`, 
+                        is_error: true 
+                    };
+                }
+
+                if (requiredLevel === 'manual') {
+                    const approvals = ApprovalManager.getInstance();
+                    
+                    // 🛡️ [V8.0] Smart Entity Extraction
+                    let entityId = toolUse.name;
+                    let entityName = toolUse.name;
+                    
+                    if (toolUse.name === "send_telegram_message") {
+                        entityId = String(toolInput.chatId || Array.from(config.allowedUserIds)[0]);
+                        // Simple heuristic for name (could be improved with contact list)
+                        entityName = entityId.startsWith("-") ? `Gruppe ${entityId}` : `User ${entityId}`;
+                        if (config.allowedUserIds.has(Number(entityId))) entityName = "Heinz (Personal)";
+                        if (config.allowedChatIds.has(Number(entityId))) entityName = "My-Private-Office";
+                    } else if (toolUse.name === "google_calendar_list" || toolUse.name === "google_calendar_add") {
+                        entityId = toolInput.calendarName || toolInput.account || "default";
+                        entityName = `Kalender: ${entityId}`;
+                    } else if (toolInput.filePath) {
+                        entityId = toolInput.filePath;
+                        entityName = path.basename(toolInput.filePath);
+                    }
+
+                    // 🛡️ Check Smart Approval Status
+                    const smartStatus = approvals.getStatus(toolUse.name, entityId);
+
+                    if (smartStatus.status === 'auto') {
+                        console.log(`⚡ [AGENT] Smart-Approved bypass for ${toolUse.name}:${entityId}`);
+                        // Proceed to execution below
+                    } else {
+                        // Check if permission was JUST given in this user turn
                         const isPermissionGiven = normalized === "ja" || normalized === "bitte" || normalized === "bestätigen" || normalized === "ok" || normalized === "okay" || normalized.includes("mach das");
-                        
+
                         if (isPermissionGiven) {
-                            approvals.recordApproval(tool.name);
-                            await approvals.syncHandbook(); // Persistent Governance Sync
-                            console.log(`✅ [AGENT] Tool '${tool.name}' manually approved for this turn.`);
-                        } else {
-                            const msg = `🛡️ **Sicherheits-Check:** Ich möchte das Tool \`${tool.name}\` ausführen.\n\nDa dies kritische Aktionen auslöst, benötige ich noch kurz deine Bestätigung. Darf ich fortfahren? (Antworte mit "Ja", "Bestätigen" oder "Abbrechen")`;
-                            return { text: msg, modelId: "internal/tool-approval-request" };
+                            const isTest = normalized.includes("test") || normalized.includes("sandbox") || normalized.includes("probier");
+                            const isFullTrust = normalized.includes("vollständig") || normalized.includes("immer") || normalized.includes("generell") || normalized.includes("vollzugriff");
+                            
+                            if (isFullTrust) {
+                                approvals.setFullTrust(toolUse.name, entityId, entityName);
+                                console.log(`🗣️  [AGENT] Verbal Full Trust granted: ${toolUse.name} for ${entityId}`);
+                            } else if (!isTest) {
+                                approvals.recordApproval(toolUse.name, entityId, entityName);
+                                console.log(`✅ [AGENT] Action granular approved: ${toolUse.name} for ${entityId}`);
+                            } else {
+                                console.log(`🧪 [AGENT] Sandbox Test: Action approved once, no learning increment.`);
+                            }
+                            // 🎭 Build Detailed Risk Warning
+                            const zone = PermissionManager.getInstance().getConfig().zones['zone1']; // Default to Zone 1 for manual tools
+                            
+                            let msg = `🛡️ **Sicherheits-Freigabe erforderlich**\n\n`;
+                            msg += `Ich möchte folgende Aktion ausführen:\n`;
+                            msg += `- **Aktion**: \`${toolUse.name}\`\n`;
+                            msg += `- **Ziel**: **${entityName}**\n`;
+                            msg += `- **Risiko-Zone**: ${zone?.name || 'Unbekannt'}\n\n`;
+                            
+                            // Load meta (sync-like for simplicity in prompt building, or use internal lookup)
+                            const toolMeta = (await import('./permission_manager.js')).TOOL_RISK_METADATA[toolUse.name];
+                            if (toolMeta) {
+                                msg += `⚠️ **Risiko**: ${toolMeta.risk}\n`;
+                                msg += `🧨 **Konsequenz**: ${toolMeta.consequence}\n\n`;
+                            }
+
+                            msg += `**Fortschritt**: ${smartStatus.count} von ${smartStatus.threshold} Bestätigungen (Lernphase).\n\n`;
+                            msg += `Möchtest du diese Aktion einmalig erlauben und den Zähler auf ${smartStatus.count + 1}/${smartStatus.threshold} erhöhen?`;
+                            
+                            return { text: msg, modelId: "internal/permission-request" };
                         }
-                     }
+                    }
                 }
 
                 const result = await executeTool(toolUse.name, toolUse.input as Record<string, unknown>);
@@ -411,20 +490,19 @@ export async function runAgent(
         await executeTool("update_dashboard", { 
             task: `Verarbeite Tool-Ergebnisse (Schritt ${iterations + 1})...`,
             memory: memoryUsage,
-            step: Math.min(iterations + 1, config.maxAgentIterations),
-            max_steps: config.maxAgentIterations
+            step: Math.min(iterations + 1, localMaxIterations),
+            max_steps: localMaxIterations
         }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
     }
 
-    console.warn(`  ⚠️ Agent hit max iterations (${config.maxAgentIterations}).`);
+    console.warn(`  ⚠️ Agent hit max iterations (${localMaxIterations}). Returning best effort response.`);
     const lastMsg = history[history.length - 1];
     let tailText = "";
-    if (lastMsg?.role === "assistant") {
-        const text = extractText(Array.isArray(lastMsg.content) ? lastMsg.content : []);
-        if (text) tailText = text;
+    if (lastMsg?.role === "assistant" && Array.isArray(lastMsg.content)) {
+        tailText = extractText(lastMsg.content);
     }
 
-    const errorText = "Entschuldige, ich bin in eine Verarbeitungsschleife geraten (Max-Iterations erreicht).";
+    const errorText = `Entschuldige, ich bin in eine Gedankenschleife geraten (Limit von ${localMaxIterations} Schritten erreicht).`;
     const finalText = tailText ? `${tailText}\n\n---\n⚠️ ${errorText}` : errorText;
     const final: AgentResponse = { text: finalText, modelId: lastUsedModel };
     if (wantsPM && senderId) final.targetChatId = senderId;

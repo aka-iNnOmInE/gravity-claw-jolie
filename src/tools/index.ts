@@ -58,6 +58,9 @@ import { CheckpointTool } from "./checkpoint.js";
 import { UpdateDashboardTool } from "./update-dashboard.js";
 import { manageSkillsTool } from "./manage-skills.js";
 import { summarizeGroupTool, executeSummarizeGroup } from "./summarize-group.js";
+import { listRepoDirTool, readRepoFileTool, writeRepoFileTool } from "./file_ops.js";
+
+
 
 registerTool(getCurrentTimeTool);
 registerTool({
@@ -127,4 +130,10 @@ registerTool(manageSkillsTool);
 registerTool({
     ...summarizeGroupTool,
     execute: executeSummarizeGroup
+});
+registerTool(listRepoDirTool);
+registerTool(readRepoFileTool);
+registerTool({
+    ...writeRepoFileTool,
+    needsApproval: true
 });

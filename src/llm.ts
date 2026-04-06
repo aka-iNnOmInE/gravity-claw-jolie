@@ -460,18 +460,17 @@ export async function transcribeAudio(
     format: string
 ): Promise<string> {
     const logFile = path.join(process.cwd(), "save", "tts_debug.log");
-    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🎙️ Transcribing audio (format: ${format}) via Whisper API...\n`);
+    const startTime = Date.now();
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🎙️ [AUDIT] STT_START: format=${format}\n`);
 
     let audioBuffer: any = Buffer.from(base64Data, "base64");
-    let mimeType = "audio/mpeg";
-    let fileName = "audio.mp3";
+    
+    // ⚡ [V7.6] PERFORMANCE BOOST: Bypass heavy FFMPEG transcoding
+    // Groq Whisper API supports WebM, MP3, WAV, OGG directly.
+    const mimeType = format === "webm" ? "audio/webm" : format === "ogg" ? "audio/ogg" : "audio/mpeg";
+    const fileName = `audio.${format === "webm" ? "webm" : format === "ogg" ? "ogg" : "mp3"}`;
 
-    if (format === "ogg" || format === "opus") {
-        fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 Transcoding OGG -> WAV for STT...\n`);
-        audioBuffer = await convertOggToWav(audioBuffer) as unknown as Buffer;
-        mimeType = "audio/wav";
-        fileName = "audio.wav";
-    }
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🚀 STT Direct-Send: ${fileName} (${audioBuffer.length} bytes)...\n`);
 
     fs.appendFileSync(logFile, `[${new Date().toISOString()}] 📤 Sending ${fileName} (${audioBuffer.length} bytes) to Groq...\n`);
 
@@ -502,15 +501,17 @@ export async function transcribeAudio(
         const data: any = await res.json();
         const text = data.text || "";
 
+        const duration = Date.now() - startTime;
         if (text.trim()) {
-            console.log(`  ✅ Transcription success: "${text.trim()}"`);
+            fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ [AUDIT] STT_END: status=success, duration=${duration}ms\n`);
             return text.trim();
         }
-
+        
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ⚠️ [AUDIT] STT_END: status=empty, duration=${duration}ms\n`);
         throw new Error("Whisper returned empty transcription.");
-
     } catch (err: any) {
-        console.error(`  ❌ Transcription failed: ${err.message}`);
+        const duration = Date.now() - startTime;
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ [AUDIT] STT_END: status=failed, duration=${duration}ms, error=${err.message}\n`);
         throw err;
     }
 }
@@ -669,16 +670,17 @@ function normalizeTextForSpeech(text: string): string {
 }
 
 /**
- * Transcodes OGG/Opus buffer to WAV for Groq Whisper compatibility.
+ * Transcodes any supported compressed audio buffer (ogg, opus, webm) to WAV for Groq Whisper compatibility.
  */
-async function convertOggToWav(oggBuffer: Buffer): Promise<Buffer> {
+async function convertAudioToWav(inputBuffer: Buffer, format: string): Promise<Buffer> {
     const tempId = Math.random().toString(36).substring(7);
-    const inputPath = path.resolve(os.tmpdir(), `stt_input_${tempId}.ogg`);
+    const ext = format === "webm" ? "webm" : "ogg"; // Mapping to file extensions
+    const inputPath = path.resolve(os.tmpdir(), `stt_input_${tempId}.${ext}`);
     const outputPath = path.resolve(os.tmpdir(), `stt_output_${tempId}.wav`);
     const logFile = path.join(process.cwd(), "save", "tts_debug.log");
 
     try {
-        fs.writeFileSync(inputPath, oggBuffer);
+        fs.writeFileSync(inputPath, inputBuffer);
         const args = ["-y", "-i", inputPath, "-ar", "16000", "-ac", "1", outputPath];
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔄 STT Executing: ffmpeg ${args.join(" ")}\n`);
         
@@ -696,7 +698,7 @@ async function convertOggToWav(oggBuffer: Buffer): Promise<Buffer> {
         throw new Error("FFMPEG output file for STT not found.");
     } catch (err: any) {
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ STT Transcoding failed: ${err.message}\n`);
-        return oggBuffer;
+        return inputBuffer;
     } finally {
         try {
             if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
@@ -751,7 +753,9 @@ async function convertMp3ToOggOpus(mp3Buffer: Buffer): Promise<Buffer> {
  */
 export async function generateAudio(text: string): Promise<Buffer> {
     const logFile = path.join(process.cwd(), "save", "tts_debug.log");
-    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🎙️ Starting generation for: "${text.slice(0, 30)}..."\n`);
+    const startTime = Date.now();
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔊 [AUDIT] TTS_START: length=${text.length} chars\n`);
+    
     try {
         const cleanText = normalizeTextForSpeech(text);
         const tts = new EdgeTTS(cleanText || "...", "de-DE-KatjaNeural");
@@ -762,10 +766,13 @@ export async function generateAudio(text: string): Promise<Buffer> {
         const arrayBuffer = await result.audio.arrayBuffer();
         const mp3Buffer = Buffer.from(arrayBuffer as ArrayBuffer);
 
-        const oggBuffer = await convertMp3ToOggOpus(mp3Buffer);
-        return oggBuffer;
+        // ⚡ [V7.6] PERFORMANCE BOOST: Directly return MP3 to browser (No Opus conversion)
+        const duration = Date.now() - startTime;
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ [AUDIT] TTS_END: status=success, duration=${duration}ms\n`);
+        return mp3Buffer;
     } catch (error: any) {
-        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ Generation Error: ${error.message}\n`);
+        const duration = Date.now() - startTime;
+        fs.appendFileSync(logFile, `[${new Date().toISOString()}] ❌ [AUDIT] TTS_END: status=failed, duration=${duration}ms, error=${error.message}\n`);
         throw error;
     }
 }

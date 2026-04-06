@@ -53,6 +53,16 @@ export function getChatLoggerDB(): Database.Database {
         `);
 
         db.exec(`
+            CREATE TABLE IF NOT EXISTS topic_names (
+                chat_id TEXT NOT NULL,
+                topic_id TEXT NOT NULL,
+                topic_title TEXT NOT NULL,
+                last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (chat_id, topic_id)
+            );
+        `);
+
+        db.exec(`
             CREATE TABLE IF NOT EXISTS newsletter_fragments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 start_time DATETIME NOT NULL,
@@ -60,6 +70,33 @@ export function getChatLoggerDB(): Database.Database {
                 content TEXT NOT NULL,
                 topics TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
+        // 🛡️ [V11.2] Sovereign Migration Control
+        db.exec(`
+            CREATE TABLE IF NOT EXISTS migration_state (
+                chat_id TEXT NOT NULL,
+                topic_id TEXT NOT NULL,
+                last_processed_timestamp DATETIME,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (chat_id, topic_id)
+            );
+        `);
+
+        db.exec(`
+            CREATE TABLE IF NOT EXISTS migration_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id TEXT,
+                topic_id TEXT,
+                batch_start DATETIME,
+                batch_end DATETIME,
+                model_id TEXT,
+                facts_added INTEGER,
+                facts_updated INTEGER,
+                facts_deleted INTEGER,
+                facts_conflicted INTEGER,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
             );
         `);
 
@@ -78,6 +115,7 @@ export interface GroupMessage {
     text: string;
     timestamp?: string;
     topic_id?: string;
+    topic_title?: string;
 }
 
 /**
@@ -105,13 +143,95 @@ export function getRecentGroupMessages(chatId: string | number, hours: number = 
     const database = getChatLoggerDB();
     const untilStr = until ? (until instanceof Date ? until.toISOString() : until) : "now";
     const rows = database.prepare(`
-        SELECT id, chat_id, chat_title, user_name, text, timestamp, topic_id
-        FROM group_logs
-        WHERE chat_id = ? AND timestamp >= datetime(?, ?) AND timestamp <= datetime(?)
-        ORDER BY timestamp ASC
+        SELECT l.id, l.chat_id, l.chat_title, l.user_name, l.text, l.timestamp, l.topic_id, t.topic_title
+        FROM group_logs l
+        LEFT JOIN topic_names t ON l.chat_id = t.chat_id AND l.topic_id = t.topic_id
+        WHERE l.chat_id = ? AND l.timestamp >= datetime(?, ?) AND l.timestamp <= datetime(?)
+        ORDER BY l.timestamp ASC
     `).all(chatId.toString(), untilStr, `-${hours} hours`, untilStr) as GroupMessage[];
 
     return rows;
+}
+
+/**
+ * Save or update a human-readable name for a topic.
+ */
+export function saveTopicName(chatId: string | number, topicId: string | number, topicTitle: string): void {
+    const database = getChatLoggerDB();
+    database.prepare(`
+        INSERT INTO topic_names (chat_id, topic_id, topic_title, last_seen)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(chat_id, topic_id) DO UPDATE SET 
+            topic_title = excluded.topic_title,
+            last_seen = CURRENT_TIMESTAMP
+    `).run(chatId.toString(), topicId.toString(), topicTitle);
+}
+
+/**
+ * Get the title for a topic if known.
+ */
+export function getTopicName(chatId: string | number, topicId: string | number): string | null {
+    const database = getChatLoggerDB();
+    const row = database.prepare(`
+        SELECT topic_title FROM topic_names WHERE chat_id = ? AND topic_id = ?
+    `).get(chatId.toString(), topicId.toString()) as { topic_title: string } | undefined;
+    return row?.topic_title || null;
+}
+
+/**
+ * 🛡️ [V11.2] Get the last processed timestamp for a migration topic.
+ */
+export function getMigrationState(chatId: string | number, topicId: string | number): string | null {
+    const database = getChatLoggerDB();
+    const row = database.prepare(`
+        SELECT last_processed_timestamp FROM migration_state WHERE chat_id = ? AND topic_id = ?
+    `).get(chatId.toString(), topicId.toString()) as { last_processed_timestamp: string } | undefined;
+    return row?.last_processed_timestamp || null;
+}
+
+/**
+ * 🛡️ [V11.2] Update the migration checkpoint.
+ */
+export function setMigrationState(chatId: string | number, topicId: string | number, timestamp: string): void {
+    const database = getChatLoggerDB();
+    database.prepare(`
+        INSERT INTO migration_state (chat_id, topic_id, last_processed_timestamp, updated_at)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(chat_id, topic_id) DO UPDATE SET 
+            last_processed_timestamp = excluded.last_processed_timestamp,
+            updated_at = CURRENT_TIMESTAMP
+    `).run(chatId.toString(), topicId.toString(), timestamp);
+}
+
+/**
+ * 🛡️ [V11.2] Log a migration audit entry.
+ */
+export function logMigrationAudit(audit: { 
+    chat_id: string; 
+    topic_id: string; 
+    batch_start: string; 
+    batch_end: string; 
+    model_id: string;
+    added: number;
+    updated: number;
+    deleted: number;
+    conflicted: number;
+}): void {
+    const database = getChatLoggerDB();
+    database.prepare(`
+        INSERT INTO migration_audit (chat_id, topic_id, batch_start, batch_end, model_id, facts_added, facts_updated, facts_deleted, facts_conflicted)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+        audit.chat_id, 
+        audit.topic_id, 
+        audit.batch_start, 
+        audit.batch_end, 
+        audit.model_id, 
+        audit.added, 
+        audit.updated, 
+        audit.deleted, 
+        audit.conflicted
+    );
 }
 
 /**

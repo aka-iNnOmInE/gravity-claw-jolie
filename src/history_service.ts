@@ -1,5 +1,5 @@
 import { TelegramClient, Api } from "telegram";
-import { getLastMessageInfo, logGroupMessage, isMessageLogged } from "./chat_logger.js";
+import { getLastMessageInfo, logGroupMessage, isMessageLogged, saveTopicName } from "./chat_logger.js";
 import { emitDashUpdate } from "./dash-events.js";
 
 const CHUNK_SIZE = 100;
@@ -31,13 +31,16 @@ export class HistoryService {
         this.isRecovering = true;
 
         console.log("  🔍 [HISTORY] Starting autonomous gap detection...");
-        emitDashUpdate({ task: "Prüfe auf verpasste Nachrichten (Gap Detection)..." });
+        emitDashUpdate({ task: "Synchronisiere Topics & Gaps..." });
 
         let totalRecovered = 0;
         const now = Date.now();
 
         for (const chatId of monitoredGroupIds) {
             try {
+                // 📂 [V11.1] Structural Intelligence: Sync Topic Names first
+                await this.syncTopicNames(client, chatId);
+
                 const lastInfo = getLastMessageInfo(chatId);
                 let lastTs: number;
 
@@ -81,8 +84,17 @@ export class HistoryService {
 
                         // Use ID de-duplication
                         if (!isMessageLogged(chatId, msg.id)) {
-                            const chatTitle = "Unknown Group"; // Title resolving handled in bot.ts if needed
-                            const senderName = "User"; // Detailed sender resolution omitted for speed in recovery
+                            // 🛡️ [V11.2] Proper sender resolution for migration quality
+                            let senderName = "Unbekannt";
+                            try {
+                                const sender = await msg.getSender();
+                                senderName = (sender as any)?.firstName 
+                                    || (sender as any)?.username 
+                                    || (sender as any)?.title 
+                                    || "Unbekannt";
+                            } catch { /* fallback to Unbekannt */ }
+
+                            const chatTitle = (await client.getEntity(chatId) as any)?.title || "Unknown Group";
                             const text = msg.text || "[Media/Other]";
                             
                             // Extract Topic ID (Forum support)
@@ -100,6 +112,7 @@ export class HistoryService {
                             );
                             chatRecovered++;
                             totalRecovered++;
+
                         }
                         
                         offsetId = msg.id;
@@ -128,5 +141,33 @@ export class HistoryService {
         }
 
         this.isRecovering = false;
+    }
+
+    /**
+     * Fetches current forum topics for a chat and saves their human-readable names.
+     */
+    private async syncTopicNames(client: TelegramClient, chatId: number | string): Promise<void> {
+        try {
+            // GetForumTopics only works for channels/supergroups with topics enabled
+            const result = await client.invoke(
+                new Api.channels.GetForumTopics({
+                    channel: chatId,
+                    limit: 100,
+                })
+            );
+
+            if (result && (result as any).topics) {
+                for (const topic of (result as any).topics) {
+                    if (topic.title) {
+                        saveTopicName(chatId, topic.id, topic.title);
+                    }
+                }
+            }
+        } catch (err: any) {
+            // Silently fail if not a forum or no permissions - non-critical
+            if (!err.message.includes("FORUM_NOT_ENABLED")) {
+                console.warn(`  ⚠️ [HISTORY] Topic sync failed for ${chatId}:`, err.message);
+            }
+        }
     }
 }

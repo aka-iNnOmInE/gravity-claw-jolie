@@ -342,6 +342,86 @@ body::after {
     to { transform: translateX(100%); }
 }
 
+/* 🛡️ Sovereign Matrix v9.0 — Grid & Table Styles */
+.sovereign-matrix-wrapper {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-top: 15px;
+}
+
+.sovereign-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+.sovereign-table th {
+    background: rgba(255,255,255,0.02);
+    text-align: left;
+    padding: 12px;
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border-bottom: 1px solid var(--border-default);
+}
+
+.sovereign-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    vertical-align: middle;
+}
+
+.sovereign-table tr:hover {
+    background: rgba(255,255,255,0.015);
+}
+
+/* Row-Status Indicators */
+.row-auto { border-left: 3px solid var(--accent-teal); }
+.row-manual { border-left: 3px solid var(--accent-amber); }
+.row-locked { border-left: 3px solid var(--accent-red); opacity: 0.7; }
+
+.op-checkbox {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: var(--accent-cyan);
+}
+
+.edit-note-input {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    width: 100%;
+}
+
+.edit-note-input:focus {
+    border-color: var(--accent-cyan);
+    outline: none;
+    color: var(--text-primary);
+}
+
+.risk-info-btn {
+    cursor: help;
+    opacity: 0.6;
+    margin-right: 5px;
+}
+
+.risk-info-btn:hover { opacity: 1; color: var(--accent-amber); }
+
+.save-btn-active {
+    background: var(--accent-teal) !important;
+    animation: pulse-glow 2s infinite;
+}
+
+/* ─── End Sovereign Matrix ─── */
+
 /* ─── Activity Chart ──────────────────────────────────────────────────── */
 
 .activity-chart {
@@ -750,6 +830,33 @@ body::after {
     border-left: 3px solid var(--accent-cyan);
 }
 .scouting-info-box.active { display: block; }
+
+        .perm-btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-muted);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .perm-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+            color: var(--text-primary);
+        }
+        .perm-btn.active {
+            background: var(--accent-teal);
+            border-color: var(--accent-teal);
+            color: var(--bg-primary);
+            box-shadow: 0 0 15px rgba(20, 241, 149, 0.3);
+        }
     </style>
 </head>
 <body>
@@ -787,36 +894,62 @@ body::after {
     <div class="dashboard-grid">
 
         <!-- Column 1: Manager & Brain Stack -->
-        <div class="widget-card span-3 row-span-1" id="widget-manager">
-            <div class="widget-header">
-                <h3>🏢 Manager <span class="status-dot green" id="memory-dot" style="margin-left:8px;"></span></h3>
-                <span class="scouting-info-toggle" onclick="document.getElementById('memory-info-box').classList.toggle('active')">ℹ️</span>
+        <div class="widget-col span-3 row-span-2">
+            <div class="widget-card" id="widget-manager">
+                <div class="widget-header">
+                    <h3>🏢 Manager <span class="status-dot green" id="memory-dot" style="margin-left:8px;"></span></h3>
+                    <span class="scouting-info-toggle" onclick="document.getElementById('memory-info-box').classList.toggle('active')">ℹ️</span>
+                </div>
+                <div class="widget-content">
+                    <div id="memory-info-box" class="scouting-info-box">
+                        <strong>🧠 Node.js Heap (Sovereign)</strong><br>
+                        Dieser Wert zeigt den Speicherverbrauch der "Denkeinheit" (V8 Engine) im Vergleich zum absoluten Limit (4 GB) an. <br>
+                        - **RSS:** Gesamter vom Prozess belegter Arbeitsspeicher.<br>
+                        - **Heap:** Der Bereich, in dem Jolie aktiv Daten verarbeitet.<br>
+                        Solange der Wert unter 85% bleibt, arbeitet das System optimal.
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Node.js Heap (Sovereign)</span>
+                        <span class="stat-value green" id="memory-val">—</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="fill" id="memory-bar" style="width: 0%; background: var(--accent-teal);"></div>
+                    </div>
+                    <div style="margin-top: 12px;"></div>
+                    <div class="stat-row">
+                        <span class="stat-label">Loop Lag</span>
+                        <span class="stat-value cyan" id="lag-val">—</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Schritt</span>
+                        <span class="stat-value" id="step-val">— / —</span>
+                    </div>
+                    <div class="progress-bar"><div class="fill" id="step-bar" style="width: 0%"></div></div>
+                </div>
             </div>
-            <div class="widget-content">
-                <div id="memory-info-box" class="scouting-info-box">
-                    <strong>🧠 Node.js Heap (Sovereign)</strong><br>
-                    Dieser Wert zeigt den Speicherverbrauch der "Denkeinheit" (V8 Engine) im Vergleich zum absoluten Limit (4 GB) an. <br>
-                    - **RSS:** Gesamter vom Prozess belegter Arbeitsspeicher.<br>
-                    - **Heap:** Der Bereich, in dem Jolie aktiv Daten verarbeitet.<br>
-                    Solange der Wert unter 85% bleibt, arbeitet das System optimal.
+
+            <!-- 🧠 V11.0: Memory Matrix Widget -->
+            <div class="widget-card" id="widget-memory-v11">
+                <div class="widget-header">
+                    <h3>🧠 Gedächtnis-Status (A+)</h3>
                 </div>
-                <div class="stat-row">
-                    <span class="stat-label">Node.js Heap (Sovereign)</span>
-                    <span class="stat-value green" id="memory-val">—</span>
+                <div class="widget-content">
+                    <div class="stat-row">
+                        <span class="stat-label">Aktive Fakten</span>
+                        <span class="stat-value green" id="mem-v11-active">0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Veraltet / Ersetzt</span>
+                        <span class="stat-value" id="mem-v11-obsolete" style="color:var(--text-muted)">0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Offene Klärungen</span>
+                        <span class="stat-value amber" id="mem-v11-pending">0</span>
+                    </div>
+                    <div id="mem-v11-alert" style="display:none; margin-top:8px; font-size:11px; padding:6px; border-radius:4px; background:rgba(204, 163, 0, 0.1); border:1px solid var(--accent-amber); color:var(--accent-amber);">
+                        ⚠️ Jolie hat offene Rückfragen im Chat gestellt!
+                    </div>
                 </div>
-                <div class="progress-bar">
-                    <div class="fill" id="memory-bar" style="width: 0%; background: var(--accent-teal);"></div>
-                </div>
-                <div style="margin-top: 12px;"></div>
-                <div class="stat-row">
-                    <span class="stat-label">Loop Lag</span>
-                    <span class="stat-value cyan" id="lag-val">—</span>
-                </div>
-                <div class="stat-row">
-                    <span class="stat-label">Schritt</span>
-                    <span class="stat-value" id="step-val">— / —</span>
-                </div>
-                <div class="progress-bar"><div class="fill" id="step-bar" style="width: 0%"></div></div>
             </div>
         </div>
 
@@ -1030,17 +1163,59 @@ body::after {
 
 <div class="view-container" id="view-security">
     <div class="dashboard-grid">
-        <div class="widget-card span-12" id="widget-security-hub">
-            <div class="widget-header"><h3>🛡️ Sentinel Detail Logs</h3></div>
-            <div class="widget-content">
-                <div class="stat-row">
-                    <span class="stat-label">Letzter Security-Scan</span>
-                    <span class="stat-value" id="sec-last-scan">—</span>
+        <!-- 🔐 Sovereign Unified Matrix (v9.0) -->
+        <div class="widget-card span-12" id="widget-sovereign-matrix">
+            <div class="widget-header">
+                <div>
+                    <h3>🛡️ Sovereign Unified Matrix (v9.0)</h3>
+                    <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Zentrale Verwaltung aller gelernten Berechtigungen und Risiko-Zonen (Sentinel Standard).</p>
                 </div>
-                <div style="margin-top: 15px; color: var(--text-secondary); font-size: 13px;">
-                    Detaillierte Audit-Berichte werden hier nach dem nächsten Scan erscheinen.
+                <div style="display:flex; gap: 10px; align-items:center;">
+                    <input type="text" id="sovereign-search" placeholder="Suche..." 
+                           style="background:var(--bg-secondary); border:1px solid var(--border-default); color:var(--text-primary); padding:4px 10px; border-radius:4px; font-size:11px; width:180px;">
+                    <button id="btn-save-sovereign" class="btn-primary" style="display:none; padding: 6px 15px; font-size:12px;">💾 Änderungen speichern</button>
+                    <span class="checkpoint-badge" style="background:rgba(123, 97, 255, 0.1); color:#7B61FF; border:1px solid rgba(123, 97, 255, 0.2);">Sovereign Control</span>
                 </div>
             </div>
+            <div class="widget-content" style="padding:0;">
+                <div class="sovereign-matrix-wrapper">
+                    <table class="sovereign-table">
+                        <thead>
+                            <tr>
+                                <th style="width:100px;">Zuletzt</th>
+                                <th style="width:180px;">Entität</th>
+                                <th style="width:200px;">Tool / Operation</th>
+                                <th style="width:100px;">Risiko</th>
+                                <th style="text-align:center; width:60px;">R</th>
+                                <th style="text-align:center; width:60px;">W</th>
+                                <th style="text-align:center; width:60px;">D</th>
+                                <th style="text-align:center; width:100px;">Status (X/3)</th>
+                                <th>Notizen / Kontext</th>
+                                <th style="text-align:right; width:80px;">Aktion</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sovereign-matrix-body">
+                            <!-- Injected by app_v2.js (renderSovereignMatrix) -->
+                            <tr>
+                                <td colspan="10" style="padding:40px; text-align:center; color:var(--text-muted);">
+                                    <div class="loading-spinner" style="margin-bottom:10px;"></div>
+                                    Synchronisiere gelernte Regeln...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ⚙️ Global Zone Parameters -->
+        <div class="widget-card span-12" id="widget-zones-fallback" style="margin-top:20px; opacity:0.8;">
+             <div class="widget-header"><h3>⚙️ Globale Zonen-Parameter</h3></div>
+             <div class="widget-content">
+                <div id="permission-zones-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px;">
+                     <!-- Synchronized Zone Cards will be injected here -->
+                </div>
+             </div>
         </div>
     </div>
 </div>
@@ -1071,9 +1246,12 @@ body::after {
 </div>
 
 <!-- ═══ SCRIPTS ═══════════════════════════════════════════════════════════ -->
+    <div id="v8-ref-sticker" style="position:fixed; bottom:5px; right:10px; font-size:9px; color:rgba(255,255,255,0.1); font-family:var(--font-mono); pointer-events:none; z-index:9999;">
+        GC_CORE_V9.0_STABLE
+    </div>
     <!-- External Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="app_v2.js?v=20260402_H" defer></script>
+    <script src="app_v2.js?v=9.0" defer></script>
 </body>
 </html>

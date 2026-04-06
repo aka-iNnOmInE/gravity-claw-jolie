@@ -28,6 +28,7 @@ import * as path from "path";
 import * as os from "os";
 import cron from "node-cron";
 import { NEWSLETTER_GOVERNANCE, getSovereignTitle as governanceResolve } from "./newsletter_governance.js";
+import { verifyGoogleToken } from "./google-auth.js";
 
 // ─── Client Session ──────────────────────────────────────────────────────────
 
@@ -120,7 +121,7 @@ export async function startClient(auditResult: { success: boolean, results: stri
             if (!heinzId) return;
 
             // Route to Agent as a special context-aware voice interaction
-            const response = await runAgent(heinzId, `[VOICE] ${user}: ${text}`, undefined, heinzId, "logic", "Voice Chat");
+            const response = await runAgent(heinzId, `[VOICE] ${user}: ${text}`, undefined, heinzId, user, "logic", "Voice Chat");
             
             if (response.speech) {
                 const tempOgg = path.join(os.tmpdir(), `v_resp_${Date.now()}.ogg`);
@@ -334,6 +335,16 @@ export async function startClient(auditResult: { success: boolean, results: stri
 
         // 🧠 Step 3: Knowledge Audit
         await ConsistencyChecker.getInstance().performAudit();
+
+        // 🔐 Step 4: Google Auth Pulse (V8.2) — Proactive Health Check
+        const primaryUser = Array.from(config.allowedUserIds)[0];
+        if (primaryUser) {
+            const mainStatus = await verifyGoogleToken("main");
+            if (!mainStatus.success) {
+                const alertMsg = `🔐 **[SYSTEM] Auth-Alarm**\nMein Zugriff auf dein Google-Hauptkonto ist abgelaufen.\n\n**Grund:** ${mainStatus.error}\n\nBitte sende mir **/login**, um die Verbindung wiederherzustellen. ✨`;
+                await client.sendMessage(primaryUser, { message: alertMsg }).catch(() => null);
+            }
+        }
     });
 
     // 🗞️ Schedule: Newsletter Pipeline (Daily)
@@ -378,13 +389,15 @@ export async function startClient(auditResult: { success: boolean, results: stri
         let healthSummary = "";
         if (auditResult) {
             healthSummary = auditResult.success 
-                ? "✅ **System-Selbsttest:** Alle Datenbanken gesund (3/3 OK)."
+                ? "✅ **System gesund.**"
                 : `⚠️ **System-Selbsttest:** Probleme erkannt!\n${auditResult.results.filter(r => !r.includes(": OK")).map(r => `  - ${r}`).join("\n")}`;
         }
 
         if (isRecovery) {
             try {
-                const data = JSON.parse(fs.readFileSync(recoveryFlag, "utf-8"));
+                const raw = fs.readFileSync(recoveryFlag, "utf-8").trim();
+                const cleanRaw = raw.replace(/^[^\{]*|[^\}]*$/g, "");
+                const data = JSON.parse(cleanRaw);
                 const msg = `🛡️ **Selbstheilung abgeschlossen!**\n\nIch hatte einen Silent-Hang und wurde automatisch neu gestartet.\n\n**Status:**\n- Grund: ${data.reason}\n- Zeit: ${data.timestamp}\n\n${healthSummary}\n\nIch bin jetzt wieder voll einsatzbereit! 🚀✨`;
                 await client.sendMessage(primaryUser, { message: msg }).catch(() => null);
                 fs.unlinkSync(recoveryFlag);
@@ -797,7 +810,7 @@ FAKTEN (MODUL B):${factsBlock}`;
     }
 
     try {
-        let response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "summarization", undefined, client, isNewsletter);
+        let response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, isNewsletter);
         
         // 🔇 [V6.3] Audio Leak Fix: Never generate speech for scheduled/automated tasks
         response.speech = undefined; 
@@ -810,7 +823,7 @@ FAKTEN (MODUL B):${factsBlock}`;
             const trimPrompt = `Dieser Newsletter ist mit ${response.text.length} Zeichen zu lang:
 ${NEWSLETTER_GOVERNANCE.GOVERNANCE.SMART_TRIM_PROMPT}`;
             
-            response = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "summarization", undefined, client, true);
+            response = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, true);
             
             // 🔇 [V6.3] Re-apply Audio Leak Fix after trimming
             response.speech = undefined;

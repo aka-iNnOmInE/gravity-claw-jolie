@@ -17,6 +17,22 @@ export interface UserProfile {
     visualTraits?: string; // New: Added for V8.0
 }
 
+/** 
+ * [V11.0] Atomic Fact for Memory Resolution (Option A+)
+ */
+export type MemoryOperation = "ADD" | "UPDATE" | "DELETE" | "NONE" | "CLARIFY";
+
+export interface UserFact {
+    id: string;
+    userName: string;
+    fact: string;
+    vectorId?: string;
+    category?: string;
+    status: "ACTIVE" | "OBSOLETE" | "CLARIFY_PENDING";
+    createdAt: string;
+    updatedAt: string;
+}
+
 /**
  * Modul D: Identity Hub.
  * Manages long-term memory of people and their traits.
@@ -27,6 +43,8 @@ export class IdentityService {
 
     private constructor() {
         this.db = sqlite3('save/memory.sqlite');
+        
+        // 🛡️ Standard Profiles
         this.db.exec(`
             CREATE TABLE IF NOT EXISTS user_profiles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,7 +61,22 @@ export class IdentityService {
                 visual_traits TEXT
             );
         `);
+
+        // 🧠 [V11.0] Atomic Facts Table (Option A+)
+        this.db.exec(`
+            CREATE TABLE IF NOT EXISTS user_facts (
+                id TEXT PRIMARY KEY,
+                user_name TEXT NOT NULL,
+                fact TEXT NOT NULL,
+                vector_id TEXT,
+                category TEXT,
+                status TEXT DEFAULT 'ACTIVE',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
     }
+
 
     public static getInstance(): IdentityService {
         if (!IdentityService.instance) {
