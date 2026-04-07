@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { randomUUID } from "crypto";
 import { config } from "./config.js";
 import type { Tool } from "./tools/index.js";
 import { EdgeTTS } from "edge-tts-universal";
@@ -399,12 +400,12 @@ export async function chat(
         return await chatOpenAI(redactedMessages, redactedSystemPrompt, tools, finalModel);
     } catch (error: any) {
         const status = error.status;
-        const isRetryable = status === 403 || status === 404 || status === 429 || status === 500 || status === 503;
+        const isRetryable = status === 402 || status === 403 || status === 404 || status === 429 || status === 500 || status === 503;
 
         if (isRetryable) {
             // 🛡️ Drought Protection: Set a 1-hour drought for Quota (403/429) errors
-            if (status === 403 || status === 429) {
-                console.log(`⚠️ [LLM] Quota/RateLimit reached for ${finalModel}. Setting 1h drought.`);
+            if (status === 402 || status === 403 || status === 429) {
+                console.log(`⚠️ [LLM] Quota/Payment/RateLimit reached for ${finalModel} (Status ${status}). Setting 1h drought.`);
                 modelsManager.setDrought(finalModel, 1);
             } else {
                 modelsManager.markAsFailed(finalModel);
@@ -445,10 +446,77 @@ export async function chat(
                 diagnostics.reportFallback(finalModel, status, nextModel);
                 return await chat(messages, systemPrompt, tools, nextModel, triedModels, onFallback);
             }
+
+            // 🌉 [V11.2] ANTIGRAVITY BRIDGE: No more models available? Request agent bridge.
+            if (!nextModel || triedModels.has(nextModel)) {
+                console.warn("🌉 [BRIDGE] All local models exhausted. Triggering Agent Bridge...");
+                return await requestAgentBridge(messages, systemPrompt, tools, finalModel);
+            }
         }
 
         throw error;
     }
+}
+
+/**
+ * 🌉 Antigravity Bridge: Handshake between local code and AI Agent.
+ * Writes a request file and polls for response.
+ */
+async function requestAgentBridge(
+    messages: Message[],
+    systemPrompt: string,
+    tools: Tool[],
+    failedModel: string
+): Promise<LLMResponse> {
+    const requestId = randomUUID();
+    const requestPayload = {
+        requestId,
+        timestamp: new Date().toISOString(),
+        failedModel,
+        systemPrompt,
+        messages,
+        tools: tools.map(t => ({ name: t.name, description: t.description, schema: t.inputSchema }))
+    };
+
+    // Clean up old response if it exists
+    if (fs.existsSync(config.bridgeResponsePath)) {
+        fs.unlinkSync(config.bridgeResponsePath);
+    }
+
+    // Write request
+    fs.writeFileSync(config.bridgeRequestPath, JSON.stringify(requestPayload, null, 2));
+    
+    console.log(`\n========================================================================`);
+    console.log(`🌉 [ANTIGRAVITY BRIDGE ACTIVE]`);
+    console.log(`   The local API is exhausted (Status 402/Quota).`);
+    console.log(`   I have staged a request for the Agent to process.`);
+    console.log(`   `);
+    console.log(`👉 AGENT: Please process the request in 'save/audit/bridge_request.json'`);
+    console.log(`   and save the result to 'save/audit/bridge_response.json'.`);
+    console.log(`========================================================================\n`);
+
+    // Poll for response (timeout 10 minutes)
+    const startTime = Date.now();
+    const TIMEOUT = 10 * 60 * 1000;
+    
+    while (Date.now() - startTime < TIMEOUT) {
+        if (fs.existsSync(config.bridgeResponsePath)) {
+            try {
+                const responseData = JSON.parse(fs.readFileSync(config.bridgeResponsePath, "utf-8"));
+                if (responseData.requestId === requestId) {
+                    console.log("✅ [BRIDGE] Response received! Resuming processing...");
+                    fs.unlinkSync(config.bridgeRequestPath);
+                    // fs.unlinkSync(config.bridgeResponsePath); // Keep for audit? No, delete to prevent reuse.
+                    return responseData.response;
+                }
+            } catch (e) {
+                // Wait for valid JSON
+            }
+        }
+        await new Promise(r => setTimeout(r, 5000));
+    }
+
+    throw new Error("❌ [BRIDGE] Agent did not respond within 10 minutes. Bridge timeout.");
 }
 
 

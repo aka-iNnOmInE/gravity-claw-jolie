@@ -4,881 +4,165 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gravity Claw — Jolie Dashboard</title>
-    <meta name="description" content="Gravity Claw Operational Dashboard - Real-time monitoring for Jolie AI Userbot">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="intel.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://cdn.jsdelivr.net/npm/gridstack@10.2.0/dist/gridstack.min.css" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/gridstack@10.2.0/dist/gridstack-all.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
     <style>
-/* ═══════════════════════════════════════════════════════════════════════════
-   HYPER-MODERN OBSIDIAN — Design System v3.0
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-:root {
-    --bg-primary: #1a1d23;    /* Refined Anthracite */
-    --bg-secondary: #24292e;  /* Lighter Anthracite for Header */
-    --bg-tertiary: #2f363d;   /* Contrast for inputs/cards */
-    --bg-glass: rgba(36, 41, 46, 0.9);
-    --accent-cyan: #3d85c6;   /* Matte Blue/Cyan */
-    --accent-teal: #34857b;   /* Matte Teal/Green */
-    --accent-amber: #cca300;  /* Matte Amber/Gold */
-    --accent-red: #bb3333;    /* Matte Red */
-    --accent-purple: #8e7cc3; /* Matte Purple */
-    --text-primary: #e1e4e8;  /* Off-white High Contrast */
-    --text-secondary: #959da5; /* Subtle Gray */
-    --text-muted: #586069;
-    --border-default: #444d56;
-    --border-accent: #3d85c6;
-    --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4);
-    --shadow-glow: none;      /* Removed Glows */
-    --gap: 16px;
-    --radius: 8px;            /* More geometric */
-    --radius-sm: 4px;
-    --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
-}
-
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-body {
-    font-family: var(--font);
-    background: linear-gradient(180deg, #24292e 0%, #1a1d23 100%);
-    color: var(--text-primary);
-    min-height: 100vh;
-    overflow-x: hidden;
-    position: relative;
-}
-
-/* 📺 Very Subtle Scanline (Matte) */
-body::after {
-    content: " ";
-    display: block;
-    position: fixed;
-    top: 0; left: 0; bottom: 0; right: 0;
-    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.02) 50%);
-    z-index: 9999;
-    background-size: 100% 2px;
-    pointer-events: none;
-    opacity: 0.2;
-}
-
-/* ─── Header ──────────────────────────────────────────────────────────── */
-
-.dashboard-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 20px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border-default);
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    backdrop-filter: blur(12px);
-}
-.header-left { display: flex; align-items: center; gap: 12px; }
-.logo {
-    font-size: 17px;
-    font-weight: 700;
-    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-teal));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-}
-.header-center {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex: 1;
-    justify-content: center;
-}
-#dash-task {
-    font-size: 14px;
-    color: var(--text-secondary);
-    max-width: 400px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.checkpoint-badge {
-    font-size: 12px;
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--bg-tertiary);
-    color: var(--accent-purple);
-    border: 1px solid rgba(188, 140, 255, 0.3);
-}
-.header-right { display: flex; gap: 8px; }
-.header-right button {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    color: var(--text-secondary);
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    font-size: 15px;
-    transition: all 0.2s;
-}
-.header-right button:hover {
-    border-color: var(--accent-cyan);
-    color: var(--text-primary);
-}
-#conn-status { font-size: 13px; color: var(--text-secondary); }
-
-/* ─── Status Dots ─────────────────────────────────────────────────────── */
-
-.status-dot {
-    width: 8px; height: 8px;
-    border-radius: 50%;
-    display: inline-block;
-    margin-right: 4px;
-    transition: all 0.3s;
-}
-.status-dot.green { background: var(--accent-teal); box-shadow: 0 0 6px var(--accent-teal); }
-.status-dot.amber { background: var(--accent-amber); box-shadow: 0 0 6px var(--accent-amber); }
-.status-dot.red   { background: var(--accent-red); box-shadow: 0 0 6px var(--accent-red); }
-.status-dot.off   { background: var(--text-muted); }
-
-@keyframes pulse-glow {
-    0%, 100% { opacity: 0.8; }
-    50% { opacity: 1; }
-}
-.status-dot.green { animation: pulse-glow 3s ease-in-out infinite; }
-
-/* ─── Navigation ──────────────────────────────────────────────────────── */
-
-.main-nav {
-    display: flex;
-    gap: 4px;
-    padding: 8px 20px;
-    background: var(--bg-primary);
-    border-bottom: 1px solid var(--border-default);
-}
-.nav-btn {
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--text-secondary);
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    font-family: var(--font);
-    font-size: 13px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    transition: all 0.3s;
-    position: relative;
-}
-.nav-btn:hover {
-    color: var(--accent-cyan);
-    background: rgba(0, 242, 255, 0.05);
-}
-.nav-btn.active {
-    color: var(--text-primary);
-    background: var(--bg-tertiary);
-    border-top: 2px solid var(--accent-cyan);
-    box-shadow: inset 0 2px 4px rgba(0,0,0,0.2);
-}
-.nav-btn.active::after { display: none; }
-
-/* ─── Smart Grid Layout (v3.1) ────────────────────────────────────────── */
-
-.view-container { 
-    display: none; 
-    padding: var(--gap);
-    height: calc(100vh - 105px); 
-    overflow-y: auto; 
-}
-.view-container.active { display: block; }
-
-.dashboard-grid {
-    display: grid;
-    grid-template-columns: repeat(12, 1fr);
-    gap: var(--gap);
-    align-items: start;
-}
-
-.widget-card {
-    background: var(--bg-glass);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-card);
-    transition: all 0.3s ease;
-    animation: slide-up 0.4s ease-out;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    position: relative;
-    border-top: 1px solid rgba(255, 255, 255, 0.05); /* Inset Bevel */
-}
-.widget-card::before { display: none; }
-.widget-card:hover { 
-    border-color: var(--text-muted);
-}
-
-@keyframes slide-up {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-/* Spans for 12-column grid */
-.span-12 { grid-column: span 12; }
-.span-10 { grid-column: span 10; }
-.span-9 { grid-column: span 9; }
-.span-8 { grid-column: span 8; }
-.span-7 { grid-column: span 7; }
-.span-6 { grid-column: span 6; }
-.span-5 { grid-column: span 5; }
-.span-4 { grid-column: span 4; }
-.span-3 { grid-column: span 3; }
-.span-2 { grid-column: span 2; }
-
-.row-span-1 { grid-row: span 1; }
-.row-span-2 { grid-row: span 2; }
-.row-span-3 { grid-row: span 3; }
-
-.widget-col {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap);
-}
-
-/* 🧬 Modern Scouting Grid (Replaces Table) */
-.scouting-grid-container {
-    display: grid;
-    grid-template-columns: 60px 1fr 1fr 1fr;
-    gap: 10px;
-    width: 100%;
-}
-.scouting-header-cell {
-    padding-bottom: 10px;
-    border-bottom: 2px solid var(--border-default);
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    font-size: 10px;
-    font-weight: 700;
-}
-.scouting-tier-label {
-    grid-column: 1;
-    font-weight: 700;
-    color: var(--accent-teal);
-    font-size: 11px;
-    padding-top: 10px;
-    border-top: 1px solid rgba(255,255,255,0.05);
-    white-space: nowrap;
-}
-.scouting-data-cell {
-    padding-top: 10px;
-    border-top: 1px solid rgba(255,255,255,0.05);
-    min-width: 0; /* CRITICAL: Allows ellipsis to work in Grid */
-    overflow: hidden;
-}
-
-.widget-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 20px;
-    background: rgba(255, 255, 255, 0.03);
-    border-bottom: 1px solid var(--border-default);
-    user-select: none;
-    flex-shrink: 0;
-}
-.widget-header h3 {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-}
-.widget-content {
-    padding: 15px 20px;
-    flex: 1;
-}
-
-/* ─── Stat Values ─────────────────────────────────────────────────────── */
-
-.stat-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 4px;
-    border-bottom: 1px solid rgba(48, 54, 61, 0.3);
-}
-.stat-row:last-child { border-bottom: none; }
-.stat-label { font-size: 13px; color: var(--text-secondary); }
-.stat-value { font-size: 15px; font-weight: 600; font-family: var(--font-mono); }
-.stat-value.green { color: var(--accent-teal); }
-.stat-value.amber { color: var(--accent-amber); }
-.stat-value.red { color: var(--accent-red); }
-.stat-value.cyan { color: var(--accent-cyan); }
-.stat-value.purple { color: var(--accent-purple); }
-
-/* ─── Progress Bar ────────────────────────────────────────────────────── */
-
-.progress-bar {
-    height: 10px;
-    background: var(--bg-tertiary);
-    border-radius: 2px;
-    overflow: hidden;
-    margin-top: 8px;
-    border: 1px solid var(--border-default);
-}
-.progress-bar .fill {
-    height: 100%;
-    border-radius: 1px;
-    transition: width 0.5s ease;
-    background: var(--accent-cyan);
-    box-shadow: none;
-    position: relative;
-}
-.progress-bar .fill::after {
-    content: "";
-    position: absolute;
-    top: 0; left: 0; bottom: 0; right: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
-}
-@keyframes bar-shine {
-    from { transform: translateX(-100%); }
-    to { transform: translateX(100%); }
-}
-
-/* 🛡️ Sovereign Matrix v9.0 — Grid & Table Styles */
-.sovereign-matrix-wrapper {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius);
-    overflow: hidden;
-    margin-top: 15px;
-}
-
-.sovereign-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-    color: var(--text-primary);
-}
-
-.sovereign-table th {
-    background: rgba(255,255,255,0.02);
-    text-align: left;
-    padding: 12px;
-    font-size: 10px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    border-bottom: 1px solid var(--border-default);
-}
-
-.sovereign-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid rgba(255,255,255,0.03);
-    vertical-align: middle;
-}
-
-.sovereign-table tr:hover {
-    background: rgba(255,255,255,0.015);
-}
-
-/* Row-Status Indicators */
-.row-auto { border-left: 3px solid var(--accent-teal); }
-.row-manual { border-left: 3px solid var(--accent-amber); }
-.row-locked { border-left: 3px solid var(--accent-red); opacity: 0.7; }
-
-.op-checkbox {
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
-    accent-color: var(--accent-cyan);
-}
-
-.edit-note-input {
-    background: var(--bg-primary);
-    border: 1px solid var(--border-default);
-    color: var(--text-secondary);
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 11px;
-    width: 100%;
-}
-
-.edit-note-input:focus {
-    border-color: var(--accent-cyan);
-    outline: none;
-    color: var(--text-primary);
-}
-
-.risk-info-btn {
-    cursor: help;
-    opacity: 0.6;
-    margin-right: 5px;
-}
-
-.risk-info-btn:hover { opacity: 1; color: var(--accent-amber); }
-
-.save-btn-active {
-    background: var(--accent-teal) !important;
-    animation: pulse-glow 2s infinite;
-}
-
-/* ─── End Sovereign Matrix ─── */
-
-/* ─── Activity Chart ──────────────────────────────────────────────────── */
-
-.activity-chart {
-    display: flex;
-    align-items: flex-end;
-    gap: 3px;
-    height: 80px;
-    padding-top: 8px;
-}
-.activity-bar {
-    flex: 1;
-    background: linear-gradient(to top, var(--accent-cyan), var(--accent-teal));
-    border-radius: 2px 2px 0 0;
-    min-height: 2px;
-    transition: height 0.5s ease;
-    opacity: 0.7;
-}
-.activity-bar:hover { opacity: 1; }
-
-/* ─── Chat ────────────────────────────────────────────────────────────── */
-
-#chat-log {
-    height: 520px; /* Tall Chat for 4-column layout */
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px 0;
-    scrollbar-width: thin;
-    scrollbar-color: var(--bg-tertiary) transparent;
-}
-.chat-bubble {
-    max-width: 80%;
-    padding: 12px 16px;
-    border-radius: 12px;
-    font-size: 14px;
-    line-height: 1.5;
-    word-wrap: break-word;
-}
-.chat-bubble.user {
-    align-self: flex-end;
-    background: rgba(88, 166, 255, 0.15);
-    border: 1px solid var(--border-accent);
-    color: var(--text-primary);
-}
-.chat-bubble.assistant {
-    align-self: flex-start;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    color: var(--text-primary);
-}
-.chat-sender {
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-bottom: 4px;
-    font-weight: 600;
-    text-transform: uppercase;
-}
-.chat-input-row {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-}
-#chat-input {
-    flex: 1;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    color: var(--text-primary);
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    font-family: var(--font);
-    font-size: 14px;
-    outline: none;
-    transition: border-color 0.2s;
-}
-#chat-input:focus { border-color: var(--accent-cyan); }
-#chat-input::placeholder { color: var(--text-muted); }
-#chat-send, #mic-btn {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    color: var(--text-secondary);
-    padding: 8px 14px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    font-size: 15px;
-    transition: all 0.2s;
-}
-#chat-send:hover, #mic-btn:hover {
-    border-color: var(--accent-cyan);
-    color: var(--accent-cyan);
-}
-#mic-btn.recording {
-    border-color: var(--accent-red);
-    color: var(--accent-red);
-    background: rgba(187, 51, 51, 0.1);
-}
-
-/* ─── Orb ─────────────────────────────────────────────────────────────── */
-
-#orb-box {
-    width: 48px; height: 48px;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--accent-cyan) 0%, transparent 70%);
-    opacity: 0.3;
-    margin: 12px auto;
-    transition: all 0.5s;
-}
-#orb-box.listening {
-    opacity: 1;
-    background: radial-gradient(circle, var(--accent-teal) 0%, transparent 70%);
-}
-#orb-box.thinking {
-    opacity: 1;
-    background: radial-gradient(circle, var(--accent-purple) 0%, transparent 70%);
-}
-
-/* ─── Skills (Pills) ─────────────────────────────────────────────────── */
-
-.skills-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-.skill-pill {
-    font-size: 12px;
-    padding: 4px 10px;
-    border-radius: 12px;
-    background: rgba(61, 133, 198, 0.1) !important;
-    border: 1px solid var(--accent-cyan);
-    color: var(--accent-cyan);
-    white-space: nowrap;
-}
-
-/* ─── Quota Bars ──────────────────────────────────────────────────────── */
-
-.quota-grid { display: flex; flex-direction: column; gap: 8px; }
-.quota-item { display: flex; align-items: center; justify-content: space-between; width: 100%; transition: opacity 0.2s; }
-.quota-label { font-size: 12px; color: var(--text-secondary); text-align: left; }
-.quota-bars { display: flex; gap: 3px; }
-.quota-segment {
-    width: 20px; height: 10px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.05);
-    transition: all 0.3s;
-}
-.quota-segment.filled { 
-    background: var(--accent-teal); 
-    box-shadow: 0 0 8px var(--accent-teal);
-}
-.quota-segment.low { 
-    background: var(--accent-amber); 
-    box-shadow: 0 0 8px var(--accent-amber);
-}
-.quota-segment.empty { background: rgba(255, 255, 255, 0.03); }
-
-/* ─── Scouting Matrix ─────────────────────────────────────────────────── */
-
-.scouting-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-}
-.scouting-cell {
-    background: var(--bg-tertiary);
-    border-radius: var(--radius-sm);
-    padding: 8px;
-    font-size: 12px;
-}
-.scouting-cell .tier-label {
-    font-size: 11px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    margin-bottom: 4px;
-}
-.scouting-cell .model-name {
-    font-size: 13px;
-    color: var(--text-primary);
-    font-weight: 500;
-}
-.scouting-cell .model-price {
-    font-size: 11px;
-    color: var(--accent-teal);
-    font-family: var(--font-mono);
-}
-
-/* ─── Economy Controls ────────────────────────────────────────────────── */
-
-.economy-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.economy-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-.economy-input {
-    width: 90px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    color: var(--text-primary);
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
-    font-family: var(--font-mono);
-    font-size: 13px;
-    text-align: left;
-    outline: none;
-    transition: all 0.2s;
-}
-
-/* 🚫 Remove Spin Buttons */
-.economy-input::-webkit-outer-spin-button,
-.economy-input::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    appearance: none;
-    margin: 0;
-}
-.economy-input[type=number] {
-    -moz-appearance: textfield;
-    appearance: textfield;
-}
-
-.economy-input:focus { border-color: var(--accent-cyan); box-shadow: 0 0 5px rgba(0, 255, 255, 0.2); }
-.btn-primary {
-    background: rgba(88, 166, 255, 0.15);
-    border: 1px solid var(--accent-cyan);
-    color: var(--accent-cyan);
-    padding: 6px 14px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    font-family: var(--font);
-    font-size: 13px;
-    font-weight: 500;
-    transition: all 0.2s;
-}
-.btn-primary:hover { background: rgba(88, 166, 255, 0.25); }
-.toggle-switch {
-    position: relative;
-    width: 36px; height: 20px;
-    background: var(--bg-tertiary);
-    border-radius: 10px;
-    cursor: pointer;
-    border: 1px solid var(--border-default);
-    transition: all 0.3s;
-}
-.toggle-switch.active {
-    background: rgba(63, 185, 167, 0.3);
-    border-color: var(--accent-teal);
-}
-.toggle-switch::after {
-    content: '';
-    position: absolute;
-    width: 14px; height: 14px;
-    border-radius: 50%;
-    background: var(--text-secondary);
-    top: 2px; left: 2px;
-    transition: all 0.3s;
-}
-.toggle-switch.active::after {
-    left: 18px;
-    background: var(--accent-teal);
-}
-
-/* ─── Heartbeat Widget ────────────────────────────────────────────────── */
-
-.heartbeat-status {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-.heartbeat-circle {
-    width: 32px; height: 32px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 17px;
-    transition: all 0.3s;
-}
-.heartbeat-circle.healthy { background: rgba(63, 185, 167, 0.2); border: 2px solid var(--accent-teal); }
-.heartbeat-circle.degraded { background: rgba(210, 153, 34, 0.2); border: 2px solid var(--accent-amber); }
-.heartbeat-circle.critical { background: rgba(248, 81, 73, 0.2); border: 2px solid var(--accent-red); }
-.heartbeat-checks { font-size: 12px; }
-.heartbeat-check { padding: 2px 0; color: var(--text-secondary); }
-
-/* ─── Intelligence Hub ────────────────────────────────────────────────── */
-
-.intel-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-}
-.intel-table th {
-    text-align: left;
-    padding: 10px 12px;
-    color: var(--text-secondary);
-    border-bottom: 2px solid var(--border-default);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    font-size: 11px;
-    background: rgba(255, 255, 255, 0.02);
-}
-.intel-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-    color: var(--text-primary);
-    font-size: 13px;
-}
-.intel-table tr:hover td { background: var(--bg-tertiary); }
-.intel-link {
-    color: var(--accent-cyan);
-    text-decoration: none;
-    font-weight: 500;
-}
-.intel-link:hover { text-decoration: underline; }
-#intel-search {
-    width: 100%;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-default);
-    color: var(--text-primary);
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    font-family: var(--font);
-    font-size: 14px;
-    margin-bottom: 12px;
-}
-#intel-search:focus { outline: none; border-color: var(--accent-cyan); }
-
-/* ─── Scrollbar ───────────────────────────────────────────────────────── */
-
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--bg-tertiary); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
-
-/* ─── Push-To-Talk Button ─────────────────────────────────────────────── */
-.round-mic-btn {
-    width: 60px !important;
-    height: 60px !important;
-    border-radius: 50% !important;
-    /* 3D Spheric Gradient */
-    background: linear-gradient(145deg, var(--accent-cyan), #1b53a0) !important;
-    border: none !important;
-    color: #ffffff !important;
-    font-size: 28px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    cursor: pointer !important;
-    transition: all 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
-    
-    /* 3D Layering: Drop Shadow + Top Highlight + Bottom Shade */
-    box-shadow: 
-        0 8px 15px rgba(0, 0, 0, 0.5), 
-        inset 0 4px 6px rgba(255, 255, 255, 0.4), 
-        inset 0 -4px 6px rgba(0, 0, 0, 0.25) !important;
-    margin: 15px auto !important;
-    text-shadow: 0 2px 4px rgba(0,0,0,0.5) !important;
-}
-
-.round-mic-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 
-        0 12px 20px rgba(88, 166, 255, 0.3), 
-        inset 0 4px 6px rgba(255, 255, 255, 0.5), 
-        inset 0 -4px 6px rgba(0, 0, 0, 0.2) !important;
-    filter: brightness(1.15);
-}
-
-.round-mic-btn.recording {
-    /* Pressed inward state (Red Warning) */
-    background: linear-gradient(145deg, #d93838, #ff6b6b) !important;
-    color: white !important;
-    transform: translateY(4px) scale(0.96) !important;
-    /* Inset shadows reversed to simulate physical depth being pushed down */
-    box-shadow: 
-        0 2px 5px rgba(255, 123, 114, 0.8),
-        inset 0 6px 10px rgba(0, 0, 0, 0.5),
-        inset 0 -2px 4px rgba(255, 255, 255, 0.2) !important;
-    animation: pulse-red-3d 1.5s infinite;
-}
-
-@keyframes pulse-red-3d {
-    0% { box-shadow: 0 2px 5px rgba(255, 123, 114, 0.8), inset 0 6px 10px rgba(0, 0, 0, 0.5); }
-    50% { box-shadow: 0 2px 25px rgba(255, 123, 114, 1), inset 0 6px 10px rgba(0, 0, 0, 0.5); }
-    100% { box-shadow: 0 2px 5px rgba(255, 123, 114, 0.8), inset 0 6px 10px rgba(0, 0, 0, 0.5); }
-}
-/* 🧪 EXPERIMENTAL: Scouting Information Box (Reversible) */
-.scouting-info-toggle {
-    cursor: pointer;
-    font-size: 14px;
-    opacity: 0.6;
-    transition: opacity 0.2s;
-}
-.scouting-info-toggle:hover { opacity: 1; }
-.scouting-info-box {
-    display: none;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--accent-cyan);
-    padding: 12px;
-    border-radius: var(--radius-sm);
-    font-size: 11px;
-    margin-bottom: 12px;
-    line-height: 1.5;
-    color: var(--text-secondary);
-    border-left: 3px solid var(--accent-cyan);
-}
-.scouting-info-box.active { display: block; }
-
-        .perm-btn {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: var(--text-muted);
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 11px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --bg-glass: rgba(22, 27, 34, 0.95);
+            --accent-cyan: #58a6ff;
+            --accent-teal: #3fb9a7;
+            --accent-amber: #d29922;
+            --accent-red: #f85149;
+            --accent-purple: #bc8cff;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --text-muted: #484f58;
+            --border-default: #30363d;
+            --radius: 10px;
+            --font: 'Inter', -apple-system, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
         }
-        .perm-btn:hover {
-            background: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.2);
-            color: var(--text-primary);
-        }
-        .perm-btn.active {
-            background: var(--accent-teal);
-            border-color: var(--accent-teal);
-            color: var(--bg-primary);
-            box-shadow: 0 0 15px rgba(20, 241, 149, 0.3);
-        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: var(--font); background: var(--bg-primary); color: var(--text-primary); min-height: 100vh; overflow-x: hidden; }
+
+        /* ─── Header & Nav ────────────────────────────────────────────────── */
+        .main-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-default); z-index: 100; position: sticky; top: 0; backdrop-filter: blur(12px); }
+        .logo { font-size: 18px; font-weight: 700; color: var(--accent-cyan); letter-spacing: -0.5px; }
+        #dash-task { font-size: 14px; color: var(--text-secondary); margin-left: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+        .checkpoint-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--bg-tertiary); color: var(--accent-purple); border: 1px solid rgba(188, 140, 255, 0.3); }
+        
+        .main-nav { display: flex; gap: 4px; padding: 8px 20px; background: var(--bg-primary); border-bottom: 1px solid var(--border-default); }
+        .nav-btn { background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; transition: all 0.2s; font-weight: 500; }
+        .nav-btn:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+        .nav-btn.active { color: var(--accent-cyan); background: rgba(88, 166, 255, 0.1); border-color: rgba(88, 166, 255, 0.3); }
+
+        /* ─── Layout ──────────────────────────────────────────────────────── */
+        .view-container { display: none; padding: 20px; }
+        .view-container.active { display: block; animation: fade-in 0.3s ease; }
+        @keyframes fade-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .dashboard-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; }
+        .widget-col { display: flex; flex-direction: column; gap: 15px; }
+        
+        .widget-card { background: var(--bg-glass); border: 1px solid var(--border-default); border-radius: var(--radius); padding: 15px; position: relative; display: flex; flex-direction: column; transition: border-color 0.2s; overflow: hidden; }
+        .widget-card:hover { border-color: rgba(88, 166, 255, 0.3); }
+        .widget-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px; flex-shrink: 0; }
+        .widget-header h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text-secondary); }
+        
+        .info-btn { width: 32px; height: 32px; background: rgba(88, 166, 255, 0.15); color: var(--accent-cyan); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: help; position: relative; font-weight: 700; border: 1px solid rgba(88, 166, 255, 0.2); transition: all 0.2s; }
+        .info-btn:hover { background: rgba(88, 166, 255, 0.25); transform: scale(1.1); box-shadow: 0 0 15px rgba(88, 166, 255, 0.3); }
+        .info-btn::after { content: attr(data-tooltip); position: absolute; bottom: 130%; right: 0; width: 220px; padding: 12px; background: #0f172a; color: #e2e8f0; border-radius: 8px; font-size: 11px; visibility: hidden; opacity: 0; transition: 0.3s; z-index: 1000; border: 1px solid #334155; box-shadow: 0 10px 25px rgba(0,0,0,0.6); font-weight: normal; text-transform: none; letter-spacing: 0; pointer-events: none; line-height: 1.5; }
+        .info-btn:hover::after { visibility: visible; opacity: 1; }
+
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .status-dot.green { background: var(--accent-teal); box-shadow: 0 0 10px var(--accent-teal); }
+        .status-dot.amber { background: var(--accent-amber); box-shadow: 0 0 10px var(--accent-amber); }
+        .status-dot.red { background: var(--accent-red); box-shadow: 0 0 10px var(--accent-red); }
+
+        .stat-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 13px; }
+        .stat-label { color: var(--text-secondary); }
+        .stat-value { font-family: var(--font-mono); font-weight: 600; }
+        .stat-value.teal { color: var(--accent-teal); }
+        .stat-value.cyan { color: var(--accent-cyan); }
+        .stat-value.amber { color: var(--accent-amber); }
+        .stat-value.red { color: var(--accent-red); }
+
+        .progress-bg { height: 6px; background: var(--bg-tertiary); border-radius: 3px; overflow: hidden; margin-top: 4px; flex-shrink: 0; }
+        .progress-bar { height: 100%; transition: width 0.5s cubic-bezier(0.1, 0.7, 0.1, 1); }
+
+        /* ─── Activity Chart Upgrade ─────────────────────────────────────── */
+        .activity-container { position: relative; padding-bottom: 35px; margin-top: 15px; margin-left: 45px; margin-right: 15px; }
+        .activity-grid-line { position: absolute; left: 0; right: 0; height: 1px; background: rgba(255,255,255,0.1); pointer-events: none; }
+        .activity-bars { display: flex !important; flex-direction: row !important; align-items: flex-end !important; gap: 3px; height: 100px; width: 100%; position: relative; z-index: 2; border-bottom: 1px solid rgba(255,255,255,0.2); }
+        .activity-bar { flex: 1; min-height: 2px; border-radius: 2px 2px 0 0; cursor: help; background: linear-gradient(to top, var(--accent-cyan), var(--accent-teal)); opacity: 0.6; transition: all 0.2s; }
+        .activity-bar:hover { opacity: 1; transform: translateY(-2px); filter: brightness(1.2); }
+        .axis-label-x { position: absolute; font-size: 11px; color: rgba(255,255,255,0.9); font-family: var(--font-mono); text-transform: uppercase; font-weight: 600; z-index: 10; margin-top: 5px; transform: translateX(-50%); }
+        .axis-label-y { position: absolute; left: -45px; font-size: 10px; color: rgba(255,255,255,0.9); font-family: var(--font-mono); font-weight: 700; white-space: nowrap; z-index: 10; width: 35px; text-align: right; }
+        
+        .activity-legend { display: flex; justify-content: center; gap: 20px; margin-top: 35px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.05); }
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+        .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+        .legend-dot.blue { background: var(--accent-cyan); box-shadow: 0 0 8px rgba(88, 166, 255, 0.4); }
+        .legend-dot.green { background: var(--accent-teal); box-shadow: 0 0 8px rgba(63, 185, 167, 0.4); }
+        .heartbeat-status { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+        .heartbeat-circle { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 2px solid transparent; transition: 0.3s; }
+        .heartbeat-circle.healthy { background: rgba(63, 185, 167, 0.1); border-color: var(--accent-teal); }
+        .heartbeat-circle.degraded { background: rgba(210, 153, 34, 0.1); border-color: var(--accent-amber); }
+        .heartbeat-circle.critical { background: rgba(248, 81, 73, 0.1); border-color: var(--accent-red); }
+        .heartbeat-checks { font-size: 12px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px; }
+        .heartbeat-check { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+
+        /* ─── 3D PTT Button ───────────────────────────────────────────────── */
+        .round-mic-btn { width: 70px; height: 70px; border-radius: 50%; background: linear-gradient(145deg, var(--accent-cyan), #1b53a0); border: none; color: white; font-size: 28px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; box-shadow: 0 8px 15px rgba(0, 0, 0, 0.5), inset 0 4px 6px rgba(255, 255, 255, 0.3), inset 0 -4px 6px rgba(0, 0, 0, 0.2); margin: 20px auto; text-shadow: 0 2px 4px rgba(0,0,0,0.5); position: relative; }
+        .round-mic-btn:hover { transform: translateY(-3px); box-shadow: 0 12px 20px rgba(88, 166, 255, 0.3), inset 0 4px 6px rgba(255, 255, 255, 0.4); filter: brightness(1.1); }
+        .round-mic-btn.recording { background: linear-gradient(145deg, #d93838, #ff6b6b); transform: translateY(4px) scale(0.95); box-shadow: 0 2px 5px rgba(255, 123, 114, 0.6), inset 0 6px 10px rgba(0, 0, 0, 0.5); animation: pulse-red 1.5s infinite; }
+        @keyframes pulse-red { 0%, 100% { box-shadow: 0 0 10px rgba(248, 81, 73, 0.5), inset 0 6px 10px rgba(0, 0, 0, 0.5); } 50% { box-shadow: 0 0 25px rgba(248, 81, 73, 0.8), inset 0 6px 10px rgba(0, 0, 0, 0.5); } }
+
+        /* ─── Chat System ─────────────────────────────────────────────────── */
+        #chat-log { height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; scrollbar-width: thin; }
+        .chat-bubble { max-width: 85%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; position: relative; }
+        .chat-bubble.user { align-self: flex-end; background: rgba(88, 166, 255, 0.1); border: 1px solid rgba(88, 166, 255, 0.2); border-bottom-right-radius: 2px; }
+        .chat-bubble.assistant { align-self: flex-start; background: var(--bg-tertiary); border: 1px solid var(--border-default); border-bottom-left-radius: 2px; }
+        .chat-sender { font-size: 10px; color: var(--text-muted); margin-bottom: 5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+        .chat-input-container { display: flex; gap: 10px; padding-top: 15px; border-top: 1px solid var(--border-default); }
+        #chat-input { flex: 1; background: var(--bg-tertiary); border: 1px solid var(--border-default); color: white; padding: 10px 15px; border-radius: 6px; font-size: 14px; outline: none; }
+        #chat-input:focus { border-color: var(--accent-cyan); }
+        .send-btn { background: var(--accent-teal); color: white; border: none; padding: 0 20px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        .send-btn:hover { filter: brightness(1.1); }
+
+        /* ─── Quota & Scouting ────────────────────────────────────────────── */
+        .quota-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 15px; }
+        .quota-item { background: rgba(255,255,255,0.03); padding: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+        .quota-bars { display: flex; gap: 3px; }
+        .quota-segment { width: 12px; height: 8px; border-radius: 2px; background: var(--border-default); }
+        .quota-segment.filled { background: var(--accent-teal); }
+        .quota-segment.low { background: var(--accent-amber); }
+
+        /* ─── Intelligence & Docs ─────────────────────────────────────────── */
+        .intel-layout { display: grid; grid-template-columns: 300px 1fr; gap: 20px; height: calc(100vh - 180px); }
+        .intel-sidebar { background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: var(--radius); padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+        .intel-content-area { background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: var(--radius); padding: 40px; overflow-y: auto; line-height: 1.7; position: relative; }
+        .intel-content-area h1 { color: var(--accent-cyan); margin-bottom: 25px; padding-bottom: 12px; border-bottom: 1px solid var(--border-default); }
+
+        /* ─── Controls & Tables ───────────────────────────────────────────── */
+        .toggle-switch { width: 40px; height: 20px; background: var(--bg-tertiary); border-radius: 10px; position: relative; cursor: pointer; border: 1px solid var(--border-default); transition: 0.3s; }
+        .toggle-switch::after { content: ''; position: absolute; width: 14px; height: 14px; background: var(--text-muted); border-radius: 50%; top: 2px; left: 3px; transition: 0.3s; }
+        .toggle-switch.active { background: rgba(63, 185, 167, 0.2); border-color: var(--accent-teal); }
+        .toggle-switch.active::after { left: 21px; background: var(--accent-teal); }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-default); color: var(--text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+        td { padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.03); font-size: 13px; }
+        tr:hover td { background: rgba(255,255,255,0.02); }
+
+        .permission-zones-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; margin-top: 15px; }
+        .perm-btn { background: var(--bg-tertiary); border: 1px solid var(--border-default); color: var(--text-secondary); padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 11px; transition: 0.2s; }
+        .perm-btn.active { color: white; border-color: var(--accent-cyan); background: rgba(88, 166, 255, 0.2); }
     </style>
 </head>
 <body>
 
-<!-- ═══ HEADER ════════════════════════════════════════════════════════════ -->
-
-<header class="dashboard-header">
-    <div class="header-left">
+<header class="main-header">
+    <div style="display: flex; align-items: center;">
         <span class="logo">🪐 Gravity Claw</span>
-        <span class="status-dot off" id="conn-dot"></span>
-        <span id="conn-status">Verbinde...</span>
+        <span id="dash-task">Status: Bereit</span>
     </div>
-    <div class="header-center">
-        <span id="dash-task">Bereit</span>
-        <span id="dash-checkpoint" class="checkpoint-badge"></span>
-    </div>
-    <div class="header-right">
-        <span class="checkpoint-badge" id="last-update">Sync: —</span>
+    <div style="display: flex; gap: 15px; align-items: center;">
+        <span id="dash-checkpoint" class="checkpoint-badge">C-00-00</span>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="status-dot green" id="conn-dot"></span>
+            <span id="conn-status" style="font-size: 13px; color:var(--text-secondary)">Online</span>
+        </div>
+        <span class="checkpoint-badge" id="last-update" style="color:var(--text-muted)">Sync: —</span>
     </div>
 </header>
-
-<!-- ═══ NAVIGATION ════════════════════════════════════════════════════════ -->
 
 <nav class="main-nav">
     <button class="nav-btn active" data-view="view-dash-ops">🚀 Operations</button>
@@ -888,370 +172,325 @@ body::after {
     <button class="nav-btn" data-view="view-audits">📋 Audits</button>
 </nav>
 
-<!-- ═══ VIEW: OPERATIONS ══════════════════════════════════════════════════ -->
-
-<div class="view-container active" id="view-dash-ops">
+<!-- ═══ OPERATIONS VIEW (4-Column Layout) ═══ -->
+<main class="view-container active" id="view-dash-ops">
     <div class="dashboard-grid">
-
-        <!-- Column 1: Manager & Brain Stack -->
-        <div class="widget-col span-3 row-span-2">
+        
+        <!-- COL 1: Health & Stats -->
+        <div class="widget-col">
             <div class="widget-card" id="widget-manager">
                 <div class="widget-header">
-                    <h3>🏢 Manager <span class="status-dot green" id="memory-dot" style="margin-left:8px;"></span></h3>
-                    <span class="scouting-info-toggle" onclick="document.getElementById('memory-info-box').classList.toggle('active')">ℹ️</span>
+                    <h3>🛠️ Manager Dashboard</h3>
+                    <span class="info-btn" data-tooltip="Systemauslastung & Fortschritt. Hier siehst du Speicher, Lag und den aktuellen Schritt des Agenten.">i</span>
                 </div>
-                <div class="widget-content">
-                    <div id="memory-info-box" class="scouting-info-box">
-                        <strong>🧠 Node.js Heap (Sovereign)</strong><br>
-                        Dieser Wert zeigt den Speicherverbrauch der "Denkeinheit" (V8 Engine) im Vergleich zum absoluten Limit (4 GB) an. <br>
-                        - **RSS:** Gesamter vom Prozess belegter Arbeitsspeicher.<br>
-                        - **Heap:** Der Bereich, in dem Jolie aktiv Daten verarbeitet.<br>
-                        Solange der Wert unter 85% bleibt, arbeitet das System optimal.
-                    </div>
-                    <div class="stat-row">
-                        <span class="stat-label">Node.js Heap (Sovereign)</span>
-                        <span class="stat-value green" id="memory-val">—</span>
-                    </div>
-                    <div class="progress-bar">
-                        <div class="fill" id="memory-bar" style="width: 0%; background: var(--accent-teal);"></div>
-                    </div>
-                    <div style="margin-top: 12px;"></div>
-                    <div class="stat-row">
-                        <span class="stat-label">Loop Lag</span>
-                        <span class="stat-value cyan" id="lag-val">—</span>
-                    </div>
-                    <div class="stat-row">
-                        <span class="stat-label">Schritt</span>
-                        <span class="stat-value" id="step-val">— / —</span>
-                    </div>
-                    <div class="progress-bar"><div class="fill" id="step-bar" style="width: 0%"></div></div>
+                <div class="stat-row">
+                    <span class="stat-label"><span class="status-dot green" id="memory-dot"></span> Heap (used/max)</span>
+                    <span class="stat-value teal" id="memory-val">0 MB</span>
                 </div>
+                <div class="progress-bg"><div class="progress-bar" id="memory-bar" style="width: 0%; background: var(--accent-teal);"></div></div>
+                
+                <div class="stat-row" style="margin-top: 15px;">
+                    <span class="stat-label">Event-Loop Lag</span>
+                    <span class="stat-value cyan" id="lag-val">0ms</span>
+                </div>
+                
+                <div class="stat-row" style="margin-top: 15px;">
+                    <span class="stat-label">Agent-Fortschritt (Step)</span>
+                    <span class="stat-value" id="step-val">- / -</span>
+                </div>
+                <div class="progress-bg"><div class="progress-bar" id="step-bar" style="width: 0%; background: var(--accent-cyan);"></div></div>
             </div>
 
-            <!-- 🧠 V11.0: Memory Matrix Widget -->
+            <div class="widget-card" id="widget-activity">
+                <div class="widget-header">
+                    <h3>📊 Aktivität (24h)</h3>
+                    <span class="info-btn" data-tooltip="Systemaktivität der letzten 24 Stunden basierend auf Tool-Aufrufen und Interaktionen.">i</span>
+                </div>
+                <div style="margin-left: 45px; margin-right: 15px; position: relative; height: 120px; margin-top: 20px;">
+                    <!-- Das echte Koordinatensystem (100px hoch) -->
+                    <div id="activity-chart-wrapper" style="position: relative; height: 100px; border-bottom: 1px solid rgba(255,255,255,0.2);">
+                        <!-- Gitter & Y-Skala -->
+                        <div class="activity-grid-line" style="bottom: 0%; height: 1px; width: 100%; position: absolute; background: rgba(255,255,255,0.4);"></div>
+                        <div class="activity-grid-line" style="bottom: 50%; height: 1px; width: 100%; position: absolute; background: rgba(255,255,255,0.1);"></div>
+                        <div class="activity-grid-line" style="bottom: 100%; height: 1px; width: 100%; position: absolute; background: rgba(255,255,255,0.1);"></div>
+                        
+                        <div class="axis-label-y" style="bottom: 0%; transform: translateY(50%);">0%</div>
+                        <div class="axis-label-y" style="bottom: 50%; transform: translateY(50%);">50%</div>
+                        <div class="axis-label-y" style="bottom: 100%; transform: translateY(50%);">100%</div>
+                        
+                        <!-- Dynamische Balken (stehen direkt AUF der border-bottom) -->
+                        <div class="activity-bars" id="activity-chart" style="display: flex; align-items: flex-end; gap: 3px; height: 100%; position: relative; z-index: 2;"></div>
+                    </div>
+                    <!-- X-Achse (Zeit) -->
+                    <div id="activity-x-axis" style="position: relative; height: 20px;"></div>
+                </div>
+                <div class="activity-legend" style="margin-top: 30px;">
+                    <div class="legend-item">
+                        <div class="legend-dot blue"></div>
+                        <span>Basis / Analyse</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot green"></div>
+                        <span>Peak / Execution</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- COL 2: Brain-Status -->
+        <div class="widget-col">
             <div class="widget-card" id="widget-memory-v11">
                 <div class="widget-header">
-                    <h3>🧠 Gedächtnis-Status (A+)</h3>
+                    <h3>🧠 Gedächtnis-Status</h3>
+                    <span class="info-btn" data-tooltip="V11.2 Active Memory: Zeigt aktive Fakten und Informationen an, die eine Rücksprache erfordern.">i</span>
                 </div>
-                <div class="widget-content">
-                    <div class="stat-row">
-                        <span class="stat-label">Aktive Fakten</span>
-                        <span class="stat-value green" id="mem-v11-active">0</span>
-                    </div>
-                    <div class="stat-row">
-                        <span class="stat-label">Veraltet / Ersetzt</span>
-                        <span class="stat-value" id="mem-v11-obsolete" style="color:var(--text-muted)">0</span>
-                    </div>
-                    <div class="stat-row">
-                        <span class="stat-label">Offene Klärungen</span>
-                        <span class="stat-value amber" id="mem-v11-pending">0</span>
-                    </div>
-                    <div id="mem-v11-alert" style="display:none; margin-top:8px; font-size:11px; padding:6px; border-radius:4px; background:rgba(204, 163, 0, 0.1); border:1px solid var(--accent-amber); color:var(--accent-amber);">
-                        ⚠️ Jolie hat offene Rückfragen im Chat gestellt!
-                    </div>
+                <div id="mem-v11-sync" style="font-size: 11px; color: rgba(255,255,255,0.9); margin-top:-10px; margin-bottom:15px; text-align:right; font-family: var(--font-mono); font-weight: 600; text-transform: uppercase;">Sync: Warte auf Daten...</div>
+                <div class="stat-row">
+                    <span class="stat-label">Aktive Fakten</span>
+                    <span class="stat-value cyan" id="mem-v11-active">0</span>
                 </div>
+                <div class="stat-row">
+                    <span class="stat-label">Veraltet / Ersetzt</span>
+                    <span class="stat-value" id="mem-v11-obsolete">0</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Klärung nötig</span>
+                    <span class="stat-value amber" id="mem-v11-pending">0</span>
+                </div>
+                <div id="mem-v11-alert" style="display:none; color:var(--accent-amber); font-size:11px; margin-top:10px; padding:10px; background:rgba(210,153,34,0.1); border:1px solid var(--accent-amber); border-radius:4px;">
+                    ⚠️ Jolie hat Fragen zu neuen Fakten!
+                </div>
+            </div>
+
+            <div class="widget-card" id="widget-cron-tasks">
+                <div class="widget-header">
+                    <h3>⏰ Geplante Aufgaben</h3>
+                    <span class="info-btn" data-tooltip="Bevorstehende automatisierte Routinen wie Backups oder News-Aggregation.">i</span>
+                </div>
+                <div id="cron-list" style="font-size: 13px; color:var(--text-secondary);">Indiziere Cron-Tasks...</div>
             </div>
         </div>
 
-        <!-- Column 2: Tall Chat -->
-        <div class="widget-card span-3 row-span-2" id="widget-chat">
-            <div class="widget-header"><h3>💬 Live Chat</h3></div>
-            <div class="widget-content">
-                <div id="chat-log"></div>
-                <div class="chat-input-row">
-                    <input type="text" id="chat-input" placeholder="Nachricht an Jolie..." autocomplete="off">
-                    <button id="chat-send">📤</button>
-                </div>
+        <!-- COL 3: Chat (Full Height) -->
+        <div class="widget-card" id="widget-chat" style="grid-column: span 1; height: 100%;">
+            <div class="widget-header">
+                <h3>💬 Live Chat Log</h3>
+                <span class="info-btn" data-tooltip="Echtzeit-Kommunikation mit Jolie. Alle Ausgaben und Systemmeldungen fließen hier zusammen.">i</span>
+            </div>
+            <div id="chat-log"></div>
+            <div class="chat-input-container">
+                <input type="text" id="chat-input" placeholder="Nachricht an Jolie schreiben..." autocomplete="off">
+                <button class="send-btn" id="chat-send">📤</button>
             </div>
         </div>
 
-        <!-- Column 3: Tall Heartbeat -->
-        <div class="widget-card span-3 row-span-2" id="widget-heartbeat">
-            <div class="widget-header"><h3>🫀 Heartbeat</h3></div>
-            <div class="widget-content">
+        <!-- COL 4: Vitality & Interaction -->
+        <div class="widget-col">
+            <div class="widget-card" id="widget-heartbeat">
+                <div class="widget-header">
+                    <h3>💓 System Heartbeat</h3>
+                    <span class="info-btn" data-tooltip="Detaillierte Vitalwerte. Zeigt die Latenz zum Telegram-Server und den Status der Sub-Systeme.">i</span>
+                </div>
                 <div class="heartbeat-status">
                     <div class="heartbeat-circle healthy" id="heartbeat-status">💚</div>
                     <div>
-                        <div style="font-size: 14px; font-weight:600;" id="heartbeat-label">Gesund</div>
-                        <div style="font-size: 11px; color:var(--text-muted);" id="heartbeat-timestamp">—</div>
+                        <div style="font-size: 14px; font-weight:700;" id="heartbeat-label">Gesund</div>
+                        <div style="font-size: 11px; color:var(--text-muted);" id="heartbeat-timestamp">Warte auf Puls...</div>
                     </div>
-                </div>
-                <div class="heartbeat-checks" id="heartbeat-checks">—</div>
-            </div>
-        </div>
-
-        <!-- Column 4: Activity & Cron Stack -->
-        <div class="widget-card span-3 row-span-1" id="widget-activity">
-            <div class="widget-header"><h3>📈 Aktivität (24h)</h3></div>
-            <div class="widget-content">
-                <div class="activity-chart" id="activity-chart"></div>
-            </div>
-        </div>
-
-        <!-- Column 1 Bottom: Brain Output -->
-        <div class="widget-card span-3 row-span-1" id="widget-interaction">
-            <div class="widget-header"><h3>🧠 Brain Output</h3></div>
-            <div class="widget-content">
-                <div id="orb-box"></div>
-                <div class="stat-row">
-                    <span class="stat-label">Du</span>
-                    <span class="stat-value" id="user-display" style="font-size: 13px; font-weight:400; overflow:hidden; text-overflow:ellipsis;">—</span>
                 </div>
                 <div class="stat-row">
-                    <span class="stat-label">Jolie</span>
-                    <span class="stat-value cyan" id="ai-display" style="font-size: 13px; font-weight:400; overflow:hidden; text-overflow:ellipsis;">Bereit</span>
-                </div>
-                <div style="text-align: center; margin-top: 15px;">
-                    <button id="mic-btn" class="round-mic-btn" title="Gedrückt halten">🎙️</button>
-                    <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Gedrückt halten = Sprechen</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Column 4 Bottom: Cron Tasks -->
-        <div class="widget-card span-3 row-span-1" id="widget-cron">
-            <div class="widget-header"><h3>⏰ Geplante Aufgaben</h3></div>
-            <div class="widget-content">
-                <div id="cron-list" style="font-size: 13px; color:var(--text-secondary);">Warte auf Sync...</div>
-            </div>
-        </div>
-
-    </div>
-</div>
-
-<!-- ═══ VIEW: INFRASTRUCTURE ██████████████████████████████████████████████ -->
-
-<div class="view-container" id="view-dash-infra">
-    <div class="dashboard-grid">
-
-        <!-- Column 1: Economy -->
-        <div class="widget-card span-3 row-span-2" id="widget-economy">
-            <div class="widget-header"><h3>💰 Economy</h3></div>
-            <div class="widget-content">
-                <div class="stat-row">
-                    <span class="stat-label">Credits</span>
-                    <span class="stat-value cyan" id="credits-value">$—</span>
+                    <span class="stat-label">Websocket Lag:</span>
+                    <span class="stat-value" id="latency-val">~15ms</span>
                 </div>
                 <div class="stat-row">
-                    <span class="stat-label">Aktives Modell</span>
-                    <span class="stat-value" id="active-model-name" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">—</span>
+                    <span class="stat-label">Uptime:</span>
+                    <span class="stat-value" id="uptime-val">0s</span>
                 </div>
                 <div class="stat-row">
-                    <span class="stat-label">Preise (I/O) pro 1M</span>
-                    <span class="stat-value" style="font-size: 11px;">$<span id="active-in-price">0</span> / $<span id="active-out-price">0</span></span>
+                    <span class="stat-label">DB Node:</span>
+                    <span class="stat-value"><span class="status-dot green" id="db-dot"></span><span id="db-val">--</span></span>
                 </div>
-                <div class="economy-controls">
-                    <div class="economy-row">
-                        <span class="stat-label">Max Input</span>
-                        <input type="number" class="economy-input" id="max-input-price" step="0.01" value="0.30">
-                    </div>
-                    <div class="economy-row">
-                        <span class="stat-label">Max Output</span>
-                        <input type="number" class="economy-input" id="max-output-price" step="0.01" value="0.50">
-                    </div>
-                    <div class="economy-row">
-                        <span class="stat-label">Magic Mode</span>
-                        <div class="toggle-switch" id="magic-mode-toggle"></div>
-                    </div>
-                    <div class="economy-row">
-                        <span class="stat-label">Auto-Scouting</span>
-                        <div class="toggle-switch" id="auto-scouting-toggle"></div>
-                    </div>
-                    <button class="btn-primary" id="update-budget" style="width: 100%; margin-top: 5px;">💾 Budget speichern</button>
+                <div class="stat-row">
+                    <span class="stat-label">Integrity:</span>
+                    <span class="stat-value" id="integrity-status">--</span>
+                </div>
+                <div class="stat-row">
+                    <span class="stat-label">Guardian:</span>
+                    <span class="stat-value"><span id="guardian-val">--</span></span>
+                </div>
+                <div class="heartbeat-checks" id="heartbeat-checks">
+                    <div class="heartbeat-check">⚙️ Initialisiere Checks...</div>
                 </div>
             </div>
-        </div>
 
-        <!-- Column 2: Health & Quota (Stacked) -->
-        <div class="widget-col span-2 row-span-2">
-            <!-- Health -->
-            <div class="widget-card" id="widget-health" style="flex: 1;">
-                <div class="widget-header"><h3>🏥 Health</h3></div>
-                <div class="widget-content">
-                    <div class="stat-row">
-                        <span class="stat-label"><span class="status-dot off" id="latency-dot"></span> Latenz</span>
-                        <span class="stat-value" id="latency-val">—</span>
-                    </div>
-                    <div class="stat-row">
-                        <span class="stat-label">Uptime</span>
-                        <span class="stat-value green" id="uptime-val">—</span>
-                    </div>
-                    <div class="stat-row">
-                        <span class="stat-label"><span class="status-dot off" id="db-dot"></span> Datenbank</span>
-                        <span class="stat-value" id="db-val">—</span>
-                    </div>
+            <div class="widget-card" id="widget-interaction" style="flex:1; justify-content: center;">
+                <div class="widget-header">
+                    <h3>🎤 Brain Interaction</h3>
+                    <span class="info-btn" data-tooltip="Jolies akustisches Zentrum. Drücke den Button, um direkt mit ihr zu sprechen.">i</span>
                 </div>
-            </div>
-            <!-- Quota -->
-            <div class="widget-card" id="widget-quota" style="flex: 1;">
-                <div class="widget-header"><h3>🔋 Quota (IDE)</h3></div>
-                <div class="widget-content">
-                    <div id="quota-model-grid" class="quota-grid"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Column 3: Skills -->
-        <div class="widget-card span-2 row-span-2" id="widget-skills">
-            <div class="widget-header"><h3>🧬 Skills Engine</h3></div>
-                <div id="skills-list" class="skills-grid"></div>
-        </div>
-
-        <!-- Column 4: Scouting -->
-        <div class="widget-card span-5 row-span-2" id="widget-scouting">
-            <div class="widget-header">
-                <h3>📡 Scouting Intelligence</h3>
-                <span class="scouting-info-toggle" onclick="document.getElementById('scouting-info-box').classList.toggle('active')" title="Info einblenden">ℹ️</span>
-            </div>
-            <div class="widget-content">
-                <!-- 🧪 REVERSIBLE INFO BOX -->
-                <div id="scouting-info-box" class="scouting-info-box">
-                    <strong style="color:var(--text-primary); display:block; margin-bottom:4px;">📊 Status-Navigator:</strong>
-                    <div style="margin-bottom:8px;">
-                        • <span style="color:var(--accent-teal); font-weight:600;">Free</span> / <span style="color:var(--accent-cyan); font-weight:600;">Cheap</span>: Kosten-Kategorien.<br>
-                        • <span style="color:var(--accent-amber); font-weight:600;">Premium</span>: Modelle ab $0.05 / 1M Tokens.
-                    </div>
-                    <div style="border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;">
-                        • <strong>Budget Lock:</strong> Modell ist teurer als dein eingestelltes Limit.<br>
-                        • <strong>Technical Gap:</strong> Echter Provider-Ausfall auf OpenRouter.<br>
-                        • <span style="color:var(--accent-purple);">Hinweis:</span> Antigravitys (Google) Limits betreffen Jolies Scouting <u>nicht</u>.
-                    </div>
-                </div>
-                <div id="scouting-matrix-root">
-                    <div style="color: var(--text-muted); font-style: italic; padding: 20px;">Lade Marktdaten...</div>
+                <div id="orb-box" style="width:48px; height:48px; border-radius:50%; background:radial-gradient(circle, var(--accent-cyan) 0%, transparent 70%); opacity:0.3; margin: 0 auto;"></div>
+                <button class="round-mic-btn" id="mic-btn" title="Gedrückt halten zum Sprechen...">🎙️</button>
+                <div style="text-align:center; margin-top:10px;">
+                    <div id="user-display" style="font-size:11px; color:var(--text-muted); font-style:italic;">Du: —</div>
+                    <div id="ai-display" style="font-size:12px; color:var(--accent-cyan); font-weight:600; margin-top:4px;">Jolie: Bereit</div>
                 </div>
             </div>
         </div>
 
     </div>
-</div>
+</main>
 
-<!-- ═══ VIEW: INTELLIGENCE ════════════════════════════════════════════════ -->
+<!-- ═══ INFRASTRUCTURE VIEW ═══ -->
+<main class="view-container" id="view-dash-infra">
+    <div class="grid-stack" gs-column="12">
+        <div class="grid-stack-item" gs-w="3" gs-h="5" gs-x="0" gs-y="0">
+            <div class="grid-stack-item-content">
+                <div class="widget-header"><h3>💰 Economy & Budget</h3></div>
+                <div class="stat-row"><span class="stat-label">Credits</span> <span class="stat-value cyan" id="credits-value">$0.0000</span></div>
+                <div class="stat-row"><span class="stat-label">Aktives Modell</span> <span class="stat-value" id="active-model-name">—</span></div>
+                <div class="stat-row"><span class="stat-label">Input/Output Preis</span> <span class="stat-value" style="font-size:12px;">$<span id="active-in-price">0</span> / $<span id="active-out-price">0</span></span></div>
+                <div style="margin-top:15px; display:flex; flex-direction:column; gap:10px; border-top:1px solid rgba(255,255,255,0.05); padding-top:15px;">
+                    <div class="stat-row"><span>Max Input Price</span> <input type="number" id="max-input-price" step="0.01" class="economy-input" style="width:70px; background:var(--bg-tertiary); border:1px solid var(--border-default); color:white; padding:4px;"></div>
+                    <div class="stat-row"><span>Max Output Price</span> <input type="number" id="max-output-price" step="0.01" class="economy-input" style="width:70px; background:var(--bg-tertiary); border:1px solid var(--border-default); color:white; padding:4px;"></div>
+                    <div class="stat-row"><span>Magic Mode (Auto-Optimize)</span> <div class="toggle-switch" id="magic-mode-toggle"></div></div>
+                    <div class="stat-row"><span>Background Scouting</span> <div class="toggle-switch" id="auto-scouting-toggle"></div></div>
+                    <div class="stat-row"><span>Budget Lock</span> <div class="toggle-switch" id="btn-toggle-lock"></div></div>
+                    <button id="update-budget" class="send-btn" style="width:100%; padding:10px; margin-top:5px;">💾 Einstellungen anwenden</button>
+                </div>
+            </div>
+        </div>
+        <div class="grid-stack-item" gs-w="3" gs-h="5" gs-x="3" gs-y="0">
+            <div class="grid-stack-item-content">
+                <div class="widget-header"><h3>🧩 Geladene Skills</h3></div>
+                <div id="skills-list" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+            </div>
+        </div>
+        <div class="grid-stack-item" gs-w="6" gs-h="2" gs-x="6" gs-y="0">
+            <div class="grid-stack-item-content">
+                <div class="widget-header"><h3>🏢 Model Quota Status</h3></div>
+                <div id="quota-model-grid" class="quota-grid"></div>
+            </div>
+        </div>
+        <div class="grid-stack-item" gs-w="6" gs-h="3" gs-x="6" gs-y="2">
+            <div class="grid-stack-item-content" id="widget-scouting-matrix">
+                <div class="widget-header"><h3>📊 Scouting Intelligence Matrix</h3></div>
+                <div id="scouting-matrix-root">Warte auf Marktdaten...</div>
+            </div>
+        </div>
+    </div>
+</main>
 
-<div id="view-intel" class="view-container">
+<!-- ═══ INTELLIGENCE VIEW ═══ -->
+<main class="view-container" id="view-intel">
     <div class="intel-layout">
-        <!-- Sidebar: Navigation & Index -->
         <aside class="intel-sidebar">
-            <div class="intel-sidebar-header">
-                <input type="text" id="intel-search" placeholder="Codex durchsuchen..." class="search-input">
-            </div>
-            <div id="intel-nav-tree" class="intel-nav-tree">
-                <!-- Dynamic Navigation Categories -->
-                <div class="loading-spinner">Indiziere Gehirn...</div>
-            </div>
+            <h4 style="font-size:11px; text-transform:uppercase; color:var(--text-muted); letter-spacing:1.5px;">Knowledge Base</h4>
+            <input type="text" id="intel-search" placeholder="Durchsuche Codex..." style="background:var(--bg-tertiary); border:1px solid var(--border-default); border-radius:4px; padding:8px; color:white;">
+            <div class="intel-nav-tree" id="intel-nav-tree"></div>
         </aside>
-
-        <!-- Main: Viewer -->
-        <main class="intel-viewer">
-            <div id="intel-viewer-header" class="intel-viewer-header">
-                <div class="intel-breadcrumb" id="intel-breadcrumb">Project Codex &gt; Home</div>
-                <h2 id="intel-doc-title">Gravity Claw Intelligence Matrix</h2>
+        <section class="intel-content-area">
+            <div id="intel-breadcrumb" style="font-size:10px; color:var(--text-muted); margin-bottom:15px; text-transform:uppercase;">Project Documentation</div>
+            <h1 id="intel-doc-title">Intelligence Hub</h1>
+            <div id="intel-content">
+                <p style="color:var(--text-secondary);">Wähle ein Dokument, um den Intelligence-Status zu prüfen.</p>
             </div>
-            <div id="intel-content" class="intel-content-body markdown-body">
-                <!-- Markdown Render Area -->
-                <div class="welcome-screen">
-                    <div class="orb mini"></div>
-                    <h3>Willkommen im Codex</h3>
-                    <p>Wähle ein Dokument aus der Sidebar, um die kognitiven Baupläne von Jolie zu erkunden.</p>
-                </div>
-            </div>
-        </main>
+        </section>
     </div>
-</div>
+</main>
 
-<!-- ═══ VIEW: SECURITY ════════════════════════════════════════════════════ -->
-
-<div class="view-container" id="view-security">
-    <div class="dashboard-grid">
-        <!-- 🔐 Sovereign Unified Matrix (v9.0) -->
-        <div class="widget-card span-12" id="widget-sovereign-matrix">
-            <div class="widget-header">
-                <div>
-                    <h3>🛡️ Sovereign Unified Matrix (v9.0)</h3>
-                    <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Zentrale Verwaltung aller gelernten Berechtigungen und Risiko-Zonen (Sentinel Standard).</p>
-                </div>
-                <div style="display:flex; gap: 10px; align-items:center;">
-                    <input type="text" id="sovereign-search" placeholder="Suche..." 
-                           style="background:var(--bg-secondary); border:1px solid var(--border-default); color:var(--text-primary); padding:4px 10px; border-radius:4px; font-size:11px; width:180px;">
-                    <button id="btn-save-sovereign" class="btn-primary" style="display:none; padding: 6px 15px; font-size:12px;">💾 Änderungen speichern</button>
-                    <span class="checkpoint-badge" style="background:rgba(123, 97, 255, 0.1); color:#7B61FF; border:1px solid rgba(123, 97, 255, 0.2);">Sovereign Control</span>
+<!-- ═══ SECURITY VIEW ═══ -->
+<main class="view-container" id="view-security">
+    <div class="grid-stack" gs-column="12">
+        <div class="grid-stack-item" gs-w="12" gs-h="1" gs-x="0" gs-y="0">
+            <div class="grid-stack-item-content" style="border-left: 3px solid var(--accent-teal) !important;">
+                <div class="widget-header"><h3>🛡️ Unified Sovereign Matrix</h3></div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <p style="font-size:13px; color:var(--text-secondary);">Systemweite Berechtigungssteuerung und Risikomanagement.</p>
+                    <div style="text-align:right;">
+                        <span style="font-size:11px; color:var(--text-muted);">Guardian:</span> <span id="sec-guardian-status" class="stat-value green">Active</span><br>
+                        <span style="font-size:11px; color:var(--text-muted);">Heartbeat:</span> <span id="sec-heartbeat-status" class="stat-value">Gesund</span>
+                    </div>
                 </div>
             </div>
-            <div class="widget-content" style="padding:0;">
-                <div class="sovereign-matrix-wrapper">
-                    <table class="sovereign-table">
-                        <thead>
-                            <tr>
-                                <th style="width:100px;">Zuletzt</th>
-                                <th style="width:180px;">Entität</th>
-                                <th style="width:200px;">Tool / Operation</th>
-                                <th style="width:100px;">Risiko</th>
-                                <th style="text-align:center; width:60px;">R</th>
-                                <th style="text-align:center; width:60px;">W</th>
-                                <th style="text-align:center; width:60px;">D</th>
-                                <th style="text-align:center; width:100px;">Status (X/3)</th>
-                                <th>Notizen / Kontext</th>
-                                <th style="text-align:right; width:80px;">Aktion</th>
-                            </tr>
-                        </thead>
-                        <tbody id="sovereign-matrix-body">
-                            <!-- Injected by app_v2.js (renderSovereignMatrix) -->
-                            <tr>
-                                <td colspan="10" style="padding:40px; text-align:center; color:var(--text-muted);">
-                                    <div class="loading-spinner" style="margin-bottom:10px;"></div>
-                                    Synchronisiere gelernte Regeln...
-                                </td>
-                            </tr>
-                        </tbody>
+        </div>
+        <div class="grid-stack-item" gs-w="12" gs-h="3" gs-x="0" gs-y="1">
+            <div class="grid-stack-item-content">
+                <h4 style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:15px; letter-spacing:1px;">🛡️ Sicherheitszonen</h4>
+                <div class="permission-zones-grid" id="permission-zones-grid" style="overflow-y:auto;"></div>
+            </div>
+        </div>
+        <div class="grid-stack-item" gs-w="12" gs-h="4" gs-x="0" gs-y="4">
+            <div class="grid-stack-item-content">
+                <div class="widget-header">
+                    <h3>📜 Spezifische Tool-Berechtigungen</h3>
+                    <input type="text" id="sovereign-search" placeholder="Filtern..." style="background:var(--bg-tertiary); border:1px solid var(--border-default); border-radius:4px; padding:4px 10px; color:white; font-size:12px;">
+                </div>
+                <div style="flex:1; overflow-y:auto;">
+                    <table>
+                        <thead><tr><th>Zuletzt</th><th>Entität</th><th>Werkzeug</th><th>Sektor</th><th>R</th><th>W</th><th>D</th><th>Zähler</th><th>Notiz</th><th>Aktion</th></tr></thead>
+                        <tbody id="sovereign-matrix-body"></tbody>
+                    </table>
+                </div>
+                <div style="margin-top:20px; display:flex; justify-content:flex-end;">
+                    <button id="btn-save-sovereign" class="send-btn" style="display:none; padding:12px 30px; font-size:15px; box-shadow: 0 0 20px rgba(63, 185, 167, 0.3);">💾 Änderungen permanent speichern</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- ═══ AUDITS VIEW ═══ -->
+<main class="view-container" id="view-audits">
+    <div class="grid-stack" gs-column="12">
+        <div class="grid-stack-item" gs-w="12" gs-h="6" gs-x="0" gs-y="0">
+            <div class="grid-stack-item-content">
+                <div class="widget-header"><h3>📋 System Audits & Compliance</h3></div>
+                <div style="flex:1; overflow-y:auto;">
+                    <table>
+                        <thead><tr><th>Kategorie</th><th>Datei</th><th>Titel / Betreff</th><th>Aktion</th></tr></thead>
+                        <tbody id="audit-table-body"></tbody>
                     </table>
                 </div>
             </div>
         </div>
-
-        <!-- ⚙️ Global Zone Parameters -->
-        <div class="widget-card span-12" id="widget-zones-fallback" style="margin-top:20px; opacity:0.8;">
-             <div class="widget-header"><h3>⚙️ Globale Zonen-Parameter</h3></div>
-             <div class="widget-content">
-                <div id="permission-zones-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px;">
-                     <!-- Synchronized Zone Cards will be injected here -->
-                </div>
-             </div>
-        </div>
     </div>
-</div>
+</main>
 
-<!-- ═══ VIEW: AUDITS ══════════════════════════════════════════════════════ -->
+<script src="app_v2.js?v=11.5"></script>
+<script>
+    // Tab switching logic for restored Obsidian layout
+    const navBtns = document.querySelectorAll('.nav-btn');
+    const views = document.querySelectorAll('.view-container');
+    
+    function activateTab(vid) {
+        navBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === vid));
+        views.forEach(v => v.classList.toggle('active', v.id === vid));
+        localStorage.setItem('gravity_claw_active_tab', vid);
+        
+        // Lazy initialize GridStack after the view is display: block
+        if(typeof GridStack !== 'undefined') {
+            const gridEl = document.querySelector(`#${vid} .grid-stack`);
+            if (gridEl && !gridEl.gridstack) {
+                GridStack.init({
+                    column: 12,
+                    cellHeight: '100px',
+                    disableResize: true,
+                    disableDrag: true,
+                    margin: 15
+                }, gridEl);
+            }
+        }
+    }
 
-<div class="view-container" id="view-audits">
-    <div class="dashboard-grid">
-        <div class="widget-card span-12" id="widget-audit-hub">
-            <div class="widget-header"><h3>📋 Audit Logs</h3></div>
-            <div class="widget-content">
-                <table class="intel-table">
-                    <thead>
-                        <tr>
-                            <th>Kategorie</th>
-                            <th>Datei</th>
-                            <th>Titel</th>
-                            <th>Aktion</th>
-                        </tr>
-                    </thead>
-                    <tbody id="audit-table-body">
-                        <tr><td colspan="4" style="color:var(--text-muted);text-align:center;">Lade Audits...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
+    navBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            activateTab(btn.getAttribute('data-view'));
+        });
+    });
 
-<!-- ═══ SCRIPTS ═══════════════════════════════════════════════════════════ -->
-    <div id="v8-ref-sticker" style="position:fixed; bottom:5px; right:10px; font-size:9px; color:rgba(255,255,255,0.1); font-family:var(--font-mono); pointer-events:none; z-index:9999;">
-        GC_CORE_V9.0_STABLE
-    </div>
-    <!-- External Libraries -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="/socket.io/socket.io.js"></script>
-    <script src="app_v2.js?v=9.0" defer></script>
+    // Restore tab state
+    const savedTab = localStorage.getItem('gravity_claw_active_tab') || 'view-dash-ops';
+    activateTab(savedTab);
+</script>
 </body>
 </html>

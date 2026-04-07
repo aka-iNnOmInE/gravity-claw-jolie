@@ -29,6 +29,8 @@ export interface UserFact {
     vectorId?: string;
     category?: string;
     status: "ACTIVE" | "OBSOLETE" | "CLARIFY_PENDING";
+    sourceChatId?: string;
+    sourceTopicId?: string;
     createdAt: string;
     updatedAt: string;
 }
@@ -71,6 +73,8 @@ export class IdentityService {
                 vector_id TEXT,
                 category TEXT,
                 status TEXT DEFAULT 'ACTIVE',
+                source_chat_id TEXT,
+                source_topic_id TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );

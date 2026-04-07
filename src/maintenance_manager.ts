@@ -1,6 +1,6 @@
 import { TelegramClient, Api } from "telegram";
 import { Server } from "socket.io";
-import { emitDashUpdate } from "./dash-events.js";
+import { emitDashUpdate, dashEvents } from "./dash-events.js";
 import { modelsManager } from "./models_manager.js";
 import { getOpenRouterAnalytics } from "./tools/manage-models.js";
 import { config } from "./config.js";
@@ -12,6 +12,7 @@ import { getModelQuotas, AG_MODEL_REGISTRY } from "./usage_tracker.js";
 import { getAllTasks } from "./scheduler.js";
 import * as v8 from "v8";
 import { diagnostics } from "./diagnostics.js";
+import { HeartbeatEngine } from "./heartbeat_engine.js";
 import { canLog } from "./bot.js";
 import { globalUserSettings } from "./settings.js";
 import { modelScout } from "./model_scout.js";
@@ -56,6 +57,12 @@ export class MaintenanceManager {
         this.isStarted = true;
 
         console.log("  🛠️ [MAINTENANCE] Manager started.");
+
+        // 🛡️ Sync with global dashboard events to prevent data loss
+        dashEvents.on("dash_update", (data) => {
+            if (!this.lastDashData) this.lastDashData = {};
+            this.lastDashData = { ...this.lastDashData, ...data };
+        });
         
         // 🚀 Immediate Pulse for instant session sync
         this.fastUpdate().catch(err => console.error("❌ [MAINTENANCE] Initial pulse failed:", err));
@@ -177,6 +184,9 @@ export class MaintenanceManager {
             const cronTasks = getAllTasks().filter(t => t.is_active === 1);
             const memoryV11 = MemoryManager.getInstance().getStats();
             
+            const currentStep = this.lastDashData?.step || 0;
+            const currentMax = this.lastDashData?.max_steps || config.maxAgentIterations;
+
             const dashData: any = {
                 skills,
                 integrity,
@@ -191,13 +201,33 @@ export class MaintenanceManager {
                     usedMB: Math.round(memUsage.rss / 1024 / 1024),
                     limitMB: Math.round(heapStats.heap_size_limit / 1024 / 1024)
                 },
-                memoryV11,
+                step: currentStep,
+                max_steps: currentMax,
+                memoryV11: (() => {
+                    const stats = MemoryManager.getInstance().getStats();
+                    return {
+                        activeFacts: stats.activeFacts,
+                        obsoleteFacts: stats.obsoleteFacts,
+                        pendingClarify: stats.pendingClarify,
+                        lastUpdate: stats.lastUpdate
+                    };
+                })(),
                 cronTasks,
                 voipStatus,
                 dbStatus,
                 guardianStatus,
                 modelHistory: modelsManager.getModelHistory(),
                 scoutingMatrix: this.getScoutingMatrix(),
+                heartbeat: (() => {
+                    const snap = HeartbeatEngine.getInstance().getLastSnapshot();
+                    if (!snap) return undefined;
+                    return {
+                        timestamp: snap.timestamp,
+                        status: snap.overallStatus,
+                        checks: snap.checks,
+                        tickDurationMs: 0 // Snapshot-Fallback
+                    };
+                })(),
                 modelQuotas: (() => {
                     const quotas = getModelQuotas();
                     const merged: any = {};
@@ -244,9 +274,13 @@ export class MaintenanceManager {
                 // Broadcast via Event (Centralized)
                 emitDashUpdate(enrichedData);
 
+                // 24h Activity Sync
+                const activityData = activityManager.get24hActivity();
+
                 // Double-Dispatch via direct IO if available (Redundancy)
                 if (this.io) {
                     this.io.emit("dash_update", enrichedData);
+                    this.io.emit("activity_sync", { data: activityData });
                     this.io.emit("system_status", { 
                         telegramOnline: this.client && this.client.connected 
                     });

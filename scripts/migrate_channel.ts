@@ -18,7 +18,7 @@ import path from "path";
 const TARGET_CHAT_ID = "-1002420417981";
 const BATCH_SIZE = 30; // Smaller batches = better quality extraction
 const BATCH_DELAY_MS = 1500;
-const TEST_LIMIT = 3; // 🧪 [V11.2] Testlauf-Limit für Flash
+const TEST_LIMIT = 999999; // 🔓 [V11.2] FULL PASS ACTIVE
 
 
 // ─── EUC-Specific Fact Extraction Prompt ─────────────────────────────────────
@@ -65,16 +65,18 @@ async function main() {
     
     // Ensure user_facts table exists
     memDb.exec(`
-        CREATE TABLE IF NOT EXISTS user_facts (
-            id TEXT PRIMARY KEY,
-            user_name TEXT NOT NULL,
-            fact TEXT NOT NULL,
-            vector_id TEXT,
-            category TEXT,
-            status TEXT DEFAULT 'ACTIVE',
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        );
+            CREATE TABLE IF NOT EXISTS user_facts (
+                id TEXT PRIMARY KEY,
+                user_name TEXT NOT NULL,
+                fact TEXT NOT NULL,
+                vector_id TEXT,
+                category TEXT,
+                status TEXT DEFAULT 'ACTIVE',
+                source_chat_id TEXT,
+                source_topic_id TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
     `);
 
     // Get all topics for this chat
@@ -167,9 +169,9 @@ async function main() {
                     const category = fact.category || "sonstiges";
 
                     memDb.prepare(`
-                        INSERT INTO user_facts (id, user_name, fact, category, status, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, 'ACTIVE', datetime('now'), datetime('now'))
-                    `).run(factId, userName, factText, category);
+                        INSERT INTO user_facts (id, user_name, fact, category, status, source_chat_id, source_topic_id, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, datetime('now'), datetime('now'))
+                    `).run(factId, userName, factText, category, TARGET_CHAT_ID, topicId.toString());
 
                     // Vector store (non-blocking, continue on error)
                     try {

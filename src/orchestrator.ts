@@ -55,11 +55,13 @@ export async function processInteraction(params: InteractionParams): Promise<Age
     // 1. Handled Internal Commands
     if (normalizedText === "/status" || normalizedText === "status") {
         console.log(`📋 [ORCHESTRATOR] Status requested by ${userId}`);
+        emitDashUpdate({ task: "Generiere Statusbericht...", step: 0, max_steps: config.maxAgentIterations });
         const report = await getSystemStatusReport(settings.ttsEnabled);
         console.log(`✅ [ORCHESTRATOR] Status report generated (${report.text.length} chars)`);
         response = { text: report.text, speech: report.speech, modelId: "internal/status" };
     } else if (normalizedText === "/help" || normalizedText === "help") {
         console.log(`❓ [ORCHESTRATOR] Help requested by ${userId}`);
+        emitDashUpdate({ task: "Lade Hilfe...", step: 0, max_steps: config.maxAgentIterations });
         const help = getSystemHelpText();
         response = { text: help.text, speech: help.speech, modelId: "internal/help" };
     } else {

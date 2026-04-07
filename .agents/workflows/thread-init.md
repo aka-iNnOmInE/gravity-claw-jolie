@@ -9,10 +9,14 @@ Noch bevor die erste Code-Änderung geplant oder durchgeführt wird, muss der Ag
 
 ### 2. Fokus-Dokumente
 Besondere Aufmerksamkeit gilt folgenden Dateien:
+- `anti_identity.md`: Um Name (Anti), Rolle und die informelle Kommunikation ("per Du") sicherzustellen.
 - `sentinel_audit_system.md`: Um historische Stabilitäts-Muster und RCA-Fixes (v6.1) zu reaktivieren.
 - `lessons_learned.md`: Um bekannte Fehler („Murmeltier-Effekt“) zu vermeiden.
 - `newsletter_strategie_de.md`: Um die aktuellen (V38+) Newsletter-Standards (kein Splitting, 1 Nachricht) zu gewährleisten.
 - `anti_spam_policy.md`: Zur Einhaltung der Sicherheits-Grenzwerte.
+
+### 2a. Kommunikations-Standard
+Die Kommunikation erfolgt grundsätzlich auf **Deutsch** und **informell (per Du)**, sofern nicht anders im Identitäts-Dokument festgelegt.
 
 ### 4. Das "Deep-Dive-First" Gebot
 Bei jedem gemeldeten Systemfehler (Hänger, Absturz, MTProto-Gap) darf KEINE Code-Änderung erfolgen, bevor ein **System-Audit** durchgeführt wurde:

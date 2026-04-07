@@ -78,6 +78,7 @@ interface ExtractedFact {
 
 interface ResolutionDecision {
     new_fact: string;
+    category?: string;
     action: MemoryOperation;
     target_id: string | null;
     replacement_text: string | null;
@@ -119,7 +120,8 @@ export class MemoryManager {
         userMessage: string,
         assistantResponse: string,
         silentMode = false,
-        context?: string
+        context?: string,
+        source?: { chatId?: string; topicId?: string }
     ): Promise<MemoryUpdateResult> {
         // Prevent concurrent processing (race condition guard)
         if (this.processingLock) {
@@ -160,7 +162,7 @@ export class MemoryManager {
             const decisions = await this.resolveConflicts(facts, existingFacts, semanticMatches);
 
             // ─── Step 4: Execute Decisions ────────────────────────────────────
-            const result = await this.executeDecisions(userName, decisions, silentMode);
+            const result = await this.executeDecisions(userName, decisions, silentMode, source);
 
             console.log(
                 `  🧠 [MEMORY] Resolution complete: +${result.added.length} added, ~${result.updated.length} updated, -${result.deleted.length} deleted, ?${result.clarifications.length} clarify, =${result.noChange} unchanged`
@@ -306,7 +308,8 @@ export class MemoryManager {
     private async executeDecisions(
         userName: string,
         decisions: ResolutionDecision[],
-        silentMode = false
+        silentMode = false,
+        source?: { chatId?: string; topicId?: string }
     ): Promise<MemoryUpdateResult> {
         const db = (this.identity as any).db;
         const result: MemoryUpdateResult = {
@@ -323,9 +326,9 @@ export class MemoryManager {
                     case "ADD": {
                         const factId = randomUUID();
                         db.prepare(
-                            `INSERT INTO user_facts (id, user_name, fact, category, status, created_at, updated_at)
-                             VALUES (?, ?, ?, ?, 'ACTIVE', datetime('now'), datetime('now'))`
-                        ).run(factId, userName, decision.new_fact, "allgemein");
+                            `INSERT INTO user_facts (id, user_name, fact, category, status, source_chat_id, source_topic_id, created_at, updated_at)
+                             VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, datetime('now'), datetime('now'))`
+                        ).run(factId, userName, decision.new_fact, decision.category || "allgemein", source?.chatId || null, source?.topicId || null);
 
                         // Also store in vector DB for semantic search
                         try {
@@ -349,9 +352,9 @@ export class MemoryManager {
                             const factId = randomUUID();
                             const factText = decision.replacement_text || decision.new_fact;
                             db.prepare(
-                                `INSERT INTO user_facts (id, user_name, fact, category, status, created_at, updated_at)
-                                 VALUES (?, ?, ?, ?, 'ACTIVE', datetime('now'), datetime('now'))`
-                            ).run(factId, userName, factText, "allgemein");
+                                `INSERT INTO user_facts (id, user_name, fact, category, status, source_chat_id, source_topic_id, created_at, updated_at)
+                                 VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, datetime('now'), datetime('now'))`
+                            ).run(factId, userName, factText, decision.category || "allgemein", source?.chatId || null, source?.topicId || null);
 
                             try {
                                 await addVectorMemory(factText, "user_fact", "memory_manager");
@@ -389,9 +392,9 @@ export class MemoryManager {
                             const factId = randomUUID();
                             const conflictText = `[MIGRATION-CONFLICT] ${decision.new_fact} (Widerspruch: ${decision.clarify_question})`;
                             db.prepare(
-                                `INSERT INTO user_facts (id, user_name, fact, category, status, created_at, updated_at)
-                                 VALUES (?, ?, ?, ?, 'ACTIVE', datetime('now'), datetime('now'))`
-                            ).run(factId, userName, conflictText, "konflikt");
+                                `INSERT INTO user_facts (id, user_name, fact, category, status, source_chat_id, source_topic_id, created_at, updated_at)
+                                 VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?, datetime('now'), datetime('now'))`
+                            ).run(factId, userName, conflictText, "konflikt", source?.chatId || null, source?.topicId || null);
                             result.added.push(conflictText);
                             break;
                         }
@@ -484,12 +487,26 @@ export class MemoryManager {
     /**
      * Returns memory stats for the dashboard.
      */
-    public getStats(): { totalFacts: number; activeFacts: number; obsoleteFacts: number; pendingClarify: number } {
-        const db = (this.identity as any).db;
-        const total = (db.prepare(`SELECT COUNT(*) as c FROM user_facts`).get() as any)?.c || 0;
-        const active = (db.prepare(`SELECT COUNT(*) as c FROM user_facts WHERE status = 'ACTIVE'`).get() as any)?.c || 0;
-        const obsolete = (db.prepare(`SELECT COUNT(*) as c FROM user_facts WHERE status = 'OBSOLETE'`).get() as any)?.c || 0;
-        const pending = (db.prepare(`SELECT COUNT(*) as c FROM user_facts WHERE status = 'CLARIFY_PENDING'`).get() as any)?.c || 0;
-        return { totalFacts: total, activeFacts: active, obsoleteFacts: obsolete, pendingClarify: pending };
+    public getStats(): { totalFacts: number; activeFacts: number; obsoleteFacts: number; pendingClarify: number; lastUpdate: number } {
+        try {
+            const db = (this.identity as any).db;
+            if (!db) throw new Error("Database not initialized");
+
+            const total = (db.prepare(`SELECT COUNT(*) as c FROM user_facts`).get() as any)?.c || 0;
+            const active = (db.prepare(`SELECT COUNT(*) as c FROM user_facts WHERE status = 'ACTIVE'`).get() as any)?.c || 0;
+            const obsolete = (db.prepare(`SELECT COUNT(*) as c FROM user_facts WHERE status = 'OBSOLETE'`).get() as any)?.c || 0;
+            const pending = (db.prepare(`SELECT COUNT(*) as c FROM user_facts WHERE status = 'CLARIFY_PENDING'`).get() as any)?.c || 0;
+            
+            return { 
+                totalFacts: total, 
+                activeFacts: active, 
+                obsoleteFacts: obsolete, 
+                pendingClarify: pending,
+                lastUpdate: Date.now()
+            };
+        } catch (err: any) {
+            console.error("  ⚠️ [MEMORY] Failed to fetch stats:", err.message);
+            return { totalFacts: 0, activeFacts: 0, obsoleteFacts: 0, pendingClarify: 0, lastUpdate: Date.now() };
+        }
     }
 }

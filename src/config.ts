@@ -1,4 +1,5 @@
 import "dotenv/config";
+import path from "path";
 
 // ─── Validate & Export Config ───────────────────────────────────────────────
 
@@ -62,6 +63,10 @@ export const config = {
 
     /** TTS enabled by default? */
     ttsEnabledDefault: process.env.TTS_ENABLED_DEFAULT === "true",
+
+    /** NEW: Antigravity Bridge paths */
+    bridgeRequestPath: path.join(process.cwd(), "save", "audit", "bridge_request.json"),
+    bridgeResponsePath: path.join(process.cwd(), "save", "audit", "bridge_response.json"),
 };
 
 // ─── Startup Diagnostics ───────────────────────────────────────────────────

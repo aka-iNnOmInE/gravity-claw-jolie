@@ -152,8 +152,9 @@ socket.on("dash_update", (data) => {
     // ─── Manager Dashboard ───────────────────────────────────────────────
     if (data.memory !== undefined) {
         const mem = data.memory;
-        const pct = typeof mem === "object" ? Math.round(mem.pct * 10) / 10 : Math.round(mem * 10) / 10;
-        const usedMB = typeof mem === "object" ? mem.usedMB : 0;
+        const usedMB = typeof mem === "object" ? mem.usedMB : (typeof mem === "number" ? mem : 0);
+        // 🧠 Normierung auf 4096 MB (4 GB)
+        const pct = Math.min(100, Math.round((usedMB / 4096) * 1000) / 10);
         
         const el = document.getElementById("memory-val");
         const bar = document.getElementById("memory-bar");
@@ -193,13 +194,18 @@ socket.on("dash_update", (data) => {
     }
     if (data.step !== undefined || data.max_steps !== undefined) {
         const step = data.step || 0;
-        const max = data.max_steps || 100;
-        setText("step-val", step + " / " + max);
+        const max = data.max_steps || 10;
+        
+        const el = document.getElementById("step-val");
+        if (el) {
+            el.textContent = max > 0 ? `${step} / ${max}` : "- / -";
+        }
+
         const bar = document.getElementById("step-bar");
         if (bar) {
-            const pct = Math.min(100, (step / max) * 100);
+            const pct = max > 0 ? Math.min(100, (step / max) * 100) : 0;
             bar.style.width = pct + "%";
-            bar.style.background = pct > 80 ? "var(--accent-red)" : pct > 50 ? "var(--accent-amber)" : "var(--accent-teal)";
+            bar.style.background = pct >= 100 ? "var(--accent-teal)" : "var(--accent-cyan)";
         }
     }
 
@@ -243,6 +249,37 @@ socket.on("dash_update", (data) => {
         }
         // Also update Security view
         setText("sec-guardian-status", data.guardianStatus);
+    }
+
+    // 🧠 V11.2 Active Memory Update
+    if (data.memoryV11) {
+        const m = data.memoryV11;
+        const activeEl = document.getElementById("mem-v11-active");
+        const obsoleteEl = document.getElementById("mem-v11-obsolete");
+        const pendingEl = document.getElementById("mem-v11-pending");
+        const syncEl = document.getElementById("mem-v11-sync");
+
+        if (activeEl) {
+            const oldVal = activeEl.textContent;
+            activeEl.textContent = m.activeFacts || 0;
+            if (oldVal !== activeEl.textContent) {
+                activeEl.style.transition = "0.3s";
+                activeEl.style.textShadow = "0 0 10px var(--accent-cyan)";
+                setTimeout(() => activeEl.style.textShadow = "", 500);
+            }
+        }
+        if (obsoleteEl) obsoleteEl.textContent = m.obsoleteFacts || 0;
+        if (pendingEl) pendingEl.textContent = m.pendingClarify || 0;
+        
+        if (syncEl && m.lastUpdate) {
+            const date = new Date(m.lastUpdate);
+            syncEl.textContent = `Sync: ${date.toLocaleTimeString("de-DE")}`;
+        }
+
+        const alertBox = document.getElementById("mem-v11-alert");
+        if (alertBox) {
+            alertBox.style.display = (m.pendingClarify > 0) ? "block" : "none";
+        }
     }
 
     // ─── Economy ─────────────────────────────────────────────────────────
@@ -344,6 +381,52 @@ socket.on("scouting_sync", (ratings) => {
     if (!ratings) return;
     window._scoutingRatings = ratings;
     renderScoutingMatrix(ratings);
+});
+
+socket.on("activity_sync", (msg) => {
+    const data = msg.data || [];
+    const container = document.getElementById("activity-chart");
+    const xAxis = document.getElementById("activity-x-axis");
+    if (!container) return;
+
+    if (data.length === 0) {
+        container.innerHTML = '<span style="color:var(--text-muted); font-size:11px;">Keine Daten</span>';
+        if (xAxis) xAxis.innerHTML = "";
+        return;
+    }
+
+    const maxScore = Math.max(...data.map(d => d.score), 10);
+    container.innerHTML = data.map(d => {
+        // 🏁 [FIX] Echte 0-Stellung auf der X-Achse
+        const heightPct = (d.score / maxScore) * 100;
+        let color = 'rgba(255,255,255,0.05)';
+        if (d.score > 0) {
+            color = d.score > (maxScore * 0.7) ? 'var(--accent-teal)' : 'var(--accent-cyan)';
+        }
+        
+        return `<div class="activity-bar" 
+                     style="height:${heightPct}%; background:${color};"
+                     title="Zeit: ${d.hour}h | Score: ${d.score}">
+                </div>`;
+    }).join("");
+
+    // 🕒 Render X-Axis Labels
+    if (xAxis) {
+        xAxis.innerHTML = "";
+        const labelsToShow = [0, 6, 12, 18, 23];
+        labelsToShow.forEach(hour => {
+            const idx = data.findIndex(d => parseInt(d.hour) === hour);
+            if (idx !== -1) {
+                const leftPct = (idx / (data.length - 1)) * 100;
+                const label = document.createElement("div");
+                label.className = "axis-label-x";
+                label.style.left = `${leftPct}%`;
+                label.style.transform = "translateX(-50%)";
+                label.textContent = hour.toString().padStart(2, '0');
+                xAxis.appendChild(label);
+            }
+        });
+    }
 });
 
 function renderScoutingMatrix(matrix) {
@@ -818,14 +901,19 @@ function renderHeartbeat(hb) {
         label.textContent = labels[hb.status] || hb.status;
     }
     if (timestamp) {
-        const ago = Math.round((Date.now() - hb.timestamp) / 1000);
-        timestamp.textContent = `Letzter Check: vor ${ago}s (${hb.tickDurationMs}ms)`;
+        const ago = Math.max(0, Math.round((Date.now() - hb.timestamp) / 1000));
+        const durationInfo = hb.tickDurationMs > 0 ? ` (${hb.tickDurationMs}ms)` : "";
+        timestamp.textContent = `Vor ${ago}s geprüft${durationInfo}`;
     }
     if (checks && hb.checks) {
         const statusIcons = { ok: "✅", warning: "⚠️", critical: "🔴" };
-        checks.innerHTML = hb.checks.map(c =>
-            `<div class="heartbeat-check">${statusIcons[c.status] || "❓"} ${c.name}: ${c.message}</div>`
+        const checksHtml = hb.checks.map(c =>
+            `<div class="heartbeat-check">${statusIcons[c.status] || "❓"} ${c.name.split('_').join(' ').toUpperCase()}: ${c.message}</div>`
         ).join("");
+        
+        if (checksHtml) {
+            checks.innerHTML = checksHtml;
+        }
     }
 
     // Update Security view

@@ -72,7 +72,8 @@ async function runMigration() {
                         transcript, 
                         "Informationen aus dem Archiv wurden verarbeitet.", 
                         true, // silentMode = true
-                        context
+                        context,
+                        { chatId: chatId.toString(), topicId: topicId.toString() }
                     );
 
                     // 🛡️ [V11.2] Audit & State Update
