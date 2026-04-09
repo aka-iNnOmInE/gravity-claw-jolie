@@ -376,23 +376,26 @@ export class HeartbeatEngine {
         console.log(`  ❇️ [HEARTBEAT] Starte Guardian-Revival (Alter: ${ageMins} Min.)...`);
 
         try {
-            // 🛡️ [V7.8] Singleton: Check if a Guardian is already running
-            const isRunning = await this.isGuardianRunning();
-            if (isRunning) {
-                console.log(`  🛡️ [HEARTBEAT] Revival abgebrochen: Ein Guardian-Prozess wurde bereits gefunden.`);
-                return;
-            }
+            // 🛡️ [V8.3] Anti-Zombie Protocol: Force-Kill stalled Guardians
+            console.log(`  🛡️ [HEARTBEAT] Bereinige hängengebliebene Guardian-Prozesse...`);
+            const killCmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+            
+            await new Promise<void>((resolve) => {
+                const killer = spawn("powershell", ["-Command", killCmd]);
+                killer.on('close', () => resolve());
+                killer.on('error', () => resolve());
+            });
 
-            // Benachrichtigung an Telegram (Bevor wir starten)
+            // Benachrichtigung an Telegram
             if (this.client && this.primaryUserId) {
-                const msg = `❇️ **[SYSTEM] Recovery-Aktion**\nDer Guardian reagiert seit ${ageMins} Min. nicht. Jolie startet den Wächter jetzt autonom neu...`;
+                const msg = `❇️ **[SYSTEM] Recovery-Aktion (V8.3)**\nDer Guardian reagiert seit ${ageMins} Min. nicht. Stale-Prozesse bereinigt, Neustart erfolgt autonom...`;
                 await this.client.sendMessage(this.primaryUserId, { message: msg });
             }
 
             // PowerShell Script im Hintergrund starten (Detached)
             const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", scriptPath], {
                 detached: true,
-                stdio: ["ignore", "pipe", "pipe"], // Capture output
+                stdio: ["ignore", "pipe", "pipe"],
                 windowsHide: true,
                 cwd: process.cwd()
             });
@@ -424,17 +427,12 @@ export class HeartbeatEngine {
      */
     private async isGuardianRunning(): Promise<boolean> {
         return new Promise((resolve) => {
-            // Wir suchen nach powershell-Prozessen, die 'guardian.ps1' im Aufruf haben.
-            // Auf Windows nutzen wir wmic oder Get-CimInstance via powershell.
             const cmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' }";
             const child = spawn("powershell", ["-Command", cmd]);
             
             let stdout = "";
             child.stdout.on("data", (data: any) => stdout += data.toString());
-            child.on("close", () => {
-                const isRunning = stdout.trim().length > 0;
-                resolve(isRunning);
-            });
+            child.on("close", () => resolve(stdout.trim().length > 0));
             child.on("error", () => resolve(false));
         });
     }

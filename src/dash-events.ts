@@ -34,6 +34,12 @@ export interface DashUpdateData {
         checks: { name: string; status: string; message: string }[];
         tickDurationMs: number;
     };
+    sessionUsage?: {
+        input_tokens: number;
+        output_tokens: number;
+        cost_usd: number;
+        usecase: string;
+    };
 }
 
 class DashboardEmitter extends EventEmitter {}

@@ -17,6 +17,7 @@ import { getOpenRouterAnalytics } from "./tools/manage-models.js";
 import { activityManager } from "./activity_manager.js";
 import { IntelligenceManager } from "./intelligence_manager.js";
 import { PermissionManager } from "./permission_manager.js";
+import { syncSessionUsage, setQuotaTimer, resetQuotaUsage } from "./token_tracker.js";
 
 // Helper to load scouting ratings for dashboard
 function loadScoutingRatings(): any {
@@ -174,6 +175,19 @@ export function startWebServer(client: TelegramClient) {
         }).catch(err => {
             console.error("❌ [WEB] Failed to sync Intelligence Hub:", err);
         });
+        
+        // 💰 Token Usage Sync & Handlers
+        socket.on("set_quota_timer", (data: { group: string, duration: string }) => {
+            console.log(`📡 [WEB] Setting ${data.group} timer to ${data.duration}`);
+            setQuotaTimer(data.group, data.duration);
+        });
+
+        socket.on("reset_quota_usage", (data: { group: string }) => {
+            console.log(`📡 [WEB] Resetting usage for group: ${data.group}`);
+            resetQuotaUsage(data.group);
+        });
+
+        syncSessionUsage();
         
         socket.on("request_intel", () => {
             console.log(`📥 [WEB] Client ${socket.id} requested manual intel sync.`);

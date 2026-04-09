@@ -14,9 +14,10 @@ import Database from "better-sqlite3";
 import path from "path";
 
 // ─── Configuration ───────────────────────────────────────────────────────────
-const TARGET_CHAT_ID = -1002420417981; // "Local EUC group rides" (confirmed via topic mapping)
+const TARGET_CHAT_ID = "-1001323459693"; // "EUC AT"
 const CHUNK_SIZE = 100;
-const CHUNK_DELAY = 800; // ms between chunks to avoid rate limits
+const CHUNK_DELAY = 800; 
+const STOP_DATE = "2024-01-01T00:00:00.000Z"; // 🛑 Deep history anchor
 
 // ─── EUC-Specific Fact Extraction Prompt ─────────────────────────────────────
 const EUC_FACT_PROMPT = `Du bist ein präzises Fakten-Extraktions-Modul für eine EUC-Community (Electric Unicycle).
@@ -76,7 +77,7 @@ async function main() {
     // Sync topic names
     try {
         const result = await client.invoke(
-            new Api.channels.GetForumTopics({ channel: TARGET_CHAT_ID, limit: 100 })
+            new Api.channels.GetForumTopics({ channel: TARGET_CHAT_ID, limit: 500 }) // 🛡️ [V11.3] Max structure sync
         );
         if (result && (result as any).topics) {
             for (const topic of (result as any).topics) {
@@ -127,7 +128,13 @@ async function main() {
             const text = msg.text || "[Media/Other]";
             const timestamp = new Date(msg.date * 1000).toISOString();
             
-            // Extract Topic ID
+            // 🛑 [V11.3] STOP DATE Check
+            if (timestamp < STOP_DATE) {
+                console.log(`\n🛑 [STOP] Reached anchor date: ${timestamp}. Ending download.`);
+                break;
+            }
+
+            // Extract Topic ID (Thread support)
             const replyTo = msg.replyTo as Api.MessageReplyHeader;
             const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
 
@@ -139,6 +146,10 @@ async function main() {
 
             offsetId = msg.id;
         }
+
+        // Final outer loop break if we passed the stop date
+        const lastMsgInChunk = messages[messages.length - 1];
+        if (new Date(lastMsgInChunk.date * 1000).toISOString() < STOP_DATE) break;
 
         console.log(`   ... ${totalDownloaded} messages (${totalText} with text)`);
         if (messages.length < CHUNK_SIZE) break;

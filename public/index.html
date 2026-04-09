@@ -4,8 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gravity Claw — Jolie Dashboard</title>
-    <link href="https://cdn.jsdelivr.net/npm/gridstack@10.2.0/dist/gridstack.min.css" rel="stylesheet" />
-    <script src="https://cdn.jsdelivr.net/npm/gridstack@10.2.0/dist/gridstack-all.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -77,7 +75,7 @@
         .progress-bg { height: 6px; background: var(--bg-tertiary); border-radius: 3px; overflow: hidden; margin-top: 4px; flex-shrink: 0; }
         .progress-bar { height: 100%; transition: width 0.5s cubic-bezier(0.1, 0.7, 0.1, 1); }
 
-        /* ─── Activity Chart Upgrade ─────────────────────────────────────── */
+        /* ─── Activity Chart ─────────────────────────────────────────────── */
         .activity-container { position: relative; padding-bottom: 35px; margin-top: 15px; margin-left: 45px; margin-right: 15px; }
         .activity-grid-line { position: absolute; left: 0; right: 0; height: 1px; background: rgba(255,255,255,0.1); pointer-events: none; }
         .activity-bars { display: flex !important; flex-direction: row !important; align-items: flex-end !important; gap: 3px; height: 100px; width: 100%; position: relative; z-index: 2; border-bottom: 1px solid rgba(255,255,255,0.2); }
@@ -91,6 +89,8 @@
         .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
         .legend-dot.blue { background: var(--accent-cyan); box-shadow: 0 0 8px rgba(88, 166, 255, 0.4); }
         .legend-dot.green { background: var(--accent-teal); box-shadow: 0 0 8px rgba(63, 185, 167, 0.4); }
+
+        /* ─── Heartbeat ───────────────────────────────────────────────────── */
         .heartbeat-status { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
         .heartbeat-circle { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 2px solid transparent; transition: 0.3s; }
         .heartbeat-circle.healthy { background: rgba(63, 185, 167, 0.1); border-color: var(--accent-teal); }
@@ -145,6 +145,36 @@
         .permission-zones-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; margin-top: 15px; }
         .perm-btn { background: var(--bg-tertiary); border: 1px solid var(--border-default); color: var(--text-secondary); padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 11px; transition: 0.2s; }
         .perm-btn.active { color: white; border-color: var(--accent-cyan); background: rgba(88, 166, 255, 0.2); }
+
+        /* ─── Infrastructure Grid: Analytics Upgrade Layout ──────────────── */
+        #view-dash-infra .dashboard-grid {
+            grid-template-columns: 2fr 2fr 2fr 3.5fr; /* 2fr for Analytics, 2fr for Health/Skills, 3.5fr for Scouting */
+            grid-template-rows: auto;
+            align-items: start;
+        }
+        #widget-economy         { grid-column: 1 / 2; grid-row: 1; }
+        #widget-health-skills   { grid-column: 2 / 3; grid-row: 1; display: flex; flex-direction: column; gap: 15px; }
+        #widget-quota-analytics { grid-column: 3 / 4; grid-row: 1; }
+        #widget-scouting-matrix { grid-column: 4 / 5; grid-row: 1; }
+
+        /* Quota Analytics Styling */
+        .analytics-group { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 12px; margin-bottom: 15px; position: relative; }
+        .analytics-group-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 5px; }
+        .analytics-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 1px; }
+        .analytics-reset-btn { cursor: pointer; color: var(--text-muted); font-size: 14px; transition: 0.2s; padding: 2px 6px; border-radius: 4px; }
+        .analytics-reset-btn:hover { color: var(--accent-teal); background: rgba(63, 185, 167, 0.1); }
+        .analytics-timer { cursor: pointer; font-family: var(--font-mono); font-size: 12px; color: var(--accent-cyan); text-decoration: underline dotted; }
+        .analytics-timer:hover { color: white; }
+        .analytics-usage { font-size: 18px; font-weight: 800; color: white; margin-bottom: 5px; }
+        .analytics-models { font-size: 9px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        
+        .analytics-detail-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-secondary); padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.02); }
+        .analytics-detail-row:first-child { border-top: none; }
+        .analytics-detail-val { font-family: var(--font-mono); color: var(--accent-cyan); font-weight: 600; }
+
+        /* Skills Pill Tags (both static .skill-tag and JS-rendered .skill-pill) */
+        .skill-tag, .skill-pill { display: inline-block; background: rgba(88,166,255,0.1); border: 1px solid rgba(88,166,255,0.5); color: var(--accent-cyan); padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; white-space: nowrap; cursor: default; transition: 0.2s; margin: 2px; }
+        .skill-tag:hover, .skill-pill:hover { background: rgba(88,166,255,0.2); border-color: var(--accent-cyan); }
     </style>
 </head>
 <body>
@@ -176,12 +206,12 @@
 <main class="view-container active" id="view-dash-ops">
     <div class="dashboard-grid">
         
-        <!-- COL 1: Health & Stats -->
+        <!-- COL 1: Manager & Activity -->
         <div class="widget-col">
             <div class="widget-card" id="widget-manager">
                 <div class="widget-header">
                     <h3>🛠️ Manager Dashboard</h3>
-                    <span class="info-btn" data-tooltip="Systemauslastung & Fortschritt. Hier siehst du Speicher, Lag und den aktuellen Schritt des Agenten.">i</span>
+                    <span class="info-btn" data-tooltip="Systemauslastung & Fortschritt. Heap, Lag und aktueller Agent-Step.">i</span>
                 </div>
                 <div class="stat-row">
                     <span class="stat-label"><span class="status-dot green" id="memory-dot"></span> Heap (used/max)</span>
@@ -207,37 +237,25 @@
                     <span class="info-btn" data-tooltip="Systemaktivität der letzten 24 Stunden basierend auf Tool-Aufrufen und Interaktionen.">i</span>
                 </div>
                 <div style="margin-left: 45px; margin-right: 15px; position: relative; height: 120px; margin-top: 20px;">
-                    <!-- Das echte Koordinatensystem (100px hoch) -->
                     <div id="activity-chart-wrapper" style="position: relative; height: 100px; border-bottom: 1px solid rgba(255,255,255,0.2);">
-                        <!-- Gitter & Y-Skala -->
                         <div class="activity-grid-line" style="bottom: 0%; height: 1px; width: 100%; position: absolute; background: rgba(255,255,255,0.4);"></div>
                         <div class="activity-grid-line" style="bottom: 50%; height: 1px; width: 100%; position: absolute; background: rgba(255,255,255,0.1);"></div>
                         <div class="activity-grid-line" style="bottom: 100%; height: 1px; width: 100%; position: absolute; background: rgba(255,255,255,0.1);"></div>
-                        
                         <div class="axis-label-y" style="bottom: 0%; transform: translateY(50%);">0%</div>
                         <div class="axis-label-y" style="bottom: 50%; transform: translateY(50%);">50%</div>
                         <div class="axis-label-y" style="bottom: 100%; transform: translateY(50%);">100%</div>
-                        
-                        <!-- Dynamische Balken (stehen direkt AUF der border-bottom) -->
                         <div class="activity-bars" id="activity-chart" style="display: flex; align-items: flex-end; gap: 3px; height: 100%; position: relative; z-index: 2;"></div>
                     </div>
-                    <!-- X-Achse (Zeit) -->
                     <div id="activity-x-axis" style="position: relative; height: 20px;"></div>
                 </div>
                 <div class="activity-legend" style="margin-top: 30px;">
-                    <div class="legend-item">
-                        <div class="legend-dot blue"></div>
-                        <span>Basis / Analyse</span>
-                    </div>
-                    <div class="legend-item">
-                        <div class="legend-dot green"></div>
-                        <span>Peak / Execution</span>
-                    </div>
+                    <div class="legend-item"><div class="legend-dot blue"></div><span>Basis / Analyse</span></div>
+                    <div class="legend-item"><div class="legend-dot green"></div><span>Peak / Execution</span></div>
                 </div>
             </div>
         </div>
 
-        <!-- COL 2: Brain-Status -->
+        <!-- COL 2: Gedächtnis & Cron-Tasks -->
         <div class="widget-col">
             <div class="widget-card" id="widget-memory-v11">
                 <div class="widget-header">
@@ -284,7 +302,7 @@
             </div>
         </div>
 
-        <!-- COL 4: Vitality & Interaction -->
+        <!-- COL 4: Heartbeat & Brain Interaction -->
         <div class="widget-col">
             <div class="widget-card" id="widget-heartbeat">
                 <div class="widget-header">
@@ -301,22 +319,6 @@
                 <div class="stat-row">
                     <span class="stat-label">Websocket Lag:</span>
                     <span class="stat-value" id="latency-val">~15ms</span>
-                </div>
-                <div class="stat-row">
-                    <span class="stat-label">Uptime:</span>
-                    <span class="stat-value" id="uptime-val">0s</span>
-                </div>
-                <div class="stat-row">
-                    <span class="stat-label">DB Node:</span>
-                    <span class="stat-value"><span class="status-dot green" id="db-dot"></span><span id="db-val">--</span></span>
-                </div>
-                <div class="stat-row">
-                    <span class="stat-label">Integrity:</span>
-                    <span class="stat-value" id="integrity-status">--</span>
-                </div>
-                <div class="stat-row">
-                    <span class="stat-label">Guardian:</span>
-                    <span class="stat-value"><span id="guardian-val">--</span></span>
                 </div>
                 <div class="heartbeat-checks" id="heartbeat-checks">
                     <div class="heartbeat-check">⚙️ Initialisiere Checks...</div>
@@ -340,43 +342,106 @@
     </div>
 </main>
 
-<!-- ═══ INFRASTRUCTURE VIEW ═══ -->
+<!-- ═══ INFRASTRUCTURE VIEW (Bild 2: 4 Cols oben, Quota unten) ═══ -->
 <main class="view-container" id="view-dash-infra">
-    <div class="grid-stack" gs-column="12">
-        <div class="grid-stack-item" gs-w="3" gs-h="5" gs-x="0" gs-y="0">
-            <div class="grid-stack-item-content">
-                <div class="widget-header"><h3>💰 Economy & Budget</h3></div>
-                <div class="stat-row"><span class="stat-label">Credits</span> <span class="stat-value cyan" id="credits-value">$0.0000</span></div>
-                <div class="stat-row"><span class="stat-label">Aktives Modell</span> <span class="stat-value" id="active-model-name">—</span></div>
-                <div class="stat-row"><span class="stat-label">Input/Output Preis</span> <span class="stat-value" style="font-size:12px;">$<span id="active-in-price">0</span> / $<span id="active-out-price">0</span></span></div>
-                <div style="margin-top:15px; display:flex; flex-direction:column; gap:10px; border-top:1px solid rgba(255,255,255,0.05); padding-top:15px;">
-                    <div class="stat-row"><span>Max Input Price</span> <input type="number" id="max-input-price" step="0.01" class="economy-input" style="width:70px; background:var(--bg-tertiary); border:1px solid var(--border-default); color:white; padding:4px;"></div>
-                    <div class="stat-row"><span>Max Output Price</span> <input type="number" id="max-output-price" step="0.01" class="economy-input" style="width:70px; background:var(--bg-tertiary); border:1px solid var(--border-default); color:white; padding:4px;"></div>
-                    <div class="stat-row"><span>Magic Mode (Auto-Optimize)</span> <div class="toggle-switch" id="magic-mode-toggle"></div></div>
-                    <div class="stat-row"><span>Background Scouting</span> <div class="toggle-switch" id="auto-scouting-toggle"></div></div>
-                    <div class="stat-row"><span>Budget Lock</span> <div class="toggle-switch" id="btn-toggle-lock"></div></div>
-                    <button id="update-budget" class="send-btn" style="width:100%; padding:10px; margin-top:5px;">💾 Einstellungen anwenden</button>
+    <div class="dashboard-grid">
+
+        <!-- COL 1: Economy -->
+        <div class="widget-card" id="widget-economy">
+            <div class="widget-header"><h3>💰 Economy & Budget</h3></div>
+            <div class="stat-row"><span class="stat-label">Credits</span> <span class="stat-value cyan" id="credits-value">$0.0000</span></div>
+            <div class="stat-row"><span class="stat-label">Aktives Modell</span> <span class="stat-value" id="active-model-name">—</span></div>
+            <div class="stat-row"><span class="stat-label">Preis (I/O) pro 1M</span> <span class="stat-value" style="font-size:12px;">$<span id="active-in-price">0</span> / $<span id="active-out-price">0</span></span></div>
+            <div style="margin-top:15px; display:flex; flex-direction:column; gap:10px; border-top:1px solid rgba(255,255,255,0.05); padding-top:15px;">
+                <div class="stat-row"><span>Max Input</span> <input type="number" id="max-input-price" step="0.01" style="width:70px; background:var(--bg-tertiary); border:1px solid var(--border-default); color:white; padding:4px;"></div>
+                <div class="stat-row"><span>Max Output</span> <input type="number" id="max-output-price" step="0.01" style="width:70px; background:var(--bg-tertiary); border:1px solid var(--border-default); color:white; padding:4px;"></div>
+                <div class="stat-row"><span>Magic Mode</span> <div class="toggle-switch" id="magic-mode-toggle"></div></div>
+                <div class="stat-row"><span>Auto-Scouting</span> <div class="toggle-switch" id="auto-scouting-toggle"></div></div>
+                <div class="stat-row"><span>Budget Lock</span> <div class="toggle-switch" id="btn-toggle-lock"></div></div>
+                <button id="update-budget" class="send-btn" style="width:100%; padding:10px; margin-top:5px;">💾 Budget speichern</button>
+            </div>
+        </div>
+
+        <!-- COL 2: Health + Skills stacked -->
+        <div id="widget-health-skills">
+            <div class="widget-card" id="widget-health">
+                <div class="widget-header"><h3>🩺 Health</h3></div>
+                <div class="stat-row"><span class="stat-label"><span class="status-dot green" id="latency-dot"></span>Latenz</span><span class="stat-value cyan" id="latency-val-infra">68ms</span></div>
+                <div class="stat-row"><span class="stat-label">Uptime</span><span class="stat-value" id="uptime-val">—</span></div>
+                <div class="stat-row"><span class="stat-label">Datenbank</span><span class="stat-value teal" id="db-val">OK</span></div>
+            </div>
+            <div class="widget-card" id="widget-skills-mini">
+                <div class="widget-header"><h3>🧩 Skills Engine</h3></div>
+                <div id="skills-list" style="display:flex; flex-wrap:wrap; gap:8px;">
+                    <span class="skill-tag">architect vision</span>
+                    <span class="skill-tag">commit-analyzer</span>
+                    <span class="skill-tag">dashboard management</span>
+                    <span class="skill-tag">identity and person memory</span>
+                    <span class="skill-tag">infinite skills engine</span>
+                    <span class="skill-tag">integrity health suite</span>
+                    <span class="skill-tag">model economics</span>
+                    <span class="skill-tag">sequential journaling</span>
+                    <span class="skill-tag">skill dashboard health monitor</span>
+                    <span class="skill-tag">telegram newsletter</span>
                 </div>
             </div>
         </div>
-        <div class="grid-stack-item" gs-w="3" gs-h="5" gs-x="3" gs-y="0">
-            <div class="grid-stack-item-content">
-                <div class="widget-header"><h3>🧩 Geladene Skills</h3></div>
-                <div id="skills-list" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+
+        <!-- COL 3: Sovereign Quota Analytics -->
+        <div class="widget-card" id="widget-quota-analytics">
+            <div class="widget-header">
+                <h3>💎 Sovereign Quota Analytics</h3>
+                <span class="info-btn" data-tooltip="Modell-Kontingente & tatsächlicher Sitzungsverbrauch. Reset pro Gruppe möglich.">i</span>
+            </div>
+            
+            <div id="analytics-container">
+                <!-- Group FLASH -->
+                <div class="analytics-group">
+                    <div class="analytics-group-header">
+                        <span class="analytics-group-title">⚡ FLASH GROUP</span>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span class="analytics-timer" onclick="promptTimer('FLASH')" id="timer-FLASH">Refreshes in: --:--</span>
+                            <span class="analytics-reset-btn" onclick="resetUsage('FLASH')" title="Reset Usage History">🔄</span>
+                        </div>
+                    </div>
+                    <div class="analytics-usage" id="usage-FLASH">0 Tokens ($0.00)</div>
+                    <div id="details-FLASH"></div>
+                </div>
+
+                <!-- Group PRO -->
+                <div class="analytics-group">
+                    <div class="analytics-group-header">
+                        <span class="analytics-group-title">🔥 PRO GROUP (Shared)</span>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span class="analytics-timer" onclick="promptTimer('PRO')" id="timer-PRO">Refreshes in: --:--</span>
+                            <span class="analytics-reset-btn" onclick="resetUsage('PRO')" title="Reset Usage History">🔄</span>
+                        </div>
+                    </div>
+                    <div class="analytics-usage" id="usage-PRO">0 Tokens ($0.00)</div>
+                    <div id="details-PRO"></div>
+                </div>
+
+                <!-- Group THINKING -->
+                <div class="analytics-group">
+                    <div class="analytics-group-header">
+                        <span class="analytics-group-title">🧠 THINKING GROUP (Shared)</span>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span class="analytics-timer" onclick="promptTimer('THINKING')" id="timer-THINKING">Refreshes in: --:--</span>
+                            <span class="analytics-reset-btn" onclick="resetUsage('THINKING')" title="Reset Usage History">🔄</span>
+                        </div>
+                    </div>
+                    <div class="analytics-usage" id="usage-THINKING">0 Tokens ($0.00)</div>
+                    <div id="details-THINKING"></div>
+                </div>
             </div>
         </div>
-        <div class="grid-stack-item" gs-w="6" gs-h="2" gs-x="6" gs-y="0">
-            <div class="grid-stack-item-content">
-                <div class="widget-header"><h3>🏢 Model Quota Status</h3></div>
-                <div id="quota-model-grid" class="quota-grid"></div>
-            </div>
+
+        <!-- COL 4: Scouting Intelligence -->
+        <div class="widget-card" id="widget-scouting-matrix">
+            <div class="widget-header"><h3>📊 Scouting Intelligence</h3></div>
+            <div id="scouting-matrix-root">Warte auf Marktdaten...</div>
         </div>
-        <div class="grid-stack-item" gs-w="6" gs-h="3" gs-x="6" gs-y="2">
-            <div class="grid-stack-item-content" id="widget-scouting-matrix">
-                <div class="widget-header"><h3>📊 Scouting Intelligence Matrix</h3></div>
-                <div id="scouting-matrix-root">Warte auf Marktdaten...</div>
-            </div>
-        </div>
+
     </div>
 </main>
 
@@ -400,97 +465,46 @@
 
 <!-- ═══ SECURITY VIEW ═══ -->
 <main class="view-container" id="view-security">
-    <div class="grid-stack" gs-column="12">
-        <div class="grid-stack-item" gs-w="12" gs-h="1" gs-x="0" gs-y="0">
-            <div class="grid-stack-item-content" style="border-left: 3px solid var(--accent-teal) !important;">
-                <div class="widget-header"><h3>🛡️ Unified Sovereign Matrix</h3></div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <p style="font-size:13px; color:var(--text-secondary);">Systemweite Berechtigungssteuerung und Risikomanagement.</p>
-                    <div style="text-align:right;">
-                        <span style="font-size:11px; color:var(--text-muted);">Guardian:</span> <span id="sec-guardian-status" class="stat-value green">Active</span><br>
-                        <span style="font-size:11px; color:var(--text-muted);">Heartbeat:</span> <span id="sec-heartbeat-status" class="stat-value">Gesund</span>
-                    </div>
-                </div>
+    <div class="widget-card" style="margin-bottom:20px; border-left: 3px solid var(--accent-teal);">
+        <div class="widget-header"><h3>🛡️ Unified Sovereign Matrix</h3></div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <p style="font-size:13px; color:var(--text-secondary);">Systemweite Berechtigungssteuerung und Risikomanagement.</p>
+            <div style="text-align:right;">
+                <span style="font-size:11px; color:var(--text-muted);">Guardian:</span> <span id="sec-guardian-status" class="stat-value green">Active</span><br>
+                <span style="font-size:11px; color:var(--text-muted);">Heartbeat:</span> <span id="sec-heartbeat-status" class="stat-value">Gesund</span>
             </div>
         </div>
-        <div class="grid-stack-item" gs-w="12" gs-h="3" gs-x="0" gs-y="1">
-            <div class="grid-stack-item-content">
-                <h4 style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:15px; letter-spacing:1px;">🛡️ Sicherheitszonen</h4>
-                <div class="permission-zones-grid" id="permission-zones-grid" style="overflow-y:auto;"></div>
-            </div>
+    </div>
+    
+    <h4 style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:15px; letter-spacing:1px;">🛡️ Sicherheitszonen</h4>
+    <div class="permission-zones-grid" id="permission-zones-grid"></div>
+
+    <div class="widget-card" style="margin-top:20px;">
+        <div class="widget-header">
+            <h3>📜 Spezifische Tool-Berechtigungen</h3>
+            <input type="text" id="sovereign-search" placeholder="Filtern..." style="background:var(--bg-tertiary); border:1px solid var(--border-default); border-radius:4px; padding:4px 10px; color:white; font-size:12px;">
         </div>
-        <div class="grid-stack-item" gs-w="12" gs-h="4" gs-x="0" gs-y="4">
-            <div class="grid-stack-item-content">
-                <div class="widget-header">
-                    <h3>📜 Spezifische Tool-Berechtigungen</h3>
-                    <input type="text" id="sovereign-search" placeholder="Filtern..." style="background:var(--bg-tertiary); border:1px solid var(--border-default); border-radius:4px; padding:4px 10px; color:white; font-size:12px;">
-                </div>
-                <div style="flex:1; overflow-y:auto;">
-                    <table>
-                        <thead><tr><th>Zuletzt</th><th>Entität</th><th>Werkzeug</th><th>Sektor</th><th>R</th><th>W</th><th>D</th><th>Zähler</th><th>Notiz</th><th>Aktion</th></tr></thead>
-                        <tbody id="sovereign-matrix-body"></tbody>
-                    </table>
-                </div>
-                <div style="margin-top:20px; display:flex; justify-content:flex-end;">
-                    <button id="btn-save-sovereign" class="send-btn" style="display:none; padding:12px 30px; font-size:15px; box-shadow: 0 0 20px rgba(63, 185, 167, 0.3);">💾 Änderungen permanent speichern</button>
-                </div>
-            </div>
+        <table>
+            <thead><tr><th>Zuletzt</th><th>Entität</th><th>Werkzeug</th><th>Sektor</th><th>R</th><th>W</th><th>D</th><th>Zähler</th><th>Notiz</th><th>Aktion</th></tr></thead>
+            <tbody id="sovereign-matrix-body"></tbody>
+        </table>
+        <div style="margin-top:20px; display:flex; justify-content:flex-end;">
+            <button id="btn-save-sovereign" class="send-btn" style="display:none; padding:12px 30px; font-size:15px; box-shadow: 0 0 20px rgba(63, 185, 167, 0.3);">💾 Änderungen permanent speichern</button>
         </div>
     </div>
 </main>
 
 <!-- ═══ AUDITS VIEW ═══ -->
 <main class="view-container" id="view-audits">
-    <div class="grid-stack" gs-column="12">
-        <div class="grid-stack-item" gs-w="12" gs-h="6" gs-x="0" gs-y="0">
-            <div class="grid-stack-item-content">
-                <div class="widget-header"><h3>📋 System Audits & Compliance</h3></div>
-                <div style="flex:1; overflow-y:auto;">
-                    <table>
-                        <thead><tr><th>Kategorie</th><th>Datei</th><th>Titel / Betreff</th><th>Aktion</th></tr></thead>
-                        <tbody id="audit-table-body"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+    <div class="widget-card">
+        <div class="widget-header"><h3>📋 System Audits & Compliance</h3></div>
+        <table>
+            <thead><tr><th>Kategorie</th><th>Datei</th><th>Titel / Betreff</th><th>Aktion</th></tr></thead>
+            <tbody id="audit-table-body"></tbody>
+        </table>
     </div>
 </main>
 
-<script src="app_v2.js?v=11.5"></script>
-<script>
-    // Tab switching logic for restored Obsidian layout
-    const navBtns = document.querySelectorAll('.nav-btn');
-    const views = document.querySelectorAll('.view-container');
-    
-    function activateTab(vid) {
-        navBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === vid));
-        views.forEach(v => v.classList.toggle('active', v.id === vid));
-        localStorage.setItem('gravity_claw_active_tab', vid);
-        
-        // Lazy initialize GridStack after the view is display: block
-        if(typeof GridStack !== 'undefined') {
-            const gridEl = document.querySelector(`#${vid} .grid-stack`);
-            if (gridEl && !gridEl.gridstack) {
-                GridStack.init({
-                    column: 12,
-                    cellHeight: '100px',
-                    disableResize: true,
-                    disableDrag: true,
-                    margin: 15
-                }, gridEl);
-            }
-        }
-    }
-
-    navBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            activateTab(btn.getAttribute('data-view'));
-        });
-    });
-
-    // Restore tab state
-    const savedTab = localStorage.getItem('gravity_claw_active_tab') || 'view-dash-ops';
-    activateTab(savedTab);
-</script>
+<script src="app_v2.js"></script>
 </body>
 </html>

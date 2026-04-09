@@ -14,11 +14,10 @@ import { config } from "../src/config.js";
 import Database from "better-sqlite3";
 import path from "path";
 
-// ─── Configuration ───────────────────────────────────────────────────────────
-const TARGET_CHAT_ID = "-1002420417981";
+const TARGET_CHAT_ID = "-1001323459693"; // "EUC AT"
 const BATCH_SIZE = 30; // Smaller batches = better quality extraction
 const BATCH_DELAY_MS = 1500;
-const TEST_LIMIT = 999999; // 🔓 [V11.2] FULL PASS ACTIVE
+const TEST_LIMIT = 999999; // 🔓 [V11.3] FULL PASS ACTIVE
 
 
 // ─── EUC-Specific Fact Extraction Prompt ─────────────────────────────────────

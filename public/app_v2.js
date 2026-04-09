@@ -66,29 +66,60 @@ function setOrbState(state) {
     if (state && state !== "idle") orb.classList.add(state);
 }
 
-function initNavigation() {
-    const activeTab = localStorage.getItem("gravity_claw_active_tab") || "view-dash-ops";
-    switchTab(activeTab);
+let grids = {};
 
-    document.querySelectorAll(".nav-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const viewId = btn.getAttribute("data-view");
-            switchTab(viewId);
-            localStorage.setItem("gravity_claw_active_tab", viewId);
+function initNavigation() {
+    const lastTab = localStorage.getItem("gravity_claw_active_tab") || "view-dash-ops";
+    switchTab(lastTab);
+
+    // Sidebar navigation events (Snapshot Style)
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const viewId = btn.getAttribute('data-view');
+            if (viewId && document.getElementById(viewId)) {
+                e.preventDefault();
+                switchTab(viewId);
+            }
         });
     });
 }
 
-function switchTab(viewId) {
-    document.querySelectorAll(".nav-btn").forEach(b => {
-        b.classList.toggle("active", b.getAttribute("data-view") === viewId);
+window.switchTab = function(viewId) {
+    console.log("🔄 [NAV] Switching to view:", viewId);
+    
+    // Hide all containers
+    document.querySelectorAll('.view-container').forEach(c => c.classList.remove('active'));
+    
+    // Show target
+    const target = document.getElementById(viewId);
+    if (target) {
+        target.classList.add('active');
+    }
+    
+    // Update navigation active states
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
     });
-    document.querySelectorAll(".view-container").forEach(v => {
-        v.classList.toggle("active", v.id === viewId);
-    });
-}
 
-initNavigation();
+    localStorage.setItem('gravity_claw_active_tab', viewId);
+    window.dispatchEvent(new Event('resize'));
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    initNavigation();
+    
+    // Initialize grids for all views that have them
+    document.querySelectorAll('main .grid-stack').forEach(el => {
+        const viewId = el.closest('main').id;
+        if (!grids[viewId]) {
+            grids[viewId] = GridStack.init({
+                cellHeight: 70,
+                margin: 10,
+                staticGrid: true
+            }, el);
+        }
+    });
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Audit Sync
@@ -162,14 +193,11 @@ socket.on("dash_update", (data) => {
         
         if (el) {
             el.textContent = usedMB > 0 ? `${usedMB} MB (${pct}%)` : pct + "%";
-            el.className = "stat-value " + getMemoryColor(pct);
+            el.style.color = pct > 90 ? "var(--danger)" : pct > 75 ? "var(--warning)" : "var(--success)";
         }
         if (bar) {
             bar.style.width = pct + "%";
-            bar.style.background = pct > 90 ? "var(--accent-red)" : pct > 75 ? "var(--accent-amber)" : "var(--accent-teal)";
-        }
-        if (dot) {
-            dot.className = "status-dot " + getMemoryColor(pct);
+            bar.style.background = pct > 90 ? "var(--danger)" : pct > 75 ? "var(--warning)" : "var(--accent)";
         }
     }
 
@@ -216,13 +244,13 @@ socket.on("dash_update", (data) => {
         if (el) {
             if (data.latency < 0) {
                 el.textContent = "Offline";
-                el.className = "stat-value red";
-                if (dot) dot.className = "status-dot red";
+                el.style.color = "var(--danger)";
+                if (dot) dot.style.background = "var(--danger)";
             } else {
                 el.textContent = data.latency + "ms";
-                const color = data.latency < 150 ? "green" : data.latency < 500 ? "amber" : "red";
-                el.className = "stat-value " + color;
-                if (dot) dot.className = "status-dot " + color;
+                const color = data.latency < 150 ? "var(--success)" : data.latency < 500 ? "var(--warning)" : "var(--danger)";
+                el.style.color = color;
+                if (dot) dot.style.background = color;
             }
         }
     }
@@ -235,8 +263,9 @@ socket.on("dash_update", (data) => {
         if (el) {
             el.textContent = data.dbStatus;
             const isOk = data.dbStatus === "Connected" || data.dbStatus === "OK";
-            el.className = "stat-value " + (isOk ? "green" : "red");
-            if (dot) dot.className = "status-dot " + (isOk ? "green" : "red");
+            const color = isOk ? "var(--success)" : "var(--danger)";
+            el.style.color = color;
+            if (dot) dot.style.background = color;
         }
     }
     if (data.integrity !== undefined) setText("integrity-status", data.integrity);
@@ -344,9 +373,9 @@ socket.on("dash_update", (data) => {
         }
     }
 
-    // ─── Model Quotas ────────────────────────────────────────────────────
-    if (data.modelQuotas) {
-        renderQuotas(data.modelQuotas);
+    // ─── Sovereign Quota Analytics ───────────────────────────────────────
+    if (data.quotaAnalytics) {
+        renderQuotaAnalytics(data.quotaAnalytics);
     }
 
     // ─── Chat Message ────────────────────────────────────────────────────
@@ -374,6 +403,12 @@ socket.on("dash_update", (data) => {
         renderScoutingMatrix(data.scoutingMatrix);
     }
 
+    // ─── Token Usage Sync (Now integrated into Analytics) ────────────────
+    if (data.sessionUsage) {
+        // Redundant with Analytics, but logging it for diagnostics
+        console.log("💰 Session Usage Update:", data.sessionUsage);
+    }
+
     // ─── Status Update ───────────────────────────────────────────────────
     setText("last-update", "Sync: " + new Date().toLocaleTimeString("de-DE"));
 });
@@ -397,20 +432,19 @@ socket.on("activity_sync", (msg) => {
 
     const maxScore = Math.max(...data.map(d => d.score), 10);
     container.innerHTML = data.map(d => {
-        // 🏁 [FIX] Echte 0-Stellung auf der X-Achse
         const heightPct = (d.score / maxScore) * 100;
-        let color = 'rgba(255,255,255,0.05)';
-        if (d.score > 0) {
-            color = d.score > (maxScore * 0.7) ? 'var(--accent-teal)' : 'var(--accent-cyan)';
-        }
+        // Peak logic matching the legend
+        const isPeak = d.score > (maxScore * 0.7);
+        const color = isPeak ? 'var(--accent-teal)' : 'var(--accent-cyan)';
+        const shadow = isPeak ? '0 0 8px rgba(63, 185, 167, 0.4)' : '0 0 8px rgba(88, 166, 255, 0.4)';
         
         return `<div class="activity-bar" 
-                     style="height:${heightPct}%; background:${color};"
+                     style="height:${heightPct}%; background:${color}; box-shadow:${shadow};"
                      title="Zeit: ${d.hour}h | Score: ${d.score}">
                 </div>`;
     }).join("");
 
-    // 🕒 Render X-Axis Labels
+    // 🕒 Render X-Axis Labels (Snapshot Style)
     if (xAxis) {
         xAxis.innerHTML = "";
         const labelsToShow = [0, 6, 12, 18, 23];
@@ -421,7 +455,6 @@ socket.on("activity_sync", (msg) => {
                 const label = document.createElement("div");
                 label.className = "axis-label-x";
                 label.style.left = `${leftPct}%`;
-                label.style.transform = "translateX(-50%)";
                 label.textContent = hour.toString().padStart(2, '0');
                 xAxis.appendChild(label);
             }
@@ -435,11 +468,11 @@ function renderScoutingMatrix(matrix) {
     
     const categories = [
         { id: "overall", emoji: "🏆", name: "GLOBAL" },
-        { id: "logic", emoji: "🧩", name: "LOGIK" },
-        { id: "creative", emoji: "🎨", name: "KREATIV" }
+        { id: "logic", emoji: "🧩", name: "LOGIC" },
+        { id: "creative", emoji: "🎨", name: "CREATIVE" }
     ];
 
-    let html = `<div class="scouting-absolute-grid" style="display:grid; grid-template-columns: repeat(3, 1fr); gap:20px; padding: 5px;">`;
+    let html = `<div class="scouting-absolute-grid" style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; padding: 5px;">`;
 
     categories.forEach(cat => {
         const models = matrix[cat.id] || [];
@@ -465,8 +498,8 @@ function renderScoutingMatrix(matrix) {
                 const shortName = m.modelId.split("/").pop();
                 
                 html += `
-                <div class="scouting-rank-item" style="margin-bottom: 16px; border-left: 2px solid ${isAct ? 'var(--accent-teal)' : 'transparent'}; padding-left: 10px; transition: all 0.2s;">
-                    <div style="font-weight: 700; color:${color}; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor:help;" title="${m.modelId}">
+                <div class="scouting-rank-item" style="margin-bottom: 10px; border-left: 2px solid ${isAct ? 'var(--accent-teal)' : 'transparent'}; padding-left: 8px; transition: all 0.2s;">
+                    <div style="font-weight: 700; color:${color}; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor:help;" title="${m.modelId}">
                         ${shortName}${isAct ? ' ⭐' : ''}
                     </div>
                     <div style="font-size: 10px; color: var(--text-secondary); margin-top: 3px; display:flex; justify-content:space-between; align-items:center;">
@@ -908,7 +941,11 @@ function renderHeartbeat(hb) {
     if (checks && hb.checks) {
         const statusIcons = { ok: "✅", warning: "⚠️", critical: "🔴" };
         const checksHtml = hb.checks.map(c =>
-            `<div class="heartbeat-check">${statusIcons[c.status] || "❓"} ${c.name.split('_').join(' ').toUpperCase()}: ${c.message}</div>`
+            `<div class="heartbeat-check" style="font-size:0.75rem; margin-bottom:4px; display:flex; gap:8px; align-items:center;">
+                ${statusIcons[c.status] || "❓"} 
+                <span style="font-weight:700; color:var(--text-dim); flex:1;">${c.name.split('_').join(' ').toUpperCase()}</span> 
+                <span style="color:${c.status === 'ok' ? 'var(--success)' : c.status === 'warning' ? 'var(--warning)' : 'var(--danger)'}">${c.message}</span>
+            </div>`
         ).join("");
         
         if (checksHtml) {
@@ -933,13 +970,15 @@ function renderQuotas(quotas) {
         const shortName = q.label || modelId.split("/").pop();
         let segments = "";
         for (let i = 0; i < 5; i++) {
-            const cls = i < q.bars ? (q.bars <= 1 ? "low" : "filled") : "empty";
+            const isFilled = i < q.bars;
+            const cls = isFilled ? (q.bars <= 1 ? "filled low" : "filled") : "";
             segments += `<div class="quota-segment ${cls}"></div>`;
         }
-        html += `<div class="quota-item">
-            <span class="quota-label" title="${modelId}">${shortName}</span>
-            <div class="quota-bars">${segments}</div>
-        </div>`;
+        html += `
+            <div class="quota-item">
+                <span class="stat-label" style="font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px;" title="${modelId}">${shortName}</span>
+                <div class="quota-bars">${segments}</div>
+            </div>`;
     }
     container.innerHTML = html || '<span style="color:var(--text-muted)">Keine Quota-Daten</span>';
 }
@@ -1158,3 +1197,59 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveBtn = document.getElementById("btn-save-sovereign");
     if (saveBtn) saveBtn.onclick = saveSovereignChanges;
 });
+
+/**
+ * Renders the grouped quota analytics data provided by the backend.
+ */
+function renderQuotaAnalytics(analytics) {
+    for (const [groupId, group] of Object.entries(analytics)) {
+        const usageEl = document.getElementById(`usage-${groupId}`);
+        const timerEl = document.getElementById(`timer-${groupId}`);
+        const detailsEl = document.getElementById(`details-${groupId}`);
+        
+        const g = group;
+        const totalTokenStr = g.tokens > 1000000 ? (g.tokens/1000000).toFixed(1) + "M" : 
+                             (g.tokens > 1000 ? (g.tokens/1000).toFixed(0) + "k" : g.tokens);
+
+        if (usageEl) {
+            usageEl.innerText = `${totalTokenStr} Tokens ($${g.cost.toFixed(3)})`;
+        }
+        
+        if (timerEl) {
+            timerEl.innerText = `Refreshes in: ${g.refreshIn}`;
+        }
+
+        if (detailsEl && g.modelTotals) {
+            detailsEl.innerHTML = Object.entries(g.modelTotals).map(([model, metrics]) => {
+                const m = metrics;
+                const mTokenStr = m.tokens > 1000000 ? (m.tokens/1000000).toFixed(1) + "M" : 
+                                (m.tokens > 1000 ? (m.tokens/1000).toFixed(0) + "k" : m.tokens);
+                return `
+                    <div class="analytics-detail-row">
+                        <span class="analytics-detail-name">${model}</span>
+                        <span class="analytics-detail-val">${mTokenStr} ($${m.cost.toFixed(3)})</span>
+                    </div>
+                `;
+            }).join("");
+        }
+    }
+}
+
+/** 
+ * GLOBALS for Quota Interaction 
+ */
+window.promptTimer = function(groupId) {
+    const duration = prompt(`Verbleibende Zeit für ${groupId} (Format hh:mm):`, "04:00");
+    if (duration && /^\d{1,2}:\d{2}$/.test(duration)) {
+        console.log(`📡 Sending timer update for ${groupId}: ${duration}`);
+        socket.emit("set_quota_timer", { group: groupId, duration: duration });
+    } else if (duration) {
+        alert("Ungültiges Format. Bitte hh:mm verwenden (z.B. 04:30).");
+    }
+};
+
+window.resetUsage = function(groupId) {
+    if (confirm(`Soll der sichtbare Verbrauch für ${groupId} wirklich auf 0 zurückgesetzt werden?\n(Hintergrund-Daten bleiben erhalten)`)) {
+        socket.emit("reset_quota_usage", { group: groupId });
+    }
+};

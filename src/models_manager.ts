@@ -100,7 +100,6 @@ class ModelsManager {
                     { id: "meta-llama/llama-3-8b-instruct:free", priority: 69, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
                     { id: "qwen/qwen-2-7b-instruct:free", priority: 68, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
                     { id: "huggingfaceh4/zephyr-7b-beta:free", priority: 67, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
-                    { id: "sophosympatheia/midnight-miqu-7b-v1.5:free", priority: 66, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
                     { id: "microsoft/phi-3-medium-128k-instruct:free", priority: 65, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 },
                     { id: "open-orca/mistral-7b-openorca:free", priority: 64, vision: false, successCount: 0, failCount: 0, inputPrice: 0, outputPrice: 0 }
                 ];
