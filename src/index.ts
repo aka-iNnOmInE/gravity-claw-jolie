@@ -152,7 +152,8 @@ async function boot() {
         console.log(`  Mode:       Telegram MTProto userbot (long-polling)`);
         
         const { cleanupOldGroupMessages } = await import("./chat_logger.js");
-        cleanupOldGroupMessages(7);
+        // cleanupOldGroupMessages(7); // 🛡️ [MIGRATION] Deaktiviert bis April 2024 erreicht ist
+
 
         console.log("  🛡️ [BOOT] Performing Integrated SQLite Audit...");
         startupAuditResult = await performIntegratedAudit();
@@ -166,6 +167,85 @@ async function boot() {
             console.warn("  🛠️ [BOOT] Resilience Mode: Continuing startup despite errors.");
         }
 
+        // 🛡️ [V17.1] SOVEREIGN SESSION STATE – Single Source of Truth for all Agents
+        // Writes save/session_state.md on every boot. Flash MUST read this file first.
+        try {
+            const DB = (await import("better-sqlite3")).default;
+            const logsDb = new DB(path.join(process.cwd(), "save", "group_logs.sqlite"), { readonly: true });
+            const memDb  = new DB(path.join(process.cwd(), "save", "memory.sqlite"),     { readonly: true });
+
+            interface ChannelRow { chat_id: string; chat_title: string; max_msg: string; max_fact: string; fact_count: number; }
+            const channels = logsDb.prepare(`
+                SELECT g.chat_id, g.chat_title,
+                       MAX(g.timestamp)   as max_msg,
+                       MAX(f.created_at)  as max_fact,
+                       COUNT(f.id)        as fact_count
+                FROM group_logs g
+                LEFT JOIN (
+                    SELECT source_chat_id, id, created_at
+                    FROM user_facts
+                ) f ON f.source_chat_id = g.chat_id
+                WHERE g.chat_id IN (
+                    '-1001323459693','-1001902304481','-1002420417981','-1001780819425'
+                )
+                GROUP BY g.chat_id
+            `).all() as ChannelRow[];
+
+            const whitelist = JSON.parse(
+                fs.readFileSync(path.join(process.cwd(), "save", "newsletter_whitelist.json"), "utf-8")
+            );
+
+            const standingOrders = fs.existsSync(path.join(process.cwd(), "AGENT_STANDING_ORDERS.md"))
+                ? "✅ AGENT_STANDING_ORDERS.md vorhanden – MUSS gelesen werden."
+                : "❌ AGENT_STANDING_ORDERS.md FEHLT – sofort anlegen!";
+
+            const now = new Date().toISOString();
+            let md = `# SESSION STATE – Gravity Claw\n`;
+            md += `*Automatisch generiert beim Bot-Start: ${now}*\n`;
+            md += `*Diese Datei ist die einzige verlässliche Wahrheit über den aktuellen System-Zustand.*\n\n`;
+            md += `---\n\n`;
+            md += `## Governance\n`;
+            md += `${standingOrders}\n\n`;
+            md += `---\n\n`;
+            md += `## Newsletter Whitelist (Wer bekommt den Newsletter?)\n`;
+            md += `| ID | Name | Hinzugefügt |\n|---|---|---|\n`;
+            for (const r of whitelist.recipients) {
+                md += `| ${r.id} | ${r.name} | ${r.addedAt} |\n`;
+            }
+            md += `\n> ⚠️ NUR diese IDs dürfen den Newsletter erhalten. KEINE anderen.`;
+            md += `\n\n---\n\n`;
+            md += `## Migrations-Status (Alle 4 Kanäle)\n`;
+            md += `| Kanal | Chat-ID | Letzte Aktivität | Letzter Lernschritt | Fakten | Status |\n`;
+            md += `|---|---|---|---|---|---|\n`;
+            for (const ch of channels) {
+                const lastMsg  = ch.max_msg  ? new Date(ch.max_msg).toISOString()  : "—";
+                const lastFact = ch.max_fact ? ch.max_fact : "—";
+                const gapMs = ch.max_msg && ch.max_fact
+                    ? new Date(ch.max_msg).getTime() - new Date(ch.max_fact).getTime()
+                    : null;
+                const gapH  = gapMs !== null ? Math.floor(gapMs / 3600000) : null;
+                const status = gapH === null ? "❓" : gapH > 24 ? `🛑 ${gapH}h Lücke!` : `✅ (${gapH}h)`;
+                md += `| ${ch.chat_title} | ${ch.chat_id} | ${lastMsg} | ${lastFact} | ${ch.fact_count} | ${status} |\n`;
+            }
+            md += `\n---\n\n`;
+            md += `## Offene Aufgaben (Stand ${now.split("T")[0]})\n`;
+            md += `- [ ] Phase 2: Watchdog-Härtung (Tail-Gap Prüfung in migration_watchdog.ts)\n`;
+            md += `- [ ] Phase 3: Newsletter Fair-Budgeting (750 Zeichen/Kanal + Kanal-Pflichtprüfung)\n`;
+            md += `- [ ] NULL-user_id Logging-Bug fixen (bot.ts Zeile ~466 – Fallback auf DB-Lookup)\n\n`;
+            md += `---\n\n`;
+            md += `## Verifikations-Befehl\n`;
+            md += `\`\`\`bash\nnode C:/Users/heinz/.gemini/antigravity/scratch/total_system_audit_v17.cjs\n\`\`\`\n`;
+
+            logsDb.close();
+            memDb.close();
+
+            const stateFile = path.join(process.cwd(), "save", "session_state.md");
+            fs.writeFileSync(stateFile, md, "utf-8");
+            console.log(`  📋 [BOOT] Session State written to save/session_state.md`);
+        } catch (stateErr: any) {
+            console.warn("  ⚠️ [BOOT] Could not generate session_state.md:", stateErr.message);
+        }
+
         await startClient(startupAuditResult);
         
         const { startScheduler } = await import("./scheduler.js");
@@ -176,20 +256,43 @@ async function boot() {
         const portPid = await diagnostics.getPidOnPort(PORT);
         if (portPid) {
             if (portPid === process.pid) {
-                console.log("✅ [BOOT] Port 3000 already owned by me.");
+                console.log(`✅ [BOOT] Port ${PORT} already owned by me.`);
             } else {
-                console.log(`⚠️ [BOOT] Port 3000 occupied by PID ${portPid}. Attempting rescue...`);
+                console.log(`⚠️ [BOOT] Port ${PORT} occupied by PID ${portPid}. Attempting rescue...`);
+                // 🛡️ [V12.1] Wait for process to be killed and socket released
                 const success = await diagnostics.killProcess(portPid);
                 if (success) {
-                    console.log("✅ [BOOT] Blocking process termintated. Port liberated.");
+                    console.log(`✅ [BOOT] Blocking process terminated. Port ${PORT} liberated.`);
+                    await new Promise(r => setTimeout(r, 1000)); // Second grace period
                 } else {
-                    console.warn("❌ [BOOT] Could not liberate Port 3000. Subsequent startup may fail.");
+                    console.warn(`❌ [BOOT] Could not liberate Port ${PORT}. Subsequent startup may fail.`);
                 }
             }
         }
 
-        // 5. Start Web Dashboard
-        startWebServer(client);
+
+        // 5. Start Web Dashboard with Retry Mechanism (v12.2)
+        const startWithRetry = async (retryCount = 0) => {
+            try {
+                startWebServer(client);
+                console.log("✅ [BOOT] Web Dashboard started successfully.");
+            } catch (err: any) {
+                if (err.code === "EADDRINUSE" && retryCount < 3) {
+                    console.warn(`⚠️ [BOOT] Port ${PORT} busy. Retrying in 2s... (${retryCount + 1}/3)`);
+                    const owners = await diagnostics.getPidsOnPort(PORT);
+                    for (const owner of owners) {
+                        if (owner !== process.pid) await diagnostics.killProcess(owner);
+                    }
+                    await new Promise(r => setTimeout(r, 2000));
+                    await startWithRetry(retryCount + 1);
+                } else {
+                    console.error("❌ [BOOT] Failed to start Web Dashboard:", err.message);
+                    // We don't exit here to allow the bot (Telegram) to keep running even without dashboard
+                }
+            }
+        };
+
+        await startWithRetry();
 
         // Start autonomous model scouting (Migrated to MaintenanceManager with Idle-Detection)
         // import("./orchestrator.js").then(m => m.startScoutingLoop(client));

@@ -18,6 +18,8 @@ import { globalUserSettings } from "./settings.js";
 import { modelScout } from "./model_scout.js";
 import { activityManager } from "./activity_manager.js";
 import { MemoryManager } from "./memory_manager.js";
+import { MigrationService } from "./migration_service.js";
+
 
 const IDLE_THRESHOLD_MS = 10 * 60 * 1000; // 10 Minutes
 const SCOUT_INTERVAL_MS = 20 * 60 * 1000; // 20 Minutes
@@ -118,11 +120,10 @@ export class MaintenanceManager {
             // 2. Pick next candidate
             const candidateId = modelsManager.getScoutingCandidate();
             if (candidateId) {
-                console.log(`  🎯 [SCOUT] Selected candidate: ${candidateId}`);
-                await modelScout.scoutModel(candidateId);
-            } else {
                 console.log("  ✅ [SCOUT] No candidates found. All models documented.");
             }
+
+
         } catch (error) {
             console.error("❌ [MAINTENANCE] Background scouting loop error:", error);
         }

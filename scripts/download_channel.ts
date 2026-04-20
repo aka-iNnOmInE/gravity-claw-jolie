@@ -14,10 +14,10 @@ import Database from "better-sqlite3";
 import path from "path";
 
 // ─── Configuration ───────────────────────────────────────────────────────────
-const TARGET_CHAT_ID = "-1001323459693"; // "EUC AT"
+const TARGET_CHAT_ID = process.argv[2] || "-1001323459693"; // Default: "EUC AT"
 const CHUNK_SIZE = 100;
 const CHUNK_DELAY = 800; 
-const STOP_DATE = "2024-01-01T00:00:00.000Z"; // 🛑 Deep history anchor
+const STOP_DATE = process.argv[3] || "2024-01-01T00:00:00.000Z"; // Custom anchor
 
 // ─── EUC-Specific Fact Extraction Prompt ─────────────────────────────────────
 const EUC_FACT_PROMPT = `Du bist ein präzises Fakten-Extraktions-Modul für eine EUC-Community (Electric Unicycle).
@@ -91,13 +91,15 @@ async function main() {
         console.warn(`   ⚠️ Topic sync: ${e.message}`);
     }
 
-    // 3. Purge old data for this chat (fresh start)
+    // 3. Resumability [V11.3]: Keep existing data to allow incremental backfill
     const db = getChatLoggerDB();
-    const deleted = db.prepare(`DELETE FROM group_logs WHERE chat_id = ?`).run(TARGET_CHAT_ID.toString());
-    console.log(`🗑️ [CLEANUP] Deleted ${deleted.changes} old entries for fresh re-index.`);
+    console.log(`   ⚙️ [STATUS] Resumable mode active. Joining new messages to existing ${TARGET_CHAT_ID} history.`);
+    
+    // const deleted = db.prepare(`DELETE FROM group_logs WHERE chat_id = ?`).run(TARGET_CHAT_ID.toString());
+    // console.log(`🗑️ [CLEANUP] Deleted ${deleted.changes} old entries for fresh re-index.`);
     
     // Also reset migration state
-    db.prepare(`DELETE FROM migration_state WHERE chat_id = ?`).run(TARGET_CHAT_ID.toString());
+    // db.prepare(`DELETE FROM migration_state WHERE chat_id = ?`).run(TARGET_CHAT_ID.toString());
     db.prepare(`DELETE FROM migration_audit WHERE chat_id = ?`).run(TARGET_CHAT_ID.toString());
 
     // 4. Download ALL messages
@@ -125,7 +127,107 @@ async function main() {
                     || "Unbekannt";
             } catch { /* fallback */ }
 
-            const text = msg.text || "[Media/Other]";
+            let text = msg.text || "[Media/Other]";
+            let metadata: string | undefined = undefined;
+
+            // 🗳️ [V13.7] Poll Participation Extraction
+            if (msg.poll) {
+                try {
+                    const pollQuestion = typeof msg.poll.poll.question === 'string' ? msg.poll.poll.question : (msg.poll.poll.question as any).text || "Unbekannte Umfrage";
+                    console.log(`   🗳️ [POLL] Fetching participants for: "${pollQuestion}"...`);
+                    
+                    let pollResults;
+                    try {
+                        pollResults = await client.invoke(
+                            new Api.messages.GetPollVotes({
+                                peer: TARGET_CHAT_ID,
+                                id: msg.id,
+                                limit: 100
+                            })
+                        );
+                    } catch (e: any) {
+                        if (e.message.includes("POLL_VOTE_REQUIRED")) {
+                            console.log(`      ☝️ Voting required to see results. Looking for 'No' option...`);
+                            
+                            // 🏁 [V13.8] Social Identity Hardening: Find negative/neutral option
+                            let voteIndex = msg.poll!.poll.answers.length - 1; // Default to last option (often "No/Maybe")
+                            const answers = msg.poll!.poll.answers;
+                            
+                            for (let i = 0; i < answers.length; i++) {
+                                const ansText = (answers[i] as any)?.text?.text?.toLowerCase() || (answers[i] as any)?.text?.toLowerCase() || "";
+                                if (ansText.includes("nein") || ansText.includes("no") || ansText.includes("absage") || ansText.includes("not")) {
+                                    voteIndex = i;
+                                    break;
+                                }
+                            }
+
+                            const selectedOption = msg.poll!.poll.answers[voteIndex].option;
+                            console.log(`      🗳️ Casting 'No/Neutral' vote on option ${voteIndex}: "${(answers[voteIndex] as any)?.text?.text || (answers[voteIndex] as any)?.text}"`);
+                            
+                            await client.invoke(new Api.messages.SendVote({
+                                peer: TARGET_CHAT_ID,
+                                msgId: msg.id,
+                                options: [selectedOption]
+                            }));
+                            // Retry fetching
+                            pollResults = await client.invoke(
+                                new Api.messages.GetPollVotes({
+                                    peer: TARGET_CHAT_ID,
+                                    id: msg.id,
+                                    limit: 100
+                                })
+                            );
+                        } else throw e;
+                    }
+
+                    // Map voter IDs to names for the LLM
+                    const voters = (pollResults as any).users || [];
+                    const userMap = new Map();
+                    for (const u of voters) {
+                        const id = u.id ? u.id.toString() : "";
+                        if (id) userMap.set(id, u.firstName || u.username || "Unbekannt");
+                    }
+                    
+                    const voteDetails = (pollResults as any).votes.map((v: any) => {
+                        const vId = (v.userId || v.peerId || v.peer?.userId || v.peer?.chatId)?.toString();
+                        const voterName = userMap.get(vId) || "Unbekannt";
+                        
+                        let optionText = "Unbekannt";
+                        if (v.option) {
+                            try {
+                                const optionIdx = Buffer.from(v.option).readInt8(0);
+                                const ans = msg.poll?.poll.answers[optionIdx];
+                                optionText = (ans as any)?.text?.text || (ans as any)?.text || `Option ${optionIdx}`;
+                            } catch (e) {
+                                console.warn(`      ⚠️ Could not parse option for voter ${voterName}`);
+                            }
+                        }
+                        return { voterName, optionText };
+                    }).filter((vd: any) => vd.voterName !== "Unbekannt");
+
+                    // Group by option
+                    const summaryMap: Record<string, string[]> = {};
+                    voteDetails.forEach((vd: any) => {
+                        if (!summaryMap[vd.optionText]) summaryMap[vd.optionText] = [];
+                        summaryMap[vd.optionText].push(vd.voterName);
+                    });
+
+                    const summaryStrings = Object.entries(summaryMap).map(([opt, names]) => `${opt}: ${names.join(", ")}`);
+                    const pollSummary = `[POLL: ${pollQuestion}] Results: ${summaryStrings.join(" | ")}`;
+                    
+                    text = pollSummary;
+                    metadata = JSON.stringify({
+                        type: "poll",
+                        question: pollQuestion,
+                        results: summaryMap
+                    });
+                } catch (e: any) {
+                    console.warn(`      ⚠️ Poll error: ${e.message}`);
+                    const q = typeof msg.poll.poll.question === 'string' ? msg.poll.poll.question : (msg.poll.poll.question as any).text || "Unbekannte Umfrage";
+                    text = `[POLL: ${q}] (Teilnehmerliste konnte nicht geladen werden)`;
+                }
+            }
+
             const timestamp = new Date(msg.date * 1000).toISOString();
             
             // 🛑 [V11.3] STOP DATE Check
@@ -139,7 +241,7 @@ async function main() {
             const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
 
             if (!isMessageLogged(TARGET_CHAT_ID, msg.id)) {
-                logGroupMessage(TARGET_CHAT_ID, chatTitle, senderName, text, timestamp, msg.id, topicId);
+                logGroupMessage(TARGET_CHAT_ID, chatTitle, senderName, text, timestamp, msg.id, topicId, metadata);
                 totalDownloaded++;
                 if (text !== "[Media/Other]") totalText++;
             }

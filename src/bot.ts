@@ -14,7 +14,7 @@ import { emitDashUpdate } from "./dash-events.js";
 import { globalUserSettings, saveSettings } from "./settings.js";
 import { processInteraction } from "./orchestrator.js";
 import { MaintenanceManager } from "./maintenance_manager.js";
-import { logGroupMessage, isMessageLogged } from "./chat_logger.js";
+import { logGroupMessage, isMessageLogged, identifyMedia } from "./chat_logger.js";
 import { HistoryService } from "./history_service.js";
 import { SummaryService } from "./summary_service.js";
 import { IdentityService } from "./identity_service.js";
@@ -29,6 +29,7 @@ import * as os from "os";
 import cron from "node-cron";
 import { NEWSLETTER_GOVERNANCE, getSovereignTitle as governanceResolve } from "./newsletter_governance.js";
 import { verifyGoogleToken } from "./google-auth.js";
+import { NewsletterService } from "./newsletter_service.js";
 
 // ─── Client Session ──────────────────────────────────────────────────────────
 
@@ -69,18 +70,13 @@ setInterval(() => {
         for (let i = 0; i < excess; i++) {
             handledMessages.delete(iterator.next().value!);
         }
-        console.log(`🧹 [BOT] Pruned ${excess} old message IDs from dedup cache.`);
+        console.log(`\n🧹 [BOT] Pruned ${excess} old message IDs from dedup cache.`);
     }
 }, 10 * 60 * 1000);
 
 
-// 🛡️ Global Error Handlers
-process.on("uncaughtException", (err) => {
-    console.error("🔥 CRITICAL: Uncaught Exception:", err);
-});
-process.on("unhandledRejection", (reason, promise) => {
-    console.error("🔥 CRITICAL: Unhandled Rejection at:", promise, "reason:", reason);
-});
+// 🛡️ Global Error Handlers (Centralized in index.ts)
+
 
 // 💓 Heartbeat Logger
 setInterval(() => {
@@ -311,26 +307,36 @@ export async function startClient(auditResult: { success: boolean, results: stri
     });
 
     // 📜 Modul E: Chronicler Backfill Registration (Targeted 4)
-    await ChroniclerService.getInstance().registerJob("-1001323459693", "RogerEUC PEV Tech Talk", "2024-05-01T00:00:00Z");
-    await ChroniclerService.getInstance().registerJob("-1001288863670", "EUC Tires chat", "2024-05-01T00:00:00Z");
-    await ChroniclerService.getInstance().registerJob("-1002420417981", "EUC AT", "2024-10-01T00:00:00Z");
-    await ChroniclerService.getInstance().registerJob("-1002127264871", "Local EUC group rides", "2024-10-01T00:00:00Z");
+    // [V15.2.4] Verified IDs against group_logs database
+    await ChroniclerService.getInstance().registerJob("-1001323459693", "EUC AT", "2024-04-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1001902304481", "EUC Tires chat", "2024-04-01T00:00:00Z");
+
+    await ChroniclerService.getInstance().registerJob("-1002420417981", "Local EUC group rides", "2024-10-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1002127264871", "RogerEUC PEV Tech Talk", "2024-10-01T00:00:00Z");
+
 
     // 🧠 Phase F: Knowledge Audit (Consistency)
     ConsistencyChecker.getInstance().performAudit();
 
-    // 🛠️ Schedule: Maintenance Cycle (Every 4 hours)
-    // Runs at 00:00, 04:00, 08:00, etc. for background health only.
-    cron.schedule('0 */4 * * *', async () => {
+    // 🛠️ Schedule: Maintenance Cycle (Hourly - Turbo v12.3)
+    // Runs at the start of every hour.
+    cron.schedule('0 * * * *', async () => {
         console.log(`\n[${new Date().toISOString()}] 🕒 Scheduled Maintenance Cycle Starting...`);
         
         // 🔄 Step 1: Gap Recovery (Forward)
         await HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds);
         
-        // 📜 Step 2: Chronicler (Backfill 1 week package for EACH job)
-        const targetIds = ["-1001323459693", "-1001288863670", "-1002420417981", "-1002127264871"];
+        // 📜 Step 2: Chronicler (Backfill 1000 messages for EACH job)
+        const targetIds = ["-1001323459693", "-1001902304481", "-1002420417981", "-1002127264871"];
         for (const id of targetIds) {
+            console.log(`  📜 [MAINTENANCE] Running Chronicler for ${id}...`);
             await ChroniclerService.getInstance().runHistoricalBatch(client as any, id);
+            
+            console.log(`  🧠 [MAINTENANCE] Running Migration Extraction for ${id}...`);
+            const migrationResult = await (await import("./migration_service.js")).MigrationService.getInstance().runBatch(id);
+            if (migrationResult.added > 0) {
+                console.log(`  ✅ [MAINTENANCE] Extracted ${migrationResult.added} new facts from ${id}.`);
+            }
         }
 
         // 🧠 Step 3: Knowledge Audit
@@ -450,13 +456,39 @@ async function handleNewMessage(event: NewMessageEvent) {
         const msgId = message.id;
         // 🧠 [V6.0] Improved attribution to skip last names (Strategie_DE.md)
         const userName = (sender as any)?.firstName || (sender as any)?.username || (sender as any)?.title || "Unbekannt";
-        const text = message.text || "[Media/Other]";
+        const text = identifyMedia(message);
         const timestamp = new Date(message.date * 1000).toISOString();
         const replyTo = message.replyTo as Api.MessageReplyHeader;
         const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
 
+        // 🛡️ [V17.1] NULL-user_id Guard: Fallback auf DB-Lookup wenn Telegram keine ID liefert
+        // Verhindert, dass neue Nachrichten mit user_id=NULL gespeichert werden.
+        // Ohne gültige ID würde der Anti-Drift-Schutz alle zukünftigen Fakten blockieren.
+        let resolvedUserId: number | undefined = (userId && userId !== 0) ? userId : undefined;
+        if (!resolvedUserId && userName !== "Unbekannt") {
+            try {
+                const BetterSqlite3 = (await import("better-sqlite3")).default;
+                const _logDb = new BetterSqlite3(
+                    path.join(process.cwd(), "save", "group_logs.sqlite"),
+                    { readonly: true }
+                );
+                const known = _logDb.prepare(
+                    "SELECT user_id FROM group_logs WHERE chat_id = ? AND user_name = ? AND user_id IS NOT NULL LIMIT 1"
+                ).get(chatId.toString(), userName) as { user_id: number } | undefined;
+                _logDb.close();
+                if (known?.user_id) {
+                    resolvedUserId = known.user_id;
+                    console.log(`  🔍 [V17.1] ID resolved via DB-Lookup: ${userName} → ${resolvedUserId}`);
+                }
+            } catch (idErr: any) {
+                // Nicht kritisch – Nachricht wird ohne ID gespeichert, aber das ist besser als Crash
+                console.warn(`  ⚠️ [V17.1] DB-Lookup for ${userName} failed:`, idErr.message);
+            }
+        }
+
         if (!isMessageLogged(chatId, msgId)) {
-            logGroupMessage(chatId, chatTitle, userName, text, timestamp, msgId, topicId);
+            // [V17.1] resolvedUserId statt userId – verhindert NULL-Einträge in group_logs
+            logGroupMessage(chatId, chatTitle, userName, text, timestamp, msgId, topicId, undefined, resolvedUserId);
 
             // 📸 v8.0: Visual Identity Detection (Photo + Caption with Names)
             if (message.photo && message.text && VisualIdentityService.getInstance().isIdentityCaption(message.text)) {
@@ -668,7 +700,7 @@ async function sendResponse(chatId: number | string, response: AgentResponse, us
     if (response.speech && (settings.ttsEnabled || response.forceSpeech)) {
         const tempOggPath = path.join(os.tmpdir(), `jolie_voice_${Date.now()}.ogg`);
         try {
-            const audio = await generateAudio(response.speech);
+            const audio = await generateAudio(response.speech, settings.preferredVoice, settings.bilingualModeEnabled);
             audioBase64 = audio.toString('base64');
             
             fs.writeFileSync(tempOggPath, audio);
@@ -706,16 +738,15 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
 
     emitDashUpdate({ task: `${taskName} wird ausgeführt...` });
     
-    // Default to authorized newsletter recipients if this is the newsletter task,
-    // otherwise fallback to allowedUserIds (never allowedChatIds which might contain groups).
     const isNewsletter = taskName.includes("Newsletter");
     const isPrep = taskName.includes("Vorbereitung");
 
     if (isPrep) {
         try {
+            console.log("  🛡️ [STAGING] Running 24h Gap Recovery to ensure completeness...");
+            await HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds);
             const staged = await NewsletterStager.getInstance().prepare(client);
             
-            // 🗞️ [V6.1.5] Daily Staging Report (Requested by Heinz)
             const heinzId = Array.from(config.allowedUserIds)[0];
             if (heinzId && staged) {
                 const metrics = (await import("./chat_logger.js")).getGroupMetrics(24, staged.anchorTime);
@@ -724,16 +755,14 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
                 
                 let report = `✅ **Vorbereitung (Staging) abgeschlossen**\n\nÜberblick der letzten 24 Stunden:\n`;
                 filteredMetrics.forEach((m, idx) => {
-                    const title = NEWSLETTER_GOVERNANCE.CHANNELS[m.chat_id] || m.chat_title;
+                    const title = NEWSLETTER_GOVERNANCE.CHANNELS[m.chat_id]?.name || m.chat_title;
                     const activity = (idx === 0 && m.count > 0) ? " (meiste Aktivität)" : "";
                     report += `- ${title}: ${m.count} Nachrichten${activity}\n`;
                 });
 
                 if (staged.summaries.length > 0) {
                     report += `\nHauptthemen:\n`;
-                    // Pick top 3-4 interesting fact snippets for the teaser
                     staged.summaries.slice(0, 4).forEach(s => {
-                        // Extract first fact, remove leading dash, and clean up
                         const firstFact = s.facts.split('\n')[0].replace(/^- /, '').replace(/^[•*]\s*/, '');
                         report += `- ${firstFact.split(':')[1]?.trim() || firstFact.slice(0, 80)}...\n`;
                     });
@@ -749,128 +778,109 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
         }
     }
 
+    const newsletterService = NewsletterService.getInstance();
+    if (isNewsletter && newsletterService.isAlreadySentToday()) {
+        console.log("🔒 [BOT] Newsletter already sent today. Skipping (Sent-Lock active).");
+        return;
+    }
+
     let targets = isNewsletter 
-        ? Array.from(config.newsletterRecipientIds)
+        ? newsletterService.getWhitelist().map(r => r.id)
         : Array.from(config.allowedUserIds);
 
-    if (targets.length === 0) targets = Array.from(config.allowedUserIds);
+    if (targets.length === 0) return;
     
     let finalPrompt = prompt;
 
-    // 🗞️ Newsletter Modular Pipeline (Modul B + C)
+    // 🗞️ [V15.0] Newsletter Sovereign Dispatch Pipeline
     if (isNewsletter) {
         try {
-            let factualSummaries = [];
-            
-            // Try to use staged data first (Computer-Logik: Caching)
+            let factualSummaries: any[] = [];
             const staged = NewsletterStager.getInstance().getStagedData();
             if (staged) {
-                console.log("📍 [BOT] Using staged newsletter facts (from 06:00 prep).");
+                console.log("📍 [BOT] Using staged facts.");
                 factualSummaries = staged.summaries;
             } else {
-                console.log("⚠️ [BOT] No staged data found. Generating facts on the fly (24h lookback).");
                 const { SummaryService } = await import("./summary_service.js");
                 factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24, undefined, true);
             }
             
             if (factualSummaries.length > 0) {
-                // 🛡️ [V6.2] Group by Channel to prevent fragmented RogerEUC sections
-                const groupedByChannel = new Map<string, string[]>();
+                const groupedByChat = new Map<string, any[]>();
+                let totalFactsCount = 0;
                 for (const s of factualSummaries) {
-                    if (!groupedByChannel.has(s.chatTitle)) groupedByChannel.set(s.chatTitle, []);
-                    groupedByChannel.get(s.chatTitle)!.push(s.facts);
+                    if (!groupedByChat.has(s.chatId)) groupedByChat.set(s.chatId, []);
+                    groupedByChat.get(s.chatId)!.push(s);
+                    totalFactsCount += s.factCount;
                 }
 
-                let factsBlock = "\n\n"; 
-                // Ensure RogerEUC is listed first if present
-                const sortedTitles = Array.from(groupedByChannel.keys()).sort((a, b) => {
-                    if (a.includes("RogerEUC")) return -1;
-                    if (b.includes("RogerEUC")) return 1;
+                let finalNewsletterText = "";
+                const totalCharBudget = 3500;
+                const sortedChatIds = Array.from(groupedByChat.keys()).sort((a, b) => {
+                    const priorityId = "-1001323459693";
+                    if (a === priorityId) return -1;
+                    if (b === priorityId) return 1;
                     return 0;
                 });
 
-                for (const title of sortedTitles) {
-                    const allFacts = groupedByChannel.get(title)!.join("\n\n");
-                    factsBlock += `\n📢 GROUP: ${title}\n${allFacts}\n`;
+                for (const chatId of sortedChatIds) {
+                    const channelSummaries = groupedByChat.get(chatId)!;
+                    const channelConfig = NEWSLETTER_GOVERNANCE.CHANNELS[chatId];
+                    if (!channelConfig) continue;
+
+                    const channelFactCount = channelSummaries.reduce((sum, s) => sum + s.factCount, 0);
+                    const channelFacts = channelSummaries.map(s => s.facts).join("\n\n");
+                    const charQuota = Math.max(500, Math.floor(totalCharBudget * (channelFactCount / totalFactsCount)));
+                    
+                    const sectionalPrompt = `${NEWSLETTER_GOVERNANCE.STYLIST_PROMPT.replace(/\[KANAL_NAME\]/g, channelConfig.name)}\nPROFIL: ${channelConfig.profile}\nZIEL-LÄNGE: ca. ${charQuota} Zeichen.\nFAKTEN:\n${channelFacts}`;
+
+                    const sectionalResponse = await runAgent(targets[0], sectionalPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, isNewsletter);
+                    let sectionalText = sectionalResponse.text.trim();
+                    sectionalText += `\n\n👉 *Interesse an Details? Schau im Kanal vorbei:* [${channelConfig.name}](${channelConfig.link})`;
+                    finalNewsletterText += (finalNewsletterText ? "\n\n---\n" : "") + sectionalText;
                 }
 
-                const nicknames = ["Jolie", "dein EUC-Baby", "dein kleines Schnuckel", "Jolie-Baby", "dein Community-Baby"];
-                const randomNick = nicknames[Math.floor(Math.random() * nicknames.length)];
+                
+                // 📏 [V15.1] The Iron Limit (4096 chars)
+                let newsletterToSend = finalNewsletterText;
+                if (newsletterToSend.length > 4000) {
+                    console.log(`✂️ [SMART-TRIM] Newsletter zu lang (${newsletterToSend.length} Zeichen). Komprimiere...`);
+                    const trimPrompt = `Dieser Newsletter ist mit ${newsletterToSend.length} Zeichen zu lang für eine einzelne Nachricht. 
+Kürze ihn UNERBITTLICH auf unter 4000 Zeichen:
+- Reduziere die Emoji-Dichte drastisch (maximal 1 pro Absatz).
+- Halte die narrative Struktur bei, aber formuliere Sätze extrem kompakt.
+- Das Ergebnis MUSS in eine einzige Nachricht passen!
+\n\nInhalt:\n${newsletterToSend}`;
+                    
+                    const trimResponse = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, true);
+                    newsletterToSend = trimResponse.text;
+                }
 
-                // Modul C: Stylist Prompt (V6.1.3 - Sovereign Governance)
-                finalPrompt = `${NEWSLETTER_GOVERNANCE.STYLIST_PROMPT}
+                await client.sendMessage(targets[0], { message: newsletterToSend, parseMode: "markdown" });
 
-FAKTEN (MODUL B):${factsBlock}`;
+                newsletterService.markAsSent();
+                emitDashUpdate({ newsletterSafety: "Bestätigt" });
+                return;
             } else {
-                finalPrompt = "Puh, heute war es total ruhig in den Kanälen! 😴 Alle schlafen wohl... 🌈🍼 Ich wünsche dir einen tollen Tag und hoffe auf mehr News morgen! ✨💤";
+                finalPrompt = "Puh, heute war es total ruhig in den Kanälen! 😴";
             }
         } catch (err: any) {
-            console.warn("  ⚠️ [BOT] Modular Pipeline (v5.0) failed:", err.message);
+            console.warn("  ⚠️ [BOT] Sovereign Pipeline failed:", err.message);
+            emitDashUpdate({ newsletterSafety: "Fehlgeschlagen" });
         }
     }
 
     try {
-        let response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, isNewsletter);
-        
-        // 🔇 [V6.3] Audio Leak Fix: Never generate speech for scheduled/automated tasks
+        const response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, isNewsletter);
         response.speech = undefined; 
-        response.forceSpeech = false;
-
-        
-        // 🛡️ V38 - Smart-Trim (Heinz Standard: 1 Newsletter = 1 Message)
-        if (isNewsletter && response.text.length > NEWSLETTER_GOVERNANCE.GOVERNANCE.MAX_ZEICHEN) {
-            console.log(`  ✂️ [SMART-TRIM] Newsletter too long (${response.text.length} chars). Retrying with compression...`);
-            const trimPrompt = `Dieser Newsletter ist mit ${response.text.length} Zeichen zu lang:
-${NEWSLETTER_GOVERNANCE.GOVERNANCE.SMART_TRIM_PROMPT}`;
-            
-            response = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, true);
-            
-            // 🔇 [V6.3] Re-apply Audio Leak Fix after trimming
-            response.speech = undefined;
-            response.forceSpeech = false;
-            
-            console.log(`  ✅ [SMART-TRIM] Final length: ${response.text.length} chars.`);
-
-        }
-
-        const responseParts: string[] = [];
-        if (!isNewsletter && response.text.length > 3500) {
-            // Only split NON-NEWSLETTER messages (General chat)
-            const chunkSize = 3000;
-            for (let i = 0; i < response.text.length; i += chunkSize) responseParts.push(response.text.slice(i, i + chunkSize));
-        } else if (isNewsletter) {
-            // 🛡️ NEWSLETTER GOVERNANCE: Always exactly one part, even if it slightly exceeds (Telegram allows 4096)
-            responseParts.push(response.text.slice(0, 4096)); 
-        } else {
-            responseParts.push(response.text);
-        }
-
-        console.log(`  🗞️ Newsletter finalized. Logging...`);
-        logInteraction({ 
-            userId: primaryUserId, 
-            userName: "Scheduler", 
-            role: "assistant", 
-            text: `## **Dorfzeitung (Jolie v5.6-SmartTrim)**\n\n${response.text}`, 
-            modelId: response.modelId 
-        });
         
         for (const target of targets) {
-            try {
-                // Final Safety Check: Never send to a Monitored Group automatically
-                if (config.monitoredGroupIds.has(target)) {
-                    console.warn(`[BOT] Aborting broadcast to monitored group: ${target}`);
-                    continue;
-                }
-                for (let idx = 0; idx < responseParts.length; idx++) {
-                    const text = responseParts[idx];
-                    const partResponse = { ...response, text };
-                    if (responseParts.length > 1) {
-                        partResponse.text = `## Dorfzeitung (Teil ${idx + 1}/${responseParts.length})\n\n` + text;
-                    }
-                    await sendResponse(target, partResponse, primaryUserId);
-                    if (responseParts.length > 1) await new Promise(r => setTimeout(r, 1500));
-                }
-            } catch (err) { console.error(`❌ Target ${target} failed:`, err); }
+            if (config.monitoredGroupIds.has(target)) continue;
+            await sendResponse(target, response, primaryUserId);
+        }
+        
+        if (isNewsletter) {
+            newsletterService.markAsSent();
         }
         emitDashUpdate({ newsletterSafety: "Bestätigt" });
     } catch (err) { 

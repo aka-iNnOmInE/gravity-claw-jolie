@@ -395,6 +395,7 @@ export class HeartbeatEngine {
             // PowerShell Script im Hintergrund starten (Detached)
             const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", scriptPath], {
                 detached: true,
+                shell: true, // 🛡️ [V12.1] Required for Windows background spawning
                 stdio: ["ignore", "pipe", "pipe"],
                 windowsHide: true,
                 cwd: process.cwd()
@@ -402,13 +403,14 @@ export class HeartbeatEngine {
 
             const debugLog = path.join(process.cwd(), "save", "revival_debug.log");
             child.stdout?.on('data', (data) => {
-                fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDOUT: ${data.toString()}\n`);
+                try { fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDOUT: ${data.toString()}\n`); } catch(e) {}
             });
             child.stderr?.on('data', (data) => {
-                fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDERR: ${data.toString()}\n`);
+                try { fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDERR: ${data.toString()}\n`); } catch(e) {}
             });
 
             child.unref(); // Prozess vom Haupt-Event-Loop entkoppeln
+
             
             // Audit-Eintrag schreiben
             const auditLog = path.join(process.cwd(), "save", "audit", "sentinel_audit_system.md");

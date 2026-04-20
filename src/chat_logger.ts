@@ -4,8 +4,9 @@
 import Database from "better-sqlite3";
 import * as fs from "fs";
 import * as path from "path";
+import { Api } from "telegram";
 
-const SAVE_DIR = path.join(process.cwd(), "save");
+const SAVE_DIR = process.env.SAVE_DIR || path.join(process.cwd(), "save");
 const DB_PATH = path.join(SAVE_DIR, "group_logs.sqlite");
 
 // ─── Database Initialization ─────────────────────────────────────────────────
@@ -26,11 +27,13 @@ export function getChatLoggerDB(): Database.Database {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 chat_id TEXT NOT NULL,
                 chat_title TEXT NOT NULL,
+                user_id INTEGER, -- [V15.2.3] Added to match Private Chat standard
                 user_name TEXT NOT NULL,
                 text TEXT NOT NULL,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
                 msg_id TEXT,
-                topic_id TEXT
+                topic_id TEXT,
+                metadata TEXT
             );
         `);
 
@@ -105,34 +108,82 @@ export function getChatLoggerDB(): Database.Database {
     return db;
 }
 
+/**
+ * Identifies the type of media or action in a message and returns a descriptive text.
+ * [V12.5] Support for Polls and Service Actions for migration quality.
+ */
+export function identifyMedia(message: any): string {
+    if (message.text) return message.text;
+
+    // 📊 Poll handling
+    if (message.media && (message.media.className === 'MessageMediaPoll' || message.media instanceof Api.MessageMediaPoll)) {
+        const poll = (message.media as any).poll;
+        const results = (message.media as any).results;
+        let text = `[POLL] Frage: ${poll.question}`;
+        if (poll.answers) {
+            text += ` | Optionen: ` + poll.answers.map((a: any) => a.text).join(", ");
+        }
+        if (results && results.results) {
+            text += ` | Stand: ` + results.results.map((r: any, i: number) => {
+                const answer = poll.answers[i];
+                return `${answer ? answer.text : 'Option ' + (i+1)}: ${r.count} Stimmen`;
+            }).join(", ");
+        }
+        return text;
+    }
+
+    // ⚡ Service Actions (e.g. Group Events, Title Changes)
+    if (message.action) {
+        const action = message.action;
+        const type = action.className || (action.constructor ? action.constructor.name : "Unbekannte Aktion");
+        
+        // Specialized action descriptions
+        if (type === "MessageActionChatEditTitle") return `[ACTION] Gruppentitel geändert zu: ${action.title}`;
+        if (type === "MessageActionChatAddUser") return `[ACTION] Benutzer zur Gruppe hinzugefügt`;
+        if (type === "MessageActionChatDeleteUser") return `[ACTION] Benutzer aus Gruppe entfernt`;
+        if (type === "MessageActionChatCreate") return `[ACTION] Gruppe erstellt: ${action.title}`;
+        
+        return `[ACTION] ${type}`;
+    }
+
+    return "[Media/Other]";
+}
+
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 export interface GroupMessage {
     id?: number;
     chat_id: string;
     chat_title: string;
+    user_id?: number; // [V15.2.3]
     user_name: string;
     text: string;
     timestamp?: string;
     topic_id?: string;
     topic_title?: string;
+    metadata?: string;
 }
 
 /**
  * Log a message from a group chat.
  */
-export function logGroupMessage(chatId: string | number, chatTitle: string, userName: string, text: string, timestamp?: string, msgId?: string | number, topicId?: string | number): void {
+export function logGroupMessage(chatId: string | number, chatTitle: string, userName: string, text: string, timestamp?: string, msgId?: string | number, topicId?: string | number, metadata?: string, userId?: number): void {
     const database = getChatLoggerDB();
+    
+    // Ensure column exists (hot-fix migration)
+    try { database.exec("ALTER TABLE group_logs ADD COLUMN metadata TEXT"); } catch {}
+    try { database.exec("ALTER TABLE group_logs ADD COLUMN user_id INTEGER"); } catch {} // [V15.2.3] Hot-fix
+
     if (timestamp) {
         database.prepare(`
-            INSERT INTO group_logs (chat_id, chat_title, user_name, text, timestamp, msg_id, topic_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(chatId.toString(), chatTitle, userName, text, timestamp, msgId?.toString() || null, topicId?.toString() || null);
+            INSERT INTO group_logs (chat_id, chat_title, user_id, user_name, text, timestamp, msg_id, topic_id, metadata)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(chatId.toString(), chatTitle, userId || null, userName, text, timestamp, msgId?.toString() || null, topicId?.toString() || null, metadata || null);
     } else {
         database.prepare(`
-            INSERT INTO group_logs (chat_id, chat_title, user_name, text, msg_id, topic_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-        `).run(chatId.toString(), chatTitle, userName, text, msgId?.toString() || null, topicId?.toString() || null);
+            INSERT INTO group_logs (chat_id, chat_title, user_id, user_name, text, msg_id, topic_id, metadata)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(chatId.toString(), chatTitle, userId || null, userName, text, msgId?.toString() || null, topicId?.toString() || null, metadata || null);
     }
 }
 
@@ -190,7 +241,7 @@ export function getMigrationState(chatId: string | number, topicId: string | num
 }
 
 /**
- * 🛡️ [V11.2] Update the migration checkpoint.
+ * 🛡️ [V11.2] Update the migration checkpoint. (v15.2 Upgrade: ensures persistence)
  */
 export function setMigrationState(chatId: string | number, topicId: string | number, timestamp: string): void {
     const database = getChatLoggerDB();
@@ -201,6 +252,14 @@ export function setMigrationState(chatId: string | number, topicId: string | num
             last_processed_timestamp = excluded.last_processed_timestamp,
             updated_at = CURRENT_TIMESTAMP
     `).run(chatId.toString(), topicId.toString(), timestamp);
+}
+
+/**
+ * 🛡️ [V15.2.3] Emergency Reset for architectural upgrades
+ */
+export function resetMigrationState(chatId: string | number, topicId: string | number): void {
+    const database = getChatLoggerDB();
+    database.prepare(`DELETE FROM migration_state WHERE chat_id = ? AND topic_id = ?`).run(chatId.toString(), topicId.toString());
 }
 
 /**

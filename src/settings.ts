@@ -10,6 +10,8 @@ export interface UserSettings {
     budgetLocked?: boolean;
     magicModeEnabled?: boolean;
     backgroundScoutingEnabled?: boolean;
+    preferredVoice?: string;
+    bilingualModeEnabled?: boolean;
 }
 
 const SETTINGS_FILE = path.join(process.cwd(), "save", "user_settings.json");

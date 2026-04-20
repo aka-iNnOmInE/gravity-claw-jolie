@@ -45,3 +45,9 @@ Every1. **Stabilität geht vor Schnelligkeit**: Halte dich zwingend an die **[ST
 ## 8. The Holy Sanctuary (Persistence)
 - **Excluded Folders**: The `save/` directory (Audit, Context, Memory, Checkpoints, Logs) MUST be excluded from all code-level restores or zip rollbacks.
 - **Incident Reports**: Every system restore must be documented in `save/audit/communication_journal.md` BEFORE it is executed, ensuring a persistent audit trail of why the "time travel" occurred.
+
+## 9. Encoding Standards
+- **Strict UTF-8**: Alle Projektdateien (Code, Audit-Logs, Journal, Lessons Learned) MÜSSEN zwingend im UTF-8 Format (ohne BOM) gespeichert werden.
+- **Verbot von Legacy-Encodings**: Die Nutzung von UTF-16, ANSI oder anderen regionalen Zeichensätzen ist streng untersagt, um die Kompatibilität zwischen PowerShell, Node.js und KI-Agenten zu gewähren.
+- **Sonderzeichen-Integrität**: Deutsche Umlaute (ä, ö, ü, ß) und Symbole müssen korrekt kodiert sein. JEDER Agent muss beim Schreiben von Dateien sicherstellen, dass die Kodierung nicht beschädigt wird (keine "Broken UTF-8" Sequenzen wie "Y'o").
+- **Verification Requirement**: Nach massiven Datei-Edits in Audit-Logs ist die Lesbarkeit der Umlaute via Terminal (`Get-Content`) stichprobenartig zu prüfen.

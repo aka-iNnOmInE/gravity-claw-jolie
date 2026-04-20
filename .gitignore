@@ -14,25 +14,11 @@ build/
 
 # Local Data & Logs
 save/
-!save/audit/
-!save/audit/*.md
-!save/audit/*.json
-!save/model_ratings.json
-!save/memory.md
-!save/association/
-save/*.sqlite
-save/*.db
-save/*.log
-save/*.mp3
-save/*.txt
-save/*.lock
-save/memory/
-save/context/
+tmp/
 test_*.ts
 test_*.js
 test_*.cjs
 *.log
-tmp/
 
 # System Files
 .DS_Store

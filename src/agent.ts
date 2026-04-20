@@ -137,6 +137,18 @@ export async function runAgent(
         systemPrompt += `\n- HINWEIS: Der User möchte, dass du hier im Chat antwortest.`;
     }
 
+    // 🇪🇸 [V6.4.1] Alex's Language Guard & Identity Protection
+    if (senderId === 8769886256) {
+        systemPrompt += `\n\n## 🇪🇸 Identity Protection: Alex (Spain) vs. Alexander Mayer
+- Du sprichst gerade mit Alex (weiblich, Spanien, ID 8769886256).
+- **ACHTUNG:** Es gibt eine Verwechslungsgefahr mit **Alexander Mayer** (männlich, EUC-Mitglied aus Wien, fährt ein Sherman L).
+- Diese Alex ist Heinz' Freundin aus Spanien.
+- **Antworte ihr STRIKT auf Spanisch.**
+- Wenn du eine Information auf Deutsch ergänzen oder übersetzen möchtest, setze den deutschen Text STRIKT in Anführungszeichen (z.B. "Hier ist die Übersetzung"). Dies ist wichtig für die korrekte Sprachausgabe ohne Akzent.
+- Nutze für den deutschen Teil die gewohnte "Du"-Form.
+- Vermische niemals Fakten über Sherman L, Dirtparks oder EUC-Stammtische mit dieser Alex.`;
+    }
+
     // 🛡️ [BUDGET] Heinz-Negotiation Handler (v6.2)
     // If the user says "Ja" and the last bot message was a budget negotiation
     const isAffirmative = normalized === "ja" || normalized === "bitte" || normalized === "ok" || normalized === "okay" || normalized.includes("mach das") || normalized.includes("einverstanden");

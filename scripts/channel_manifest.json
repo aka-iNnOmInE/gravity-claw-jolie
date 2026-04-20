@@ -1,0 +1,31 @@
+{
+    "channels": [
+        {
+            "name": "EUC AT",
+            "id": "-1001323459693",
+            "anchor_date": "2024-01-01",
+            "status": "operational"
+        },
+        {
+            "name": "EUC Tires chat",
+            "id": "-1001902304481",
+            "anchor_date": "2024-01-01",
+            "status": "operational"
+        },
+        {
+            "name": "Local EUC group rides",
+            "id": "-1002420417981",
+            "anchor_date": "2024-01-01",
+            "status": "operational"
+        },
+        {
+            "name": "RogerEUC PEV Tech Talk",
+            "id": "-1001780819425",
+            "link": "https://t.me/+KVzCwlaU6g83Y2Vh",
+            "anchor_date": "2025-01-01",
+            "status": "backfill_pending"
+        }
+    ],
+    "version": "1.0",
+    "updated_at": "2026-04-18T00:20:00Z"
+}

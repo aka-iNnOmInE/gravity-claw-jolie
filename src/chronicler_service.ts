@@ -1,9 +1,9 @@
 import { TelegramClient, Api } from "telegram";
 import { getOldestMessageInfo, logGroupMessage, isMessageLogged, getChatLoggerDB } from "./chat_logger.js";
 
-const CHUNK_SIZE = 50; // Kleine Häppchen (Heinz-Prinzip) 🐢
-const BATCH_SIZE = 250; // Konservative Batch-Größe pro 4h-Zyklus
-const DELAY_BETWEEN_CHUNKS = 2000; // 2s Pause zwischen 50er-Häppchen
+const CHUNK_SIZE = 100; // Erhöhte Häppchen (Turbo-Mode) 🚀
+const BATCH_SIZE = 1000; // Erhöhte Batch-Größe pro Zyklus
+const DELAY_BETWEEN_CHUNKS = 1500; // Verkürzte Pause (1.5s)
 
 export interface BackfillStatus {
     chatId: string;
@@ -21,7 +21,7 @@ export class ChroniclerService {
     private static instance: ChroniclerService;
     private isBusy: boolean = false;
 
-    private constructor() {}
+    private constructor() { }
 
     public static getInstance(): ChroniclerService {
         if (!ChroniclerService.instance) {
@@ -33,7 +33,7 @@ export class ChroniclerService {
     public async registerJob(chatId: string, chatTitle: string, targetDate: string) {
         const oldest = getOldestMessageInfo(chatId);
         const oldestId = oldest.msg_id ? parseInt(oldest.msg_id) : 0;
-        
+
         const db = getChatLoggerDB();
         db.prepare(`
             INSERT INTO backfill_jobs (chat_id, chat_title, oldest_msg_id, target_date, status)
@@ -87,14 +87,24 @@ export class ChroniclerService {
                         const replyTo = msg.replyTo as Api.MessageReplyHeader;
                         const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
 
+                        // [V15.2.4] Ultimate Diligence: Resolve actual sender and ID
+                        const senderId = Number(msg.senderId || (msg.fromId as any)?.userId || 0);
+                        let senderName = "Unbekannt";
+                        try {
+                            const sender = await msg.getSender() as any;
+                            senderName = sender?.firstName || sender?.username || sender?.title || "Unbekannt";
+                        } catch (e) { }
+
                         logGroupMessage(
                             chatId,
                             job.chat_title,
-                            "User",
+                            senderName,
                             msg.text || "[Media]",
                             msgDate.toISOString(),
                             msg.id,
-                            topicId
+                            topicId,
+                            undefined,
+                            senderId
                         );
                         fetchedCount++;
                     }
@@ -107,7 +117,7 @@ export class ChroniclerService {
 
             // Update status
             db.prepare('UPDATE backfill_jobs SET oldest_msg_id = ?, status = ? WHERE chat_id = ?')
-              .run(currentOldestId, reachedTarget ? 'completed' : 'idle', chatId);
+                .run(currentOldestId, reachedTarget ? 'completed' : 'idle', chatId);
 
             console.log(`  ✅ [CHRONICLER] Batch finished: ${fetchedCount} messages. Oldest ID now: ${currentOldestId}`);
             if (reachedTarget) console.log(`  🏆 [CHRONICLER] Target date reached for ${job.chat_title}!`);

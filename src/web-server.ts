@@ -29,6 +29,7 @@ function loadScoutingRatings(): any {
 }
 
 let ioServer: Server | null = null;
+let activeServer: http.Server | null = null;
 
 // The emitDashUpdate now happens via dashEvents.on elsewhere or we can keep the helper 
 // but it's better to just use the one from dash-events.ts everywhere.
@@ -459,9 +460,18 @@ export function startWebServer(client: TelegramClient) {
 
     server.on("error", (err: any) => {
         if (err.code === "EADDRINUSE") {
-            console.error(`\n❌ [WEB] FATAL: Port ${PORT} is already in use by another process.`);
-            console.error(`   Ensure all zombie node processes are killed before restarting.`);
-            diagnostics.handleFatalError("web-server-port-conflict", err);
+            const retryCount = (server as any)._retryCount || 0;
+            if (retryCount < 3) {
+                (server as any)._retryCount = retryCount + 1;
+                console.warn(`\n⚠️ [WEB] Port ${PORT} busy. Retry ${retryCount + 1}/3 in 2s...`);
+                setTimeout(() => {
+                    server.close();
+                    server.listen(PORT);
+                }, 2000);
+            } else {
+                console.error(`\n❌ [WEB] FATAL: Port ${PORT} still in use after 3 retries.`);
+                diagnostics.handleFatalError("web-server-port-conflict", err);
+            }
         } else {
             console.error("❌ [WEB] Server error:", err);
             diagnostics.handleFatalError("web-server-error", err);
@@ -469,6 +479,22 @@ export function startWebServer(client: TelegramClient) {
     });
 
     server.listen(PORT, () => {
+        activeServer = server;
         console.log(`\n🚀 [WEB] Interface is running at http://localhost:${PORT}`);
     });
+}
+
+/**
+ * Gracefully stops the web server and releases the port.
+ */
+export async function stopWebServer() {
+    if (activeServer) {
+        console.log("🛑 [WEB] Stopping server and releasing port...");
+        return new Promise<void>((resolve) => {
+            activeServer?.close(() => {
+                activeServer = null;
+                resolve();
+            });
+        });
+    }
 }

@@ -24,13 +24,44 @@ for (const u of topUsers) {
     for (const f of facts) lines.push(`    [${f.category}] ${f.fact}`);
 }
 
-lines.push("\n\n=== CHECKPOINT STATUS ===");
-const states = logDb.prepare(`SELECT * FROM migration_state WHERE chat_id = '-1002420417981'`).all();
-for (const s of states) lines.push(`  Topic ${s.topic_id}: bis ${s.last_processed_timestamp}`);
+const sId = '-1001323459693';
+lines.push(`\n=== CHECKPOINT STATUS (Chat ${sId}) ===`);
+const states = logDb.prepare(`SELECT * FROM migration_state WHERE chat_id = ?`).all(sId);
+for (const s of states) {
+    const ts = s.last_processed_timestamp;
+    let dateStr = 'NIE';
+    if (ts) {
+        if (typeof ts === 'number') {
+            dateStr = new Date(ts * 1000).toISOString();
+        } else if (typeof ts === 'string') {
+            dateStr = ts.includes('T') ? ts : new Date(parseInt(ts) * 1000).toISOString();
+        }
+    }
+    lines.push(`  Topic ${s.topic_id}: bis ${dateStr}`);
+}
+
 
 lines.push("\n=== AUDIT LOG ===");
-const audits = logDb.prepare(`SELECT * FROM migration_audit WHERE chat_id = '-1002420417981' ORDER BY timestamp DESC`).all();
-for (const a of audits) lines.push(`  Batch ${a.batch_start} → ${a.batch_end} | +${a.facts_added} | model=${a.model_id}`);
+const audits = logDb.prepare(`SELECT * FROM migration_audit WHERE chat_id = ? ORDER BY timestamp DESC`).all(sId);
+for (const a of audits) {
+    const startTs = a.batch_start;
+    const endTs = a.batch_end;
+    let startStr = 'k.A.';
+    let endStr = 'k.A.';
+    
+    if (startTs) {
+        if (typeof startTs === 'number') startStr = new Date(startTs * 1000).toISOString();
+        else if (typeof startTs === 'string') startStr = startTs.includes('T') ? startTs : new Date(parseInt(startTs) * 1000).toISOString();
+    }
+    if (endTs) {
+        if (typeof endTs === 'number') endStr = new Date(endTs * 1000).toISOString();
+        else if (typeof endTs === 'string') endStr = endTs.includes('T') ? endTs : new Date(parseInt(endTs) * 1000).toISOString();
+    }
+    lines.push(`  Batch ${startStr} → ${endStr} | +${a.facts_added} | model=${a.model_id}`);
+}
+
+
+
 
 const report = lines.join("\n");
 fs.writeFileSync(path.join(process.cwd(), "save", "migration_final_report.txt"), report);

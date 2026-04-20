@@ -1,5 +1,5 @@
 import { TelegramClient, Api } from "telegram";
-import { getLastMessageInfo, logGroupMessage, isMessageLogged, saveTopicName } from "./chat_logger.js";
+import { getLastMessageInfo, logGroupMessage, isMessageLogged, saveTopicName, identifyMedia } from "./chat_logger.js";
 import { emitDashUpdate } from "./dash-events.js";
 
 const CHUNK_SIZE = 100;
@@ -95,7 +95,7 @@ export class HistoryService {
                             } catch { /* fallback to Unbekannt */ }
 
                             const chatTitle = (await client.getEntity(chatId) as any)?.title || "Unknown Group";
-                            const text = msg.text || "[Media/Other]";
+                            const text = identifyMedia(msg);
                             
                             // Extract Topic ID (Forum support)
                             const replyTo = msg.replyTo as Api.MessageReplyHeader;

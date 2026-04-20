@@ -15,11 +15,10 @@ export async function syncSessionUsage() {
         const state = JSON.parse(fs.readFileSync(QUOTA_STATE_FILE, "utf-8"));
         const files = fs.readdirSync(AUDIT_DIR).filter(f => f.includes("_usage_") && f.endsWith(".json"));
 
-        const analytics: any = {
-            FLASH: { tokens: 0, cost: 0, models: [], refreshIn: "—", modelTotals: {} },
-            PRO: { tokens: 0, cost: 0, models: [], refreshIn: "—", modelTotals: {} },
-            THINKING: { tokens: 0, cost: 0, models: [], refreshIn: "—", modelTotals: {} }
-        };
+        const analytics: any = {};
+        for (const groupId of Object.keys(state.groups)) {
+            analytics[groupId] = { tokens: 0, cost: 0, models: [], refreshIn: "—", modelTotals: {} };
+        }
 
         // Prepare groups based on state config
         for (const [groupId, group] of Object.entries(state.groups)) {
@@ -38,11 +37,12 @@ export async function syncSessionUsage() {
 
             for (const [groupId, group] of Object.entries(state.groups)) {
                 const g = group as any;
-                const resetTime = new Date(g.reset_timestamp).getTime();
+            const resetTime = new Date(g.reset_timestamp).getTime();
+            const normalizedGroupModels = g.models.map((m: string) => normalizeModelName(m));
 
-                if (g.models.includes(data.model) && timestamp >= resetTime) {
-                    const totalTokens = (data.metrics.input_tokens_est || 0) + (data.metrics.output_tokens_est || 0);
-                    const totalCost = (data.metrics.cost_usd_est || 0);
+            if (normalizedGroupModels.includes(normalizeModelName(data.model)) && timestamp >= resetTime) {
+                const totalTokens = (data.metrics.input_tokens_est || 0) + (data.metrics.output_tokens_est || 0);
+                const totalCost = (data.metrics.cost_usd_est || 0);
                     
                     analytics[groupId].tokens += totalTokens;
                     analytics[groupId].cost += totalCost;
@@ -111,3 +111,23 @@ function calculateRefreshIn(targetIso: string): string {
     const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
     return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
 }
+
+/**
+ * Normalizes a model name by removing version numbers and common noise
+ * to allow for more flexible matching across different logging versions.
+ */
+function normalizeModelName(name: string | undefined): string {
+    if (!name) return "";
+    return name
+        .toLowerCase()
+        .replace(/3\.5/g, "")
+        .replace(/4\.6/g, "")
+        .replace(/3\.1/g, "")
+        .replace(/2\.0/g, "")
+        .replace(/1\.5/g, "")
+        .replace(/v\d+(\.\d+)*/g, "") // remove v1.0, v11.7 etc
+        .replace(/[\(\)]/g, "")     // remove parentheses
+        .replace(/[\s-]+/g, "")      // remove spaces and dashes
+        .trim();
+}
+

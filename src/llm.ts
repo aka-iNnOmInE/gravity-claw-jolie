@@ -196,11 +196,12 @@ async function chatOpenAI(
 
     if (!res.ok) {
         const errorText = await res.text();
-        console.error(`❌ OpenRouter HTTP Error ${res.status}:`, errorText);
+        console.error(`❌ [LLM] OpenRouter HTTP Error ${res.status} (${modelId}):`, errorText);
         
         // Create an error object with a status property for the fallback logic
-        const err = new Error(`Chat failed (OpenRouter ${res.status}): ${errorText.slice(0, 200)}`) as any;
+        const err = new Error(`Chat failed (OpenRouter ${res.status}): ${errorText.slice(0, 500)}`) as any;
         err.status = res.status;
+        err.body = errorText; // Store for diagnostics
         throw err;
     }
 
@@ -411,8 +412,8 @@ export async function chat(
                 modelsManager.markAsFailed(finalModel);
             }
 
-            // 🛡️ Fix #3: Try Groq direct for compatible models on 403/503
-            if ((status === 403 || status === 503) && config.groqApiKey) {
+            // 🛡️ Fix #3: Try Groq direct for compatible models on 403/429/503
+            if ((status === 403 || status === 429 || status === 503) && config.groqApiKey) {
                 const groqModels: Record<string, string> = {
                     "meta-llama/llama-3.1-8b-instruct:free": "llama-3.1-8b-instant",
                     "meta-llama/llama-3-8b-instruct:free": "llama3-8b-8192",
@@ -589,8 +590,8 @@ export async function transcribeAudio(
  * Normalizes text for more natural speech output (TTS).
  * Expands abbreviations, cleans markdown, and handles special symbols.
  */
-function normalizeTextForSpeech(text: string): string {
-    return text
+function normalizeTextForSpeech(text: string, voice?: string): string {
+    let normalized = text
         // 1. Strip Emojis
         .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF])/g, '')
         
@@ -695,13 +696,64 @@ function normalizeTextForSpeech(text: string): string {
         })
         // Strip parentheses around years or full dates to prevent awkward pauses
         .replace(/\((\d{1,4}[^)]*)\)/g, ' $1 ')
-        // Time: HH:mm -> HH Uhr mm (e.g. 14:30 -> 14 Uhr 30). Prevents "6 Uhr 15 Uhr" if Uhr already exists.
-        .replace(/\b(\d{1,2}):(\d{2})(\s*Uhr)?\b/gi, (match, hh, mm) => `${hh} Uhr ${mm}`)
+        // Time: HH:mm -> HH Uhr mm (e.g. 14:30 -> 14 Uhr 30).
+        .replace(/\b(\d{1,2}):(\d{2})\b/gi, (match, hh, mm) => {
+            if (voice && (voice.startsWith("es-") || voice.includes("-Elvira"))) {
+                return `${hh} ${mm}`; // Spanish time
+            }
+            return `${hh} Uhr ${mm}`; // German time
+        })
+        // Range Detection: 10 - 14 -> 10 bis 14
+        .replace(/(\d+)\s*[-–—]\s*(\d+)/g, (match, start, end) => {
+            if (voice && (voice.startsWith("es-") || voice.includes("-Elvira"))) {
+                return `${start} a ${end}`; // Spanish range
+            }
+            return `${start} bis ${end}`; // German range
+        })
 
-        // 11. Phonetic hints & Anglicisms (Tricking the German voice into English pronunciation)
+    // 🇪🇸 [V6.4] Spanish Phonetic Bridge Integration
+    if (voice && (voice.startsWith("es-") || voice.includes("-Elvira"))) {
+        normalized = normalized
+            // 1. Correct "y" (Conjunction) to "i" (IPA /i/)
+            .replace(/\by\b/gi, 'i')
+            .replace(/\by tú\?/gi, 'i tú?')
+            
+            // 2. Resolve "ll" (Double-L) to "j" (Phonetic /ʝ/)
+            .replace(/\bll([aeiou])/gi, 'j$1')
+            .replace(/([aeiou])ll([aeiou])/gi, '$1j$2')
+            
+            // 3. Bilabial Merger: replace "v" with "b" (Spanish has no distinct /v/ sound)
+            .replace(/\bv([aeiou])/gi, 'b$1')
+            .replace(/([aeiou])v([aeiou])/gi, '$1b$2')
+            
+            // 4. Trill Assist: emphasize initial "r"
+            .replace(/\br([aeiou])/gi, 'rr$1');
+            
+        // 5. Spanish Abbreviation Expansion
+        normalized = normalized
+            .replace(/\bp\. ?ej\.\b/gi, 'por ejemplo')
+            .replace(/\betc\.\b/gi, 'etcétera')
+            .replace(/\bsr\.\b/gi, 'señor')
+            .replace(/\bsra\.\b/gi, 'señora');
+            
+        // 6. Spanish Units
+        normalized = normalized
+            .replace(/\bWh\b/g, 'vatios-hora')
+            .replace(/\bAh\b/g, 'amperios-hora')
+            .replace(/\bkm\/h\b/gi, 'kilómetros por hora')
+            .replace(/\b°C\b/g, 'grados Celsius')
+            .replace(/\bA\b/g, 'amperios')
+            .replace(/\bV\b/g, 'voltios')
+            .replace(/\bW\b/g, 'vatios');
+    }
+
+    normalized = normalized
+        // 11. Universal Phonetic hints & Anglicisms (IPA Aligned)
         .replace(/\bSidecar\b/gi, 'Saidkar')
-        .replace(/\bNewsletter\b/gi, 'Niuslätter')
-        .replace(/\bCredits\b/gi, 'Kräddits')
+        .replace(/\bGroq\b/gi, 'Grok')
+        .replace(/\bWhisper\b/gi, 'Wisper')
+        .replace(/\bNewsletter\b/gi, 'Njusletter')
+        .replace(/\bCredits\b/gi, 'Kreddits')
         .replace(/\bTask\b/gi, 'Tassk')
         .replace(/\bTasks\b/gi, 'Tassks')
         .replace(/\bDashboard\b/gi, 'Deschbord')
@@ -709,23 +761,30 @@ function normalizeTextForSpeech(text: string): string {
         .replace(/\bBot\b/gi, 'Bott')
         .replace(/\bLive\b/gi, 'Laiv')
         .replace(/\bModel\b/gi, 'Moddell')
-        .replace(/\bModels\b/gi, 'Moddells')
-        .replace(/\bGroup\b/gi, 'Grupp')
         .replace(/\bSync\b/gi, 'Sink')
-        .replace(/\bVektor-DB\b/gi, 'Wektordebe')
         
-        // 11b. Specific Brand & Proper Names
-        .replace(/\bBurger\b/g, 'Börger')
-        .replace(/\bLevel\b/gi, 'Lävvel')
+        // 12. German Abbreviations & Technical Jargon (OEVSV)
+        .replace(/\bz\. ?B\.\b/gi, 'zum Beispiel')
+        .replace(/\bbzw\.\b/gi, 'beziehungsweise')
+        .replace(/\bu\. ?a\.\b/gi, 'unter anderem')
+        .replace(/\bd\. ?h\.\b/gi, 'das heißt')
+        .replace(/\bMEZ\b/g, 'Mitteleuropäische Zeit')
+        .replace(/\bMESZ\b/g, 'Mitteleuropäische Sommerzeit')
+        .replace(/\bQTH\b/g, 'Standort')
+        .replace(/\bQSO\b/g, 'Gespräch')
+        .replace(/\b73\b/g, 'viele Grüße')
         
-        // 12. Units & Symbols
+        // 12b. Standard Units (German Fallback)
         .replace(/\bkm\/h\b/gi, 'Kilometer pro Stunde')
+        .replace(/\b°C\b/g, 'Grad Celsius')
+        .replace(/\bWh\b/g, 'Wattstunden')
+        .replace(/\bAh\b/g, 'Amperestunden')
         .replace(/\bEUR\b/g, 'Euro')
         .replace(/\bUSD\b/g, 'Dollar')
         .replace(/%/g, ' Prozent')
         .replace(/&/g, ' und ')
         
-        // 13. Simplify URLs
+        // 13. Smart URL Handling
         .replace(/https?:\/\/\S+/gi, 'Link zur Webseite')
         
         // 14. Final Context-Aware Cleanup (CRITICAL: No artificial pauses! 🚫)
@@ -735,6 +794,7 @@ function normalizeTextForSpeech(text: string): string {
         .replace(/\. \./g, '.')
         .replace(/\.\.\.\./g, '...')   // Fix overlapping dots
         .trim();                       // Final trim
+    return normalized;
 }
 
 /**
@@ -816,17 +876,66 @@ async function convertMp3ToOggOpus(mp3Buffer: Buffer): Promise<Buffer> {
 }
 
 /**
+ * Build a multi-voice SSML payload for bilingual responses.
+ * Detects text in quotes and switches to the secondary voice.
+ */
+function buildBilingualSSML(text: string, primaryVoice: string): string {
+    const isSpanishMain = primaryVoice.startsWith("es-") || primaryVoice.includes("-Elvira");
+    const secondaryVoice = isSpanishMain ? "de-DE-KatjaNeural" : "es-ES-ElviraNeural";
+    
+    // 1. Initial Cleanup (Emojis, Markdown)
+    const baseClean = text
+        .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF])/g, '')
+        .replace(/[*#]/g, '');
+
+    // 2. Split by curved or straight quotes
+    const parts = baseClean.split(/([\"“][^\"”]+[\"”])/g);
+    
+    let ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${isSpanishMain ? 'es-ES' : 'de-DE'}">`;
+    
+    for (const part of parts) {
+        if (part.startsWith('"') || part.startsWith('“')) {
+            // Translation segment (Secondary Voice)
+            const cleanPart = part.replace(/[\"“”]/g, '').trim();
+            if (cleanPart) {
+                // For translation segment, we use the secondary voice
+                const normalizedPart = normalizeTextForSpeech(cleanPart, secondaryVoice);
+                ssml += `<voice name="${secondaryVoice}">${normalizedPart}</voice>`;
+            }
+        } else {
+            // Primary segment (Primary Voice)
+            const cleanPart = part.trim();
+            if (cleanPart) {
+                const normalizedPart = normalizeTextForSpeech(cleanPart, primaryVoice);
+                ssml += `<voice name="${primaryVoice}">${normalizedPart}</voice>`;
+            }
+        }
+    }
+    
+    ssml += `</speak>`;
+    return ssml;
+}
+
+/**
  * Generate audio from text using Microsoft Edge TTS (free).
  * Returns a Buffer containing the audio data.
  */
-export async function generateAudio(text: string): Promise<Buffer> {
+export async function generateAudio(text: string, voice?: string, bilingualMode?: boolean): Promise<Buffer> {
     const logFile = path.join(process.cwd(), "save", "tts_debug.log");
     const startTime = Date.now();
-    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔊 [AUDIT] TTS_START: length=${text.length} chars\n`);
+    const finalVoice = voice || "de-DE-KatjaNeural";
+    fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🔊 [AUDIT] TTS_START: length=${text.length} chars, voice=${finalVoice}\n`);
     
     try {
-        const cleanText = normalizeTextForSpeech(text);
-        const tts = new EdgeTTS(cleanText || "...", "de-DE-KatjaNeural");
+        let finalInput: string;
+        if (bilingualMode) {
+            finalInput = buildBilingualSSML(text, finalVoice);
+            fs.appendFileSync(logFile, `[${new Date().toISOString()}] 🛠️ Created Bilingual SSML payload (Length: ${finalInput.length})\n`);
+        } else {
+            finalInput = normalizeTextForSpeech(text, finalVoice);
+        }
+
+        const tts = new EdgeTTS(finalInput || "...", finalVoice);
         const result = await tts.synthesize();
         
         fs.appendFileSync(logFile, `[${new Date().toISOString()}] ✅ Synthesis success, buffer received.\n`);

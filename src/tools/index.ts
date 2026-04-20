@@ -59,8 +59,23 @@ import { UpdateDashboardTool } from "./update-dashboard.js";
 import { manageSkillsTool } from "./manage-skills.js";
 import { summarizeGroupTool, executeSummarizeGroup } from "./summarize-group.js";
 import { listRepoDirTool, readRepoFileTool, writeRepoFileTool } from "./file_ops.js";
+import { manage_newsletter_subscription } from "./manage-newsletter-subscription.js";
 
-
+const manageNewsletterSubscriptionTool: Tool = {
+  name: "manage_newsletter_subscription",
+  description: "Verwaltet die Liste der Newsletter-Empfänger (Hinzufügen, Entfernen, Auflisten).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: { type: "string", enum: ["add", "remove", "list"], description: "Die Aktion: add, remove oder list" },
+      targetId: { type: "number", description: "Die Telegram Chat ID des Empfängers (für add/remove)" },
+      targetName: { type: "string", description: "Der Name des Empfängers (für add)" }
+    },
+    required: ["action"]
+  },
+  needsApproval: true,
+  execute: (input) => manage_newsletter_subscription(input as any)
+};
 
 registerTool(getCurrentTimeTool);
 registerTool({
@@ -127,6 +142,7 @@ registerTool(systemInfoTool);
 registerTool(new CheckpointTool());
 registerTool(new UpdateDashboardTool());
 registerTool(manageSkillsTool);
+registerTool(manageNewsletterSubscriptionTool);
 registerTool({
     ...summarizeGroupTool,
     execute: executeSummarizeGroup

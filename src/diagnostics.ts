@@ -9,6 +9,8 @@ const CRASH_LOG = path.join(process.cwd(), "save", "crash.log");
  * Standardized system for technical tracing and crash reporting.
  */
 class DiagnosticsManager {
+    private isHandlingFatalError = false;
+
     constructor() {
         // Ensure log directory exists
         const dir = path.dirname(DIAG_LOG);
@@ -125,31 +127,53 @@ class DiagnosticsManager {
     }
 
     /**
-     * Checks if a specific port is in use and returns the PID if possible.
+     * Checks if a specific port is in use and returns all PIDs associated with it.
+     * 🛡️ [v12.2] Hardened to find multiple owners (e.g. child processes).
      */
-    async getPidOnPort(port: number): Promise<number | null> {
+    async getPidsOnPort(port: number): Promise<number[]> {
         return new Promise((resolve) => {
-            const child = spawn("powershell", ["-Command", `Get-NetTCPConnection -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -First 1`]);
+            const cmd = `Get-NetTCPConnection -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess`;
+            const child = spawn("powershell", ["-Command", cmd]);
             let stdout = "";
             child.stdout.on("data", (data: any) => stdout += data.toString());
             child.on("close", () => {
-                const pid = parseInt(stdout.trim());
-                resolve(isNaN(pid) ? null : pid);
+                const pids = stdout.trim().split(/\s+/).map(p => parseInt(p)).filter(p => !isNaN(p) && p > 0);
+                resolve([...new Set(pids)]); // Unique PIDs
             });
-            child.on("error", () => resolve(null));
+            child.on("error", () => resolve([]));
         });
     }
 
     /**
+     * Compatibility wrapper for single PID retrieval.
+     */
+    async getPidOnPort(port: number): Promise<number | null> {
+        const pids = await this.getPidsOnPort(port);
+        return pids.length > 0 ? pids[0] : null;
+    }
+
+    /**
      * Forcefully kills a process by PID.
+     * 🛡️ [v12.1] Waits for process to actually disappear.
      */
     async killProcess(pid: number): Promise<boolean> {
+        if (!pid || pid === process.pid) return false;
+
         return new Promise((resolve) => {
-            const child = spawn("taskkill", ["/F", "/PID", pid.toString()]);
-            child.on("close", (code: number | null) => resolve(code === 0));
+            const child = spawn("taskkill", ["/F", "/T", "/PID", pid.toString()]);
+            child.on("close", async (code: number | null) => {
+                // Wait for up to 3 seconds for the process to truly vanish
+                for (let i = 0; i < 6; i++) {
+                    const running = await this.isProcessRunning(pid);
+                    if (!running) return resolve(true);
+                    await new Promise(r => setTimeout(r, 500));
+                }
+                resolve(code === 0);
+            });
             child.on("error", () => resolve(false));
         });
     }
+
 
     /**
      * Returns the system boot time as a timestamp (UTC).
@@ -170,17 +194,35 @@ class DiagnosticsManager {
 
     /**
      * Global crash handler to ensure the "last words" of the process are saved.
+     * 🛡️ Optimized to prevent recursive EPIPE loops (Death Loops).
      */
     handleFatalError(type: string, error: any) {
+        if (this.isHandlingFatalError) return; // Anti-Recursion Guard
+        this.isHandlingFatalError = true;
+
         const timestamp = new Date().toISOString();
         const stack = error instanceof Error ? error.stack : JSON.stringify(error);
         const entry = `\n=== FATAL ${type.toUpperCase()} [${timestamp}] ===\n${stack}\n=====================================\n`;
         
-        console.error(`\n❌ FATAL ERROR (${type}):`, stack);
-        fs.appendFileSync(CRASH_LOG, entry);
+        // 🛡️ EPIPE-Safe Console Output
+        try {
+            process.stderr.write(`\n❌ FATAL ERROR (${type}): ${stack}\n`);
+        } catch (e) {
+            // Silently ignore if stderr is broken (EPIPE)
+        }
         
-        // Give time for file write before exit
-        setTimeout(() => process.exit(1), 500);
+        try {
+            fs.appendFileSync(CRASH_LOG, entry);
+        } catch (e) {
+            // Log to console if filesystem fails, but wrap it
+            try { process.stderr.write("⚠️ Could not write to crash log file.\n"); } catch (se) {}
+        }
+        
+        // Give time for file write before exit, then kill process hard
+        setTimeout(() => {
+            console.log("Shutting down due to fatal error...");
+            process.exit(1);
+        }, 500);
     }
     /**
      * Returns a logger object compatible with GramJS.

@@ -10,6 +10,7 @@ export interface FactualSummary {
     chatTitle: string;
     topicId?: string;
     facts: string;
+    factCount: number; // [V15.0] Used for dynamic length calculation
 }
 
 /**
@@ -108,7 +109,8 @@ Vermeide unbedingt Familiennamen!\n\n${transcript}`;
                             chatId: m.chat_id,
                             chatTitle: resolvedTitle,
                             topicId: topicId === "general" ? undefined : topicId,
-                            facts: finalFacts.join("\n")
+                            facts: finalFacts.join("\n"),
+                            factCount: finalFacts.length
                         });
                     }
                 } catch (err: any) {
@@ -178,11 +180,15 @@ ORDNE JEDEN FAKT DEM JEWEILIGEN URHEBER ZU (Vorname oder Nickname).\n\n${transcr
                 let facts = response.content.filter(b => b.type === "text").map(b => (b as any).text).join("\n");
                 
                 // Redaction removed (V32)
+                // [V15.0] Count facts for custom summaries as well
+                const factCount = facts.split("\n").filter(l => l.trim().length > 5).length;
+                
                 summaries.push({
                     chatId,
                     chatTitle,
                     topicId: topicId === "general" ? undefined : topicId,
-                    facts: facts.trim()
+                    facts: facts.trim(),
+                    factCount
                 });
             } catch (err) { console.error("❌ getGroupFacts failed:", err); }
         }
