@@ -11,7 +11,7 @@ export const NEWSLETTER_GOVERNANCE = {
             profile: "SOCIAL", 
             link: "https://t.me/euc_at" 
         },
-        "-1001288863670": { 
+        "-1001902304481": { 
             name: "EUC Tires chat", 
             profile: "TECHNICAL", 
             link: "https://t.me/EUC_Tire_Chat" 
