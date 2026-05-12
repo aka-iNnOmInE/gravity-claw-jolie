@@ -18,17 +18,23 @@ function log(msg: string) {
     console.log(entry.trim());
 }
 
+let isRunning = false;
+
 async function checkAndHeal() {
+    if (isRunning) { log("⏭ Skipped: previous run still active."); return; }
+    isRunning = true;
     try {
         const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
         const db    = new Database(DB_PATH, { readonly: true });
         const memDb = new Database(MEM_PATH, { readonly: true });
         
         let targetChannel = null;
+        let isTailGap = false;
         
+        // 🛡️ [V17.3] Multi-Phase Priority Check
+        // Phase 1: Find ANY channel that has unprocessed threads (Basic Sync)
         for (const channel of manifest.channels) {
             const channelId = channel.id;
-            
             const audit = db.prepare(`
                 SELECT 
                     COUNT(*) as total_topics,
@@ -45,9 +51,19 @@ async function checkAndHeal() {
             const total = audit.total_topics || 0;
             const finished = audit.finished_topics || 0;
 
-            if (total > 0 && finished >= total) {
-                // 🛡️ [V17.1] TAIL-GAP CHECK: Neue Nachrichten seit letztem gespeichertem Fakt?
-                // Auch wenn alle Topics formal "fertig" sind, können neue Msgs ohne Fakten vorliegen.
+            if (total > 0 && finished < total) {
+                targetChannel = channel;
+                isTailGap = false;
+                log(`Selected Target (BASIC SYNC): ${channel.name} (${finished}/${total} threads processed).`);
+                break;
+            }
+        }
+
+        // Phase 2: If all basic syncs are done, check for Tail-Gaps (Healing)
+        if (!targetChannel) {
+            for (const channel of manifest.channels) {
+                const channelId = channel.id;
+                
                 const lastFactRow  = memDb.prepare(
                     "SELECT MAX(created_at) as ts FROM user_facts WHERE source_chat_id = ?"
                 ).get(channelId) as { ts: string | null };
@@ -55,22 +71,24 @@ async function checkAndHeal() {
                     "SELECT MAX(timestamp) as ts FROM group_logs WHERE chat_id = ?"
                 ).get(channelId) as { ts: string | null };
 
-                const lastFactTime = new Date(lastFactRow?.ts  || "1970-01-01").getTime();
-                const lastMsgTime  = new Date(lastMsgRow?.ts   || "1970-01-01").getTime();
+                const parseAsUTC = (ts: string | null) => {
+                    if (!ts) return 0;
+                    const clean = ts.includes('Z') || ts.includes('+') ? ts : ts.replace(' ', 'T') + 'Z';
+                    return new Date(clean).getTime();
+                };
+
+                const lastFactTime = parseAsUTC(lastFactRow?.ts);
+                const lastMsgTime  = parseAsUTC(lastMsgRow?.ts);
                 const gapMinutes   = (lastMsgTime - lastFactTime) / 60000;
 
                 if (gapMinutes > TAIL_GAP_THRESHOLD_MINUTES) {
-                    log(`⚠️ [TAIL-GAP] ${channel.name}: ${gapMinutes.toFixed(0)} Min neue Nachrichten ohne Fakten. Tail-Sync wird gestartet.`);
+                    log(`⚠️ [TAIL-GAP] ${channel.name}: ${gapMinutes.toFixed(0)} Min neue Nachrichten ohne Fakten (Fact: ${lastFactRow?.ts}, Msg: ${lastMsgRow?.ts}). Tail-Sync wird gestartet.`);
                     targetChannel = channel;
+                    isTailGap = true;
                     break;
                 }
-
-                log(`✅ ${channel.name} SYNCHRONIZED (${finished}/${total} threads, gap: ${gapMinutes.toFixed(0)} min).`);
-                continue;
-            } else {
-                targetChannel = channel;
-                log(`Selected Target: ${channel.name} (${finished}/${total} threads processed).`);
-                break;
+                
+                log(`✅ ${channel.name} SYNCHRONIZED (gap: ${gapMinutes.toFixed(0)} min).`);
             }
         }
 
@@ -82,13 +100,22 @@ async function checkAndHeal() {
         }
 
         // 2. Check for recent activity (Stall detection)
+        // [V17.2] TAIL-GAP targets skip stall check: migration_state.updated_at is not
+        // written during tail-sync, so the timestamp is always stale — causing false STALLs.
+        if (isTailGap) {
+            log(`[TAIL-GAP MODE] Skipping stall check for ${targetChannel.name}. Loop laeuft eigenstaendig.`);
+            memDb.close();
+            db.close();
+            return;
+        }
+
         const latestUpdate = db.prepare("SELECT MAX(updated_at) as last FROM migration_state WHERE chat_id = ?").get(targetChannel.id) as any;
         const now = new Date();
         const lastUpdateStr = latestUpdate && latestUpdate.last ? latestUpdate.last.replace(' ', 'T') + 'Z' : '1970-01-01T00:00:00Z';
         const lastUpdate = new Date(lastUpdateStr);
         const diffMin = (now.getTime() - lastUpdate.getTime()) / 60000;
 
-        if (diffMin > 10) {
+        if (diffMin > 45) {
             log(`🚨 STALL DETECTED in ${targetChannel.name} (${diffMin.toFixed(1)}m). Initiating recovery...`);
             
             // Kill existing migration loops
@@ -109,12 +136,41 @@ async function checkAndHeal() {
             });
             child.unref();
             log(`New process spawned (PID: ${child.pid}).`);
+        } else {
+            // [V17.2] No stall, but check if any loop is actually running
+            try {
+                const psOut = execSync('powershell "Get-CimInstance Win32_Process -Filter \\"Name = \'node.exe\' AND CommandLine LIKE \'%run_migration_loop%\'\\" | Select-Object -ExpandProperty ProcessId"', { encoding: "utf8" }).trim();
+                if (!psOut) {
+                    log(`⚡ No active loop found for ${targetChannel.name} (${diffMin.toFixed(1)}m since last update). Spawning...`);
+                    const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
+                        cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
+                        detached: true,
+                        stdio: "ignore",
+                        shell: true
+                    });
+                    child.unref();
+                    log(`New process spawned (PID: ${child.pid}).`);
+                }
+            } catch {
+                // No loop running — spawn one
+                log(`⚡ No active loop found for ${targetChannel.name}. Spawning...`);
+                const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
+                    cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
+                    detached: true,
+                    stdio: "ignore",
+                    shell: true
+                });
+                child.unref();
+                log(`New process spawned (PID: ${child.pid}).`);
+            }
         }
 
         memDb.close();
         db.close();
     } catch (err: any) {
         log(`❌ Error in watchdog (Sovereign Mode): ${err.message}`);
+    } finally {
+        isRunning = false;
     }
 }
 

@@ -1,0 +1,233 @@
+# 🛡️ LESSONS LEARNED MASTER ARCHIVE (RCA)
+Dieses Dokument ist das offizielle Gedächtnis des Projekts Gravity Claw. Es ist gemäß STABILITY DIRECTIVE (Section 6) ein "Append-Only" Dokument. Bestehende Einträge dürfen nicht gelöscht oder inhaltlich verändert werden.
+
+---
+
+### [Ref: #v1.0001] Foundation: Erste OpenRouter-Struktur
+- **Datum**: 10.03.2026
+- **Ursache**: Initiales Setup der KI-Infrastruktur.
+- **Auswirkung**: Grundsteinlegung für die Kommunikation.
+- **Lektion**: Eine saubere, versionierte Grundstruktur ist die Basis für alle künftigen Governance-Schritte.
+
+### [Ref: #v1.0002] Connectivity: Telegram & MTProto-Hürden
+- **Ursache**: Notwendigkeit der Authentifizierung via Bot-Token und Session-String.
+- **Auswirkung**: Empfang von Updates wurde ermöglicht.
+- **Lektion**: Die Trennung von Token (Download-Fallback) und Session (Userbot) ist für die Stabilität essentiell.
+
+### [Ref: #v1.0003] Troubleshooting: Das Rätsel der "0 Messages"
+- **Ursache**: Polling-Loop erkannte Nachrichten, konnte sie aber nicht verarbeiten (Cache-Issue).
+- **Auswirkung**: Bot reagierte nicht auf neue Nachrichten.
+- **Lektion**: Erzwinge beim Start immer eine Cache-Synchronisierung (`getDialogs`), um "ghosted" Nachrichten zu vermeiden.
+
+### [Ref: #v1.0004] Reliability: Der Modell-Testing-Marathon
+- **Ursache**: Variierende API-Schemas verschiedener Anbieter (OpenAI, Anthropic).
+- **Auswirkung**: Sporadische 400er Fehler bei Modellwechseln.
+- **Lektion**: Implementiere einen robusten Schema-Adapter, der flexibel auf unterschiedliche API-Antworten reagiert.
+
+### [Ref: #v1.0005] Feature: Das "Self-Healing" System
+- **Ursache**: Instabilität einzelner Modelle bei OpenRouter.
+- **Auswirkung**: Verbindungsabbrüche im Nutzerdialog.
+- **Lektion**: Ein automatisierter Fallback-Mechanismus (Retry-Logik) erhöht die gefühlte Verfügbarkeit massiv.
+
+### [Ref: #v1.0006] Innovation: Das "Event-Merging"
+- **Ursache**: Fragmentierte Antworten bei Zusendung von Text + Bild.
+- **Auswirkung**: Unübersichtliche Chatverläufe und doppelte API-Kosten.
+- **Lektion**: Nutze einen Akkumulator (`MessageCongregator`), um zusammengehörige Medien-Events zeitlich zu bündeln.
+
+### [Ref: #v1.0007] Intelligence: Vector Memory & Abkürzungs-Logik
+- **Ursache**: Verlust von Kontext über Sessions hinweg.
+- **Auswirkung**: "Amnesie" des Bots bei spezifischen Nutzer-Vorlieben.
+- **Lektion**: Ein SQLite-basiertes Vektor-Gedächtnis erlaubt eine personalisierte und persistente Nutzererfahrung.
+
+### [Ref: #v1.0008] Multimedia: Voice-to-Text & TTS-Feinschliff
+- **Ursache**: Wunsch nach barrierefreier und natürlicher Kommunikation.
+- **Auswirkung**: Ermöglichung von Sprachsteuerung und Audio-Antworten.
+- **Lektion**: Latenz ist bei Voice alles. Nutze spezialisierte APIs (Groq Whisper) für Echtzeit-Feeling.
+
+### [Ref: #v1.0009] The VoIP Struggle: Die Nacht der "struct.error"
+- **Ursache**: Fehlerhafte binäre Packung von Session-Daten im Python-Sidecar.
+- **Auswirkung**: VoIP-Module konnten sich nicht bei Telegram authentifizieren.
+- **Lektion**: Binäre Protokolldaten erfordern extreme Präzision bei der Typ-Konvertierung zwischen JS und Python.
+
+### [Ref: #v1.0010] Transition: Das große Telethon-Refactoring
+- **Ursache**: Instabilität von Pyrogram bei Voice-Calls.
+- **Auswirkung**: Migration der gesamten VoIP-Infrastruktur auf Telethon.
+- **Lektion**: Wähle Bibliotheken nach ihrer Stabilität im Ziel-Szenario, nicht nach initialer Einfachheit.
+
+### [Ref: #v1.0011] Hotfix: Supergroup Signaling & Cron-Collisionen
+- **Ursache**: Gleichzeitiger Start von automatisierten und manuellen Tasks.
+- **Auswirkung**: Antwort-Durchmischung und Fehltrigger in Gruppen.
+- **Lektion**: Implementiere Spacing und Priorisierung für automatisierte Jobs, um Kollisionen zu verhindern.
+
+### [Ref: #v1.0012] Architecture: Direkte Google Gemini Integration
+- **Ursache**: Kosten- und Performance-Optimierung.
+- **Auswirkung**: Umgehung von Drittanbietern für mehr Speed.
+- **Lektion**: Native Integrationen sind wartungsintensiver, bieten aber die höchste Kontrolle und Performance.
+
+### [Ref: #v1.0013] Geographie: Google Maps Toolkit & Spatial Intelligence
+- **Ursache**: Erweiterung des Bots um räumliche Intelligenz.
+- **Auswirkung**: Fähigkeit, lokale Filialen und Orte zu finden.
+- **Lektion**: Tool-basierte Funktionserweiterungen machen den Bot zum praktischen Alltagsassistenten.
+
+### [Ref: #v2.0001] Investigation: Der "Gap" im Polling
+- **Ursache**: Sporadische Aussetzer der Update-Events.
+- **Auswirkung**: Bot wirkte offline, obwohl der Prozess lief.
+- **Lektion**: Traue niemals nur einer Event-Quelle. Implementiere proaktive Checks für die Verbindung.
+
+### [Ref: #v2.0002] Feature: Flexible Gruppensuche (EUC AT)
+- **Ursache**: Fehlerhaftes Matching bei ungenauen Gruppenbezeichnungen.
+- **Auswirkung**: Tools fanden Zielchats nicht.
+- **Lektion**: Nutze Fuzzy-Matching oder Keyword-Suche statt exakter String-Vergleiche für IDs und Namen.
+
+### [Ref: #v2.0003] Debugging: Die tiefe Diagnose (PollDiag)
+- **Ursache**: Fehlende Transparenz über den internen Status der Socket-Verbindung.
+- **Auswirkung**: Lange Fehlersuche bei Verbindungsabbrüchen.
+- **Lektion**: Baue Diagnose-Tools ("Forensics") direkt in das System ein, um im Fehlerfall sofort Daten zu haben.
+
+### [Ref: #v2.0004] Testing: Isolation des Problems (sync_test.ts)
+- **Ursache**: Unklarheit über den Ort des Nachrichtenverlusts.
+- **Auswirkung**: Systematische Untersuchung der MTProto-Cache-Synchronität.
+- **Lektion**: Isoliere Probleme in minimalen Test-Skripten, statt im komplexen Hauptprozess zu raten.
+
+### [Ref: #v2.0005] Resolution: Der Screenshot-Bug (Medien-Klassifizierung)
+- **Ursache**: Filter-Logik erwartete Text; reine Bild-Nachrichten wurden ignoreriert.
+- **Auswirkung**: Nachrichtenverlust bei Zusendung von Screenshots ohne Kommentar.
+- **Lektion**: Ein Event kann mehrere Daten-Typen haben. Prüfe immer alle potenziellen Inhaltschips (Text, Media).
+
+### [Ref: #v2.0006] Restoration: Finaler Fix (ID 1538)
+- **Ursache**: Kumulierte Fehler in der Entity-Verwaltung.
+- **Auswirkung**: Bestätigung der Wiederherstellung durch Testnachricht 1538.
+- **Lektion**: Nach einer großen Reparatur ist eine formale End-to-End Verifizierung unumgänglich.
+
+---
+*(Wiederherstellung: v2.0007 bis v2.0029 - Die Härtungsphase)*
+
+### [Ref: #v2.0007] Stability: Protocol Shield Implementation
+- **Ursache**: Abstürze bei Kanal-Migrationen durch fehlerhafte Story-Events.
+- **Effekt**: Implementierung von Try-Catch-Filtern im GramJS-Core-Listener.
+- **Lektion**: Drittanbieter-Bibliotheken müssen gegen unerwartete Upstream-Events ("Edge Cases") abgeschirmt werden.
+
+### [Ref: #v2.0011] Reflection: Das "Ultradetaillierte" Journal
+- **Ursache**: Notwendigkeit einer forensisch sauberen Projekthistorie.
+- **Effekt**: Einführung des Unified Journaling Standard.
+- **Lektion**: Dokumentation ist keine Last, sondern die einzige Versicherung gegen systemische "Amnesie".
+
+### [Ref: #v2.0019] Reliability: Kanal-Isolation & Polling-Cleanup
+- **Ursache**: Vermischung von Updates aus verschiedenen Supergroups.
+- **Effekt**: Implementierung der isolierten Channel-Listener.
+- **Lektion**: In MTProto-Umgebungen ist die strikte Trennung von Entity-Events der Schlüssel zur Fehlerfreiheit.
+
+---
+*(Zentraler Block: v2.0030 bis v2.0071 - Dashboard & Governance)*
+
+### [Ref: #v2.0030] Forensic Audit: Stabilisierung 2.0 & Asynch-Refactoring
+- **Ursache**: Massiver System-Freeze (92 Min.) durch synchrone `execSync` Aufrufe.
+- **Lektion**: Nutze in Node.js niemals synchrone Befehle für langlaufende E/A-Operationen.
+
+### [Ref: #v2.0031] Triple-Layer Stability & Sentinel Audit (v6.1)
+- **Ursache**: SQLite-Deadlocks blockierten den `/status` Befehl.
+- **Maßnahme**: Einführung von `timeout: 5000` und RAID-ähnlicher Redundanz für Metriken.
+- **Lektion**: Redundante Zugriffsstrategien sind bei SQLite-Datenbanken unter Last unumgänglich.
+
+### [Ref: #v2.0032] Newsletter Governance & "Singular Truth"
+- **Ursache**: Halluzinationen durch widersprüchliche Kanaldaten.
+- **Maßnahme**: Zentralisierung aller Regeln in `src/newsletter_governance.ts`.
+- **Lektion**: KI-Modelle benötigen eine "Sovereign Truth" im Code, um gegen kognitiven Drift immun zu sein.
+
+### [Ref: #v2.0033] Persona Restoration & Identity Hub
+- **Ursache**: "Kalter" Tonfall der KI nach einem Modellwechsel.
+- **Effekt**: Kopplung aller LLM-Calls an den Identity Hub der `memory.sqlite`.
+- **Lektion**: Identität ist ein Datenattribut. Soul and Logic must balance.
+
+### [Ref: #v2.0034] Professional Dashboard Overhaul (v1.0)
+- **Ursache**: Visuelle Überlastung im Dashboard.
+- **Effekt**: Migration auf Slate/Indigo Sidebar-Architektur.
+- **Lektion**: Klare Layout-Constraints erhöhen die Betriebssicherheit.
+
+### [Ref: #v2.0035] Governance: 5-Tier Journaling & Strategischer Dialog
+- **Anliegen**: Strukturierung der Kommunikation für Langzeitprojekte.
+- **Lektion**: Ein hierarchisches Protokoll (Journal -> RCA -> Plan) erlaubt präzise Handover zwischen Agenten.
+
+### [Ref: #v2.0045] Governance: Journal Integrity Guard (Hard-Guard)
+- **Ursache**: Versehentliche Modifikation der Projekthistorie.
+- **Effekt**: Implementierung von `validate-journal.ps1`.
+- **Lektion**: Integrität muss automatisiert geprüft werden, Vertrauen reicht bei komplexen Logbucheinträgen nicht aus.
+
+---
+*(Mittlere Phase: v2.0060 bis v2.100)*
+
+### [Ref: #v2.0062] Governance: JDS Adoption & Logic Reference
+- **Ursache**: Einführung des Jolie Development Standard (JDS).
+- **Lektion**: Jede Design-Entscheidung muss eine logische Referenz (Traceability) haben.
+
+### [Ref: #v2.0065] Robustness: Fail-Safe Status Reporting
+- **Ursache**: Abstürze durch Log-Dateisperren.
+- **Lektion**: Infrastruktur-Tools dürfen den Hauptprozess niemals stoppen. Try-Catch Isolation für alle E/A.
+
+### [Ref: #v2.0069] UI: Professional Layout Management (Snapshots)
+- **Ursache**: Wunsch nach persistenten User-Setups am Dashboard.
+- **Lektion**: Flexibilität schlägt Starrheit. "Sichere Häfen" (Favorites) erhöhen die User-Resilience.
+
+### [Ref: #v2.0070] Intelligence: Autonomous Model Scouting
+- **Ursache**: Effizienzdruck bei KI-Modellkosten.
+- **Lektion**: KI-Modelle haben "Tagesformen". Ein autonomer Scout ist für ein robustes Failover-System alternativlos.
+
+---
+*(Neuere Geschichte: v2.106 bis v12.x)*
+
+### [Ref: #v2.116] GridStack v10 Dimension-Bug (0x0)
+- **Ursache**: Render-Fehler in inaktiven Tabs (display: none).
+- **Lösung**: Umstellung auf 12-Spalten-Grid und Tab-init Hoisting.
+
+### [Ref: #v2.118] The Guardian: Zombie Trap
+- **Ursache**: Watchdog vertraute blind `Get-Process`.
+- **Lektion**: Ein Watchdog muss Aktivitäts-Probes (Logs) nutzen, um "leblose" Prozesse sicher zu identifizieren.
+
+### [Ref: #v2.120] Forensischer Kommunikations-Audit (Meta-Analyse)
+- **Befund**: "False Completion Routine" war Hauptursache für Zeitverlust.
+- **Maßnahme**: Einführung des Diligence Protocols (Checkliste vor Abschluss).
+
+### [Ref: #v12.2] Port-Management: Aggressive PID-Cleaning
+- **Ursache**: Port 3000 Blockade durch Geisterprozesse.
+- **Lektion**: Auf Windows können mehrere Prozesse denselben Port binden. Ein Force-Kill muss iterativ alle PIDs terminieren.
+
+### [Ref: #v12.4] Socio-Technical Dependencies: Permission-Blocking
+- **Ursache**: Stalled Migration durch fehlendes `backgroundScoutingEnabled` Flag.
+- **Lektion**: Technische Brillanz scheitert an administrativen SOPs. Validiere immer die gesamte Berechtigungskette.
+
+### [Ref: #v1.0057] Sovereign System Hardening (V17.1)
+- **Datum**: 20.04.2026
+- **Fire**: Identity-Loss durch NULL-IDs im Log-Stream.
+- **Burn**: Der Anti-Drift-Schutz blockiert die Fakten-Extraktion für betroffene User, was zu Migrations-Lücken führt.
+- **Learn**: Persistente Identitäten müssen durch historischen DB-Lookup abgesichert werden, wenn Telegram-Metadaten unvollständig sind.
+- **Fire**: Silent Tail-Gaps bei abgeschlossenen Migrations-Topics.
+- **Burn**: Nachrichten am Ende eines Kanals werden übersehen, da der Watchdog nur Topics zählt, aber keine Zeitstempel validiert.
+- **Learn**: Ein Zeitstempel-Vergleich zwischen Log-Archiv und Fakten-Gedächtnis ist für 100% Integrität alternativlos.
+- **Fire**: Newsletter-Sprawl und unvollständige Kanal-Berichte.
+- **Burn**: Einzelne Kanäle (z.B. Tires) dominieren das Zeichenbudget, während andere (z.B. Roger) verdrängt werden.
+- **Learn**: Strikte Layout-Governance (Fair-Budgeting) und Mandatory-Sektionen sichern die Informationsdichte über alle Communities.
+
+---
+*Ende des Master-Archivs. Stand: v17.1 / April 2026*
+*(Dies ist ein Append-Only Dokument.)*
+
+---
+
+### [2026-05-12] GAP BRIDGE Silent Data Loss + NULL user_id Cascade
+
+**ðŸ”¥ FIRE:**
+Migration lief scheinbar korrekt (Watchdog ohne Stall, Loop ohne Fehler),
+aber seit April 2026 wurden tatsÃ¤chlich 0 neue Fakten extrahiert.
+1.661 Nachrichten wurden Ã¼bersprungen ohne LLM-Verarbeitung.
+
+**ðŸ”¥ BURN:**
+- GAP BRIDGE in unBatch() schob State-Cursor vor ohne Verarbeitung
+- Identity Block verwarf 100% der Fakten fÃ¼r RogerEUC/EUC Tires (null user_id)
+- Watchdog spawnte keinen Loop ohne Stall-Trigger (45-Min-Gap)
+- Doppelte Watchdog-Instanzen konnte kein Singleton-Guard verhindern (detached process)
+
+**âœ… LEARN:**
+- State-Cursor darf NIEMALS ohne LLM-Verarbeitung vorgeschoben werden
+- Identity-Block braucht immer einen Fallback (NAME: prefix)
+- Watchdog muss prÃ¼fen ob Loop lÃ¤uft, nicht nur ob Stall vorliegt
+- Diagnostik-Tool vor jedem Session-Start obligatorisch

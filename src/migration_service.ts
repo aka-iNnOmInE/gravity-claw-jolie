@@ -157,16 +157,10 @@ export class MigrationService {
                 
                 const messages = db.prepare(query).all(...queryParams) as any[];
 
-                // [V16.3] Fix: Gaps in timeline. If one topic is empty, try to find the absolute next message for it.
+                // [V17.2] Fix: GAP BRIDGE removed — it was advancing the state cursor
+                // without sending messages to the LLM, causing silent data loss.
+                // If no messages exist after lastProcessed, this topic is simply up-to-date.
                 if (messages.length === 0) {
-                    const nextMsg = db.prepare(`SELECT timestamp FROM group_logs WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general')) AND timestamp > ? ORDER BY timestamp ASC LIMIT 1`)
-                        .get(chatId, topicId, topicId, lastProcessed || ANCHOR_DATE) as any;
-                    
-                    if (nextMsg) {
-                        // We found a message further in the future! Jump there to bridge the gap.
-                        console.log(`   ⏭️ [GAP BRIDGE] Topic ${topicId} stalled. Jumping from ${lastProcessed || 'START'} to next avail message at ${nextMsg.timestamp}`);
-                        setMigrationState(chatId, topicId, nextMsg.timestamp);
-                    }
                     continue;
                 }
                 totalMessagesProcessed += messages.length;
@@ -208,9 +202,12 @@ export class MigrationService {
                         // [V15.6] Military-Grade Identity Resolution & Anti-Drift (Strict Regex)
                         // Build a map of valid users in THIS specific batch for verification
                         const validUserMap = new Map<string, string>(); // user_name.lowercase -> user_id
+                        const nameOnlyUsers = new Set<string>(); // [V17.2] Track users with no user_id
                         messages.forEach(m => {
                             if (m.user_id && /^\d{7,15}$/.test(m.user_id.toString())) {
                                 validUserMap.set(m.user_name.toLowerCase(), m.user_id.toString());
+                            } else if (m.user_name) {
+                                nameOnlyUsers.add(m.user_name.toLowerCase());
                             }
                         });
 
@@ -225,8 +222,14 @@ export class MigrationService {
                             if (/^\d{7,15}$/.test(rawId) && currentBatchIds.has(rawId)) {
                                 targetUid = rawId;
                             } else {
-                                // Fallback: Name-based lookup in our validated batch map
+                                // Fallback 1: Name-based lookup in our validated batch map
                                 targetUid = validUserMap.get(fact.person.toLowerCase()) || null;
+                            }
+
+                            // [V17.2] Fallback 2: If no user_id exists in batch but user_name matches,
+                            // store with NAME: prefix for later UID reconciliation
+                            if (!targetUid && fact.person && nameOnlyUsers.has(fact.person.toLowerCase())) {
+                                targetUid = `NAME:${fact.person}`;
                             }
 
                             if (!targetUid) {
