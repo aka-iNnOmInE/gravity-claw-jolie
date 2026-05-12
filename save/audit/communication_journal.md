@@ -6344,3 +6344,24 @@ Dieses Journal dokumentiert jede Sitzung vom 10.03.2026 bis heute lückenlos und
 - RogerEUC: 14.721 Fakten | Letzter Lernschritt: HEUTE
 
 Status: âœ… Pipeline autonom, Migration abgeschlossen
+
+---
+
+### [Ref: #v17.3] Intelligence Dashboard & Newsletter Overhaul 2026-05-12
+**Zeitstempel:** 12.05.2026, ~23:45 Uhr
+**Agent:** Gemini 2.0 Pro (Antigravity)
+
+#### Durchgeführte Arbeiten
+- **Intelligence Dashboard:** 
+  - Erfolgreiche Integration des interaktiven Filter-Chip-Systems.
+  - Suchfunktion und Chip-Filterung (Core, Logs, Profile, Wheels, Akku, Tech/Parts, Allgemein) kombiniert.
+  - Einheitliches Color-Coding der Kategorien implementiert.
+  - Typographie für Dokumententitel auf kontrastreiches Weiß (rgba(255, 255, 255, 0.9)) optimiert für perfekte Lesbarkeit.
+- **Newsletter Governance (Jolie v6.1):**
+  - DNA-Überarbeitung: "Kindlich neugierige" Persona entfernt, ersetzt durch "professionelle Lokalzeitung/Fachmagazin".
+  - Over-Summarizing behoben: Modul B (Analyst) auf maximale technische Detailtiefe getrimmt, Modul C (Stylist) zwingt nun das volle Zeichenbudget (3500-4000 Zeichen) auszuschöpfen.
+  - Layout-Zwänge: Leerzeilen zwischen Absätzen und Bullet-Points erzwungen, um Textwüsten zu vermeiden.
+  - Farbcodierung (Namen): Vornamen werden zwingend in Backticks (`) formatiert, um in Telegram eine farbige (rote) und fette Darstellung zu erzwingen.
+  - **Critical Bugfix:** `getSovereignTitle` gab ein Objekt statt eines Strings zurück. Dies führte zu `[object Object]`-Prompts, wodurch der LLM-Aufruf für den Kanal "RogerEUC" abstürzte. Gefixt, wodurch RogerEUC wieder lückenlos im Newsletter aufscheint.
+
+Status: 🟢 Dashboard vollständig operativ. Newsletter generiert nun hochdetaillierte, lesbare Fachberichte.

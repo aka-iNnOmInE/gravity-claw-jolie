@@ -376,26 +376,36 @@ export class HeartbeatEngine {
         console.log(`  ❇️ [HEARTBEAT] Starte Guardian-Revival (Alter: ${ageMins} Min.)...`);
 
         try {
-            // 🛡️ [V8.3] Anti-Zombie Protocol: Force-Kill stalled Guardians
-            console.log(`  🛡️ [HEARTBEAT] Bereinige hängengebliebene Guardian-Prozesse...`);
+            // 🛡️ [V8.4] Anti-Duplicate Check: Prüfe ob Guardian bereits läuft
+            const alreadyRunning = await this.isGuardianRunning();
+            console.log(`  🛡️ [HEARTBEAT] ${alreadyRunning ? 'Zombie-Guardian gefunden – bereinige...' : 'Kein Prozess aktiv – starte neu...'}`);
+
+            // Kill any existing (zombie) guardian processes
             const killCmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
-            
             await new Promise<void>((resolve) => {
                 const killer = spawn("powershell", ["-Command", killCmd]);
                 killer.on('close', () => resolve());
                 killer.on('error', () => resolve());
             });
 
+            // 🛡️ [V8.4] Verify kill was successful before spawning (prevent race condition)
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const stillRunning = await this.isGuardianRunning();
+            if (stillRunning) {
+                console.error(`  ❌ [HEARTBEAT] Guardian-Prozess konnte nicht beendet werden. Revival abgebrochen um Duplikat zu vermeiden.`);
+                return;
+            }
+
             // Benachrichtigung an Telegram
             if (this.client && this.primaryUserId) {
-                const msg = `❇️ **[SYSTEM] Recovery-Aktion (V8.3)**\nDer Guardian reagiert seit ${ageMins} Min. nicht. Stale-Prozesse bereinigt, Neustart erfolgt autonom...`;
+                const msg = `❇️ **[SYSTEM] Recovery-Aktion (V8.4)**\nDer Guardian reagiert seit ${ageMins} Min. nicht.\n${alreadyRunning ? '🧟 Zombie-Prozess bereinigt' : '💀 Prozess war inaktiv'} — Neustart erfolgt autonom...`;
                 await this.client.sendMessage(this.primaryUserId, { message: msg });
             }
 
             // PowerShell Script im Hintergrund starten (Detached)
             const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", scriptPath], {
                 detached: true,
-                shell: true, // 🛡️ [V12.1] Required for Windows background spawning
+                shell: true,
                 stdio: ["ignore", "pipe", "pipe"],
                 windowsHide: true,
                 cwd: process.cwd()
@@ -408,16 +418,15 @@ export class HeartbeatEngine {
             child.stderr?.on('data', (data) => {
                 try { fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDERR: ${data.toString()}\n`); } catch(e) {}
             });
+            child.unref();
 
-            child.unref(); // Prozess vom Haupt-Event-Loop entkoppeln
-
-            
             // Audit-Eintrag schreiben
             const auditLog = path.join(process.cwd(), "save", "audit", "sentinel_audit_system.md");
             if (fs.existsSync(auditLog)) {
-                const entry = `\n### [#SENTINEL-REVIVAL-${new Date().toISOString().split('T')[0]}] Auto-Revival\n- **Grund:** Guardian Stale (${ageMins} Min)\n- **Status:** Ausgelöst (JDS-v1.3-TR-006)\n`;
+                const entry = `\n### [#SENTINEL-REVIVAL-${new Date().toISOString().split('T')[0]}] Auto-Revival V8.4\n- **Grund:** Guardian Stale (${ageMins} Min)\n- **War Zombie:** ${alreadyRunning}\n- **Status:** Ausgelöst\n`;
                 fs.appendFileSync(auditLog, entry);
             }
+            console.log(`  ✅ [HEARTBEAT] Guardian erfolgreich neu gestartet.`);
 
         } catch (err: any) {
             console.error(`  ❌ [HEARTBEAT] Revival-Error:`, err.message);

@@ -80,6 +80,37 @@ export class IntelligenceManager {
             });
         } catch (e) { console.error("❌ [INTEL] Error scanning root dir:", e); }
 
+        // 4. Scan save/wiki for EUC Entity Wiki
+        try {
+            const wikiDir = path.join(root, "save", "wiki");
+            if (fs.existsSync(wikiDir)) {
+                const files = fs.readdirSync(wikiDir);
+                files.forEach(f => {
+                    try {
+                        if (f.endsWith(".md")) {
+                            const fullPath = path.join(wikiDir, f);
+                            let category = "EUC General";
+                            const lowerF = f.toLowerCase();
+                            
+                            if (lowerF.includes("_entity")) {
+                                category = "Community Profile";
+                            } else if (lowerF.includes("begode") || lowerF.includes("inmotion") || lowerF.includes("leaperkim") || lowerF.includes("kingsong") || lowerF.includes("extremebull") || lowerF.includes("veteran") || lowerF.includes("sherman") || lowerF.includes("lynx") || lowerF.includes("patton") || lowerF.includes("v11") || lowerF.includes("v12") || lowerF.includes("v13") || lowerF.includes("v14") || lowerF.includes("master") || lowerF.includes("commander")) {
+                                category = "Wheels & Brands";
+                            } else if (lowerF.includes("akku") || lowerF.includes("batter") || lowerF.includes("charger") || lowerF.includes("lader") || lowerF.includes("bms") || lowerF.includes("volt") || lowerF.includes("amp")) {
+                                category = "Battery & Charging";
+                            } else if (lowerF.includes("reifen") || lowerF.includes("tire") || lowerF.includes("pad") || lowerF.includes("seat") || lowerF.includes("sitz") || lowerF.includes("pedal") || lowerF.includes("suspension") || lowerF.includes("feder") || lowerF.includes("dämpfer")) {
+                                category = "Parts & Mods";
+                            } else if (lowerF.includes("helm") || lowerF.includes("protekt") || lowerF.includes("gear") || lowerF.includes("guard") || lowerF.includes("schuh") || lowerF.includes("stiefel")) {
+                                category = "Safety Gear";
+                            }
+                            
+                            newDocs.push(this.parseDoc(fullPath, category, "/docs/wiki/" + f));
+                        }
+                    } catch (e) { console.error(`❌ [INTEL] Error parsing wiki doc ${f}:`, e); }
+                });
+            }
+        } catch (e) { console.error("❌ [INTEL] Error scanning wiki dir:", e); }
+
         // Sort: MASTER_CODEX always first, then by date (newest first)
         this.docs = newDocs.sort((a, b) => {
             if (a.category === "Core Manual") return -1;

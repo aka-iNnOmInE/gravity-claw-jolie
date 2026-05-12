@@ -58,11 +58,12 @@ export function startWebServer(client: TelegramClient) {
         if (lowerPath.endsWith(".md")) {
             const fileName = path.basename(req.path);
             
-            // Priority: 1. save/audit, 2. .agents/skills, 3. root
+            // Priority: 1. save/audit, 2. .agents/skills, 3. root, 4. save/wiki
             const locations = [
                 path.join(auditDir, fileName),
                 path.join(skillsDir, fileName),
-                path.join(process.cwd(), fileName)
+                path.join(process.cwd(), fileName),
+                path.join(process.cwd(), "save", "wiki", fileName)
             ];
 
             for (const loc of locations) {
@@ -94,6 +95,11 @@ export function startWebServer(client: TelegramClient) {
         if (allowedExtensions.some(ext => req.path.endsWith(ext))) return next();
         res.status(403).send("Access Denied");
     }, express.static(process.cwd()));
+    
+    app.use("/docs/wiki", (req, res, next) => {
+        if (req.path.endsWith(".md")) return next();
+        res.status(403).send("Access Denied");
+    }, express.static(path.join(process.cwd(), "save", "wiki")));
     
     // Listen to internal dashboard events and broadcast to web clients
     dashEvents.on("dash_update", (data) => {

@@ -105,13 +105,40 @@ Vermeide unbedingt Familiennamen!\n\n${transcript}`;
                     }
 
                     if (finalFacts.length > 0 && !facts.includes("Status: Ruhe")) {
+
+                        // 🏆 [V2.0] Priority Sort & Filter (nach Dedup)
+                        // Sortiert P1→P3, entfernt P4-Rauschen (allgemeiner Chat)
+                        const getPriority = (line: string): number => {
+                            const m = line.match(/^\[P(\d)\]/);
+                            return m ? parseInt(m[1]) : 3; // Default: P3 wenn kein Tag
+                        };
+
+                        const p4Stripped: string[] = [];
+                        const prioritizedFacts = finalFacts
+                            .filter(line => {
+                                if (/^\[P4\]/.test(line)) {
+                                    p4Stripped.push(line);
+                                    return false; // Rauschen entfernen
+                                }
+                                return true;
+                            })
+                            .sort((a, b) => getPriority(a) - getPriority(b));
+
+                        if (p4Stripped.length > 0) {
+                            console.log(`  📊 [SUMMARY] ${p4Stripped.length} P4-Rausch-Einträge gefiltert für ${resolvedTitle}.`);
+                        }
+
+                        // Falls nach dem Filter nichts mehr übrig ist → channel gilt als ruhig
+                        const factsToPublish = prioritizedFacts.length > 0 ? prioritizedFacts : finalFacts;
+
                         summaries.push({
                             chatId: m.chat_id,
                             chatTitle: resolvedTitle,
                             topicId: topicId === "general" ? undefined : topicId,
-                            facts: finalFacts.join("\n"),
-                            factCount: finalFacts.length
+                            facts: factsToPublish.join("\n"),
+                            factCount: factsToPublish.length
                         });
+
                     }
                 } catch (err: any) {
                     console.error(`❌ [SUMMARY] Failed for ${m.chat_title}:`, err.message);

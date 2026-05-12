@@ -231,3 +231,17 @@ aber seit April 2026 wurden tatsÃ¤chlich 0 neue Fakten extrahiert.
 - Identity-Block braucht immer einen Fallback (NAME: prefix)
 - Watchdog muss prÃ¼fen ob Loop lÃ¤uft, nicht nur ob Stall vorliegt
 - Diagnostik-Tool vor jedem Session-Start obligatorisch
+
+### [2026-05-12] LLM Over-Summarization & Typisierungs-Fehler
+
+**🔥 FIRE:**
+Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanälen auf kümmerliche 1200 Zeichen zusammen, verlor dabei jegliche technische Details (Reifendrücke, Firmware-Versionen) und verschluckte den RogerEUC-Kanal völlig. Zudem verhinderte die Persona-Vorgabe "kindlich neugierig" die Verwendung von strukturierenden Bullet-Points.
+
+**💥 BURN:**
+- **Prompting-Fehler:** Die Anweisung "Fasse charmant zusammen" und "Verbinde Sätze elegant" brachte das LLM dazu, 90% der Hard-Facts wegzuwerfen und in einem kindlichen Textblock ohne Zeilenumbrüche zu verschmelzen.
+- **Typisierungs-Fehler (Bug):** `NEWSLETTER_GOVERNANCE.CHANNELS[chatId]` gab in `getSovereignTitle()` ein JSON-Objekt zurück. Da JS ein Objekt in String-Kontexten zu `[object Object]` wandelt, stürzte das LLM für Kanäle mit spezifischen Topic-IDs (RogerEUC) ab und lieferte leere Antworten.
+
+**🧠 LEARN:**
+- **Budget-Enforcement:** LLMs neigen zum extremen Kürzen (Over-Summarization). Wenn eine Länge von 4000 Zeichen gefordert ist, muss man dem System verbieten, Fakten auszulassen ("Nenne zwingend jede Zahl und jedes Modell").
+- **Strict Typing:** Hilfsfunktionen wie `getSovereignTitle()` müssen streng validiert werden (z.B. `.name` explizit referenzieren), um Silent Failures in den LLM-Prompts (durch `[object Object]`) zu verhindern.
+- **Markdown-Limits in Telegram:** Farbiger Text in Telegram lässt sich ausschließlich über den Hack mit Inline-Code (Backticks) simulieren.

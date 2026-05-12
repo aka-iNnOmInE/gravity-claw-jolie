@@ -549,7 +549,16 @@ export async function transcribeAudio(
     formData.append("file", blob, fileName);
     formData.append("model", "whisper-large-v3");
     formData.append("language", "de"); // Hint: Austrian German
-    formData.append("prompt", "Dies ist ein Diktat auf Österreichisch. Bitte exakt transkribieren. Der Name der Assistentin ist Jolie. Mögliche englische IT-Begriffe: fallback, token, status, tool, bot, server, API, debug.");
+    // 🎙️ [V2.0] Erweiterter Whisper-Prompt: EUC-Community + Chat-Slang + IT-Begriffe
+    formData.append("prompt", [
+        "Dies ist ein Diktat auf Österreichisch. Bitte exakt transkribieren.",
+        "Der Name der Assistentin ist Jolie.",
+        "EUC-Hersteller & Modelle: EUC, PEV, Inmotion S22 F18 F22, KingSong S18 S22 X18, Begode Falcon Blitz Race, Leaperkim Lynx Sherman, Gotway, Veteran Sherman.",
+        "Reifen-Marken: Shinko, Heidenau, IRC, CST, Metzeler, Pirelli, Bridgestone, Dunlop, Michelin, Kenda, Continental.",
+        "Technische Begriffe: BMS, PSI, Wattstunden, Amperestunden, Firmware, Mainboard, Watchdog, Guardian, Dorfzeitung, Newsletter, Pedal, Pads, Rim, Felge.",
+        "Chat-Slang: lol, omg, thx, gg, btw, GOAT, afk, wtf, xd, nice, cringe, based.",
+        "IT-Begriffe: fallback, token, status, tool, bot, server, API, debug, dashboard, sync, deployment, cron, backup."
+    ].join(" "));
 
     try {
         const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
@@ -762,6 +771,115 @@ function normalizeTextForSpeech(text: string, voice?: string): string {
         .replace(/\bLive\b/gi, 'Laiv')
         .replace(/\bModel\b/gi, 'Moddell')
         .replace(/\bSync\b/gi, 'Sink')
+
+        // 11a. 🛴 EUC-Akronyme buchstabieren (sonst klingt es wie ein fremdes Wort)
+        .replace(/\bEUC\b/g, 'E U C')
+        .replace(/\bPEV\b/g, 'P E V')
+        .replace(/\bBMS\b/g, 'B M S')
+        .replace(/\bPSI\b/g, 'P S I')
+        .replace(/\bAPI\b/g, 'A P I')
+        .replace(/\bURL\b/g, 'U R L')
+        .replace(/\bOTA\b/g, 'O T A')
+
+        // 11b. 🏭 EUC-Hersteller Aussprache-Korrekturen
+        .replace(/\bLeaperkim\b/gi, 'Lipperkim')
+        .replace(/\bInmotion\b/gi, 'In-Moschon')
+        .replace(/\bGotway\b/gi, 'Gottwei')
+        .replace(/\bBeGode\b/gi, 'Begode')
+        .replace(/\bKingSong\b/gi, 'King Song')
+
+        // 11c. 💬 Chat-Slang expandieren (für natürliche Vorlesbarkeit)
+        .replace(/\blol\b/gi, 'lachen')
+        .replace(/\blmao\b/gi, 'sehr lachen')
+        .replace(/\bomg\b/gi, 'Oh mein Gott')
+        .replace(/\bthx\b/gi, 'danke')
+        .replace(/\bthnx\b/gi, 'danke')
+        .replace(/\bbtw\b/gi, 'nebenbei gesagt')
+        .replace(/\bafk\b/gi, 'kurz weg')
+        .replace(/\bgg\b/gi, 'gut gespielt')
+        .replace(/\bwtf\b/gi, 'was zum Teufel')
+        .replace(/\bxd\b/gi, 'lachend')
+        .replace(/\bGOAT\b/g, 'greatest of all time')  // Großschreibung: EUC-Slang für bestes Produkt
+
+        // 11d. 💬 Erweiterter Chat-Slang (A-Z, aus abbreviations_reference.md)
+        .replace(/\basap\b/gi, 'so schnell wie möglich')
+        .replace(/\batm\b/gi, 'gerade')
+        .replace(/\bbrb\b/gi, 'bin gleich wieder da')
+        .replace(/\bcu\b/gi, 'wir sehen uns')
+        .replace(/\bcya\b/gi, 'tschüss')
+        .replace(/\bdnd\b/gi, 'bitte nicht stören')
+        .replace(/\beod\b/gi, 'Feierabend')
+        .replace(/\bfaq\b/gi, 'häufig gestellte Fragen')
+        .replace(/\bfyi\b/gi, 'zur Information')
+        .replace(/\bgl\b/gi, 'viel Glück')
+        .replace(/\bgtg\b/gi, 'muss jetzt los')
+        .replace(/\bg2g\b/gi, 'muss jetzt los')
+        .replace(/\bhand\b/gi, 'einen schönen Tag')
+        .replace(/\bidc\b/gi, 'ist mir egal')
+        .replace(/\bidk\b/gi, 'ich weiß es nicht')
+        .replace(/\bimho\b/gi, 'meiner Meinung nach')
+        .replace(/\bimo\b/gi, 'meiner Meinung nach')
+        .replace(/\birl\b/gi, 'im echten Leben')
+        .replace(/\bjk\b/gi, 'nur ein Scherz')
+        .replace(/\blg\b/gi, 'liebe Grüße')
+        .replace(/\blmk\b/gi, 'sag mir Bescheid')
+        .replace(/\bngl\b/gi, 'um ehrlich zu sein')
+        .replace(/\bnp\b/gi, 'kein Problem')
+        .replace(/\bnsfw\b/gi, 'nicht jugendfrei')
+        .replace(/\bnvm\b/gi, 'vergiss es')
+        .replace(/\bpov\b/gi, 'aus der Sicht von')
+        .replace(/\brofl\b/gi, 'vor Lachen auf dem Boden')
+        .replace(/\bsmh\b/gi, 'Kopfschütteln')
+        .replace(/\btbf\b/gi, 'fairerweise')
+        .replace(/\btbh\b/gi, 'um ehrlich zu sein')
+        .replace(/\bty\b/gi, 'danke')
+        .replace(/\bttyl\b/gi, 'wir sprechen uns später')
+        .replace(/\btldr\b/gi, 'zu lang, nicht gelesen')
+        .replace(/\bvlg\b/gi, 'viele liebe Grüße')
+        .replace(/\bvg\b/gi, 'viele Grüße')
+        .replace(/\byw\b/gi, 'bitte sehr')
+        .replace(/\bxoxo\b/gi, 'Umarmungen und Küsse')
+        .replace(/\bmfg\b/gi, 'mit freundlichen Grüßen')
+        .replace(/\bsg\b/gi, 'schöne Grüße')
+        .replace(/\bhdgdl\b/gi, 'hab dich ganz doll lieb')
+        .replace(/\bhdl\b/gi, 'hab dich lieb')
+        .replace(/\birgd\b/gi, 'irgendwie')
+        .replace(/\bb2w\b/gi, 'zurück an die Arbeit')
+        .replace(/\bgidf\b/gi, 'Google ist dein Freund')
+        .replace(/\btmi\b/gi, 'zu viele Details')
+        .replace(/\bdm\b/gi, 'Direktnachricht')
+
+        // 11e. 🔧 EUC-Technik Akronyme (Ergänzung)
+        .replace(/\bESC\b/g, 'E S C')
+        .replace(/\bMOSFETs\b/gi, 'Mossfets')
+
+        // 11f. 📻 ÖVSV / Amateurfunk Q-Codes
+        .replace(/\bQTH\b/g, 'Standort')
+        .replace(/\bQSO\b/g, 'Gespräch')
+        .replace(/\bQRV\b/g, 'bereit')
+        .replace(/\bQRL\b/g, 'Frequenz besetzt')
+        .replace(/\bQRM\b/g, 'Störungen')
+        .replace(/\bQRT\b/g, 'Ende des Sendebetriebs')
+        .replace(/\bQSL\b/g, 'ich bestätige')
+        .replace(/\bQSY\b/g, 'Frequenz wechseln')
+        .replace(/\bQRZ\b/g, 'wer ruft?')
+        .replace(/\b73\b/g, 'viele Grüße')  // ÖVSV: 73 = Viele Grüße
+        .replace(/\b88\b/g, 'liebe Grüße')  // ÖVSV: 88 = Liebe und Küsse
+        .replace(/\bTNX\b/gi, 'danke')
+        .replace(/\bTKS\b/gi, 'danke')
+
+        // 11g. 💬 Erweiterte Chat-Abkürzungen (aus ionos.at / contentmanager.de / wikipedia)
+        .replace(/\baka\b/gi, 'auch bekannt als')
+        .replace(/\bakla\b/gi, 'alles klar')
+        .replace(/\bb2k\b/gi, 'zurück an die Tastatur')
+        .replace(/\bcul8r\b/gi, 'bis später')
+        .replace(/\bf2f\b/gi, 'von Angesicht zu Angesicht')
+        .replace(/\bfyeo\b/gi, 'nur für deine Augen')
+        .replace(/\bhth\b/gi, 'ich hoffe das hilft')
+        .replace(/\biow\b/gi, 'mit anderen Worten')
+        .replace(/\bmom\b/gi, 'einen Moment')  // Chat: mom = Moment
+        .replace(/\bwth\b/gi, 'was zum Henker')
+        .replace(/\beta\b/gi, 'voraussichtliche Ankunftszeit')
         
         // 12. German Abbreviations & Technical Jargon (OEVSV)
         .replace(/\bz\. ?B\.\b/gi, 'zum Beispiel')
@@ -770,9 +888,6 @@ function normalizeTextForSpeech(text: string, voice?: string): string {
         .replace(/\bd\. ?h\.\b/gi, 'das heißt')
         .replace(/\bMEZ\b/g, 'Mitteleuropäische Zeit')
         .replace(/\bMESZ\b/g, 'Mitteleuropäische Sommerzeit')
-        .replace(/\bQTH\b/g, 'Standort')
-        .replace(/\bQSO\b/g, 'Gespräch')
-        .replace(/\b73\b/g, 'viele Grüße')
         
         // 12b. Standard Units (German Fallback)
         .replace(/\bkm\/h\b/gi, 'Kilometer pro Stunde')

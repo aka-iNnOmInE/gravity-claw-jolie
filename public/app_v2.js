@@ -598,7 +598,18 @@ function renderIntelNav(docs) {
 }
 
 function renderCategory(name, docs) {
-    let html = `<div class="intel-cat-header">${name}</div>`;
+    const classMap = {
+        "Core Manual": "cat-core",
+        "Strategy & Audits": "cat-logs",
+        "Community Profile": "cat-profile",
+        "Wheels & Brands": "cat-wheels",
+        "Battery & Charging": "cat-akku",
+        "Parts & Mods": "cat-parts",
+        "EUC General": "cat-general",
+        "Active Skills": "cat-skills"
+    };
+    const colorClass = classMap[name] || "";
+    let html = `<div class="intel-cat-header ${colorClass}">${name}</div>`;
     docs.forEach(doc => {
         const isActive = window._activeDocId && window._activeDocId === doc.id;
         const icon = doc.category === "Active Skills" ? "🧩" : "📄";
@@ -701,17 +712,57 @@ function handleDocLink(href, currentPath) {
     }
 }
 
-// Intel Search
-document.getElementById("intel-search")?.addEventListener("input", (e) => {
-    const q = e.target.value.toLowerCase();
+// Intel Search & Filtering
+function updateIntelList() {
+    const q = (document.getElementById("intel-search")?.value || "").toLowerCase();
+    const activeChips = Array.from(document.querySelectorAll(".intel-filter-chip.active")).map(btn => btn.dataset.filter);
+    
     const docs = window._intelDocs || [];
-    const filtered = docs.filter(d => 
-        (d.filename || "").toLowerCase().includes(q) || 
-        (d.title || "").toLowerCase().includes(q) || 
-        (d.category || "").toLowerCase().includes(q) ||
-        (d.keywords && d.keywords.some(k => k.includes(q)))
-    );
+    let filtered = docs;
+
+    // Apply text search
+    if (q) {
+        filtered = filtered.filter(d => 
+            (d.filename || "").toLowerCase().includes(q) || 
+            (d.title || "").toLowerCase().includes(q) || 
+            (d.category || "").toLowerCase().includes(q) ||
+            (d.keywords && d.keywords.some(k => k.includes(q)))
+        );
+    }
+
+    // Apply chip filters (if "All" is not selected)
+    if (!activeChips.includes("All")) {
+        filtered = filtered.filter(d => activeChips.includes(d.category));
+    }
+
     renderIntelNav(filtered);
+}
+
+document.getElementById("intel-search")?.addEventListener("input", updateIntelList);
+
+// Filter Chips click handlers
+document.getElementById("intel-filters")?.addEventListener("click", (e) => {
+    if (e.target.classList.contains("intel-filter-chip")) {
+        const filter = e.target.dataset.filter;
+        
+        if (filter === "All") {
+            // Deselect others, select All
+            document.querySelectorAll(".intel-filter-chip").forEach(btn => btn.classList.remove("active"));
+            e.target.classList.add("active");
+        } else {
+            // Deselect All
+            document.querySelector(".intel-filter-chip[data-filter='All']")?.classList.remove("active");
+            
+            // Toggle clicked
+            e.target.classList.toggle("active");
+            
+            // If none are active, fallback to All
+            if (document.querySelectorAll(".intel-filter-chip.active").length === 0) {
+                document.querySelector(".intel-filter-chip[data-filter='All']")?.classList.add("active");
+            }
+        }
+        updateIntelList();
+    }
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -1,12 +1,16 @@
 import * as fs from "fs";
 import * as path from "path";
+import { emitDashUpdate } from "./dash-events.js";
 
 /**
- * [V16.0] WikiService: Managed Markdown Knowledge Base.
- * Automatically exports high-quality, product and legal knowledge into human-readable files.
+ * [V17.0] WikiService: Managed Markdown Knowledge Base.
+ * Automatically exports high-quality knowledge into human-readable files.
+ * Now with Dashboard live-update and auto-index rebuild.
  */
 export class WikiService {
     private wikiDir: string;
+    private writeCount: number = 0;
+    private readonly INDEX_REBUILD_INTERVAL = 50; // Rebuild TOC every 50 writes
 
     constructor(baseDir: string = "save/wiki") {
         this.wikiDir = path.isAbsolute(baseDir) ? baseDir : path.join(process.cwd(), baseDir);
@@ -22,35 +26,77 @@ export class WikiService {
 
     /**
      * Updates/Appends a fact to a specific Wiki file.
-     * @param subject The product or topic (e.g. Master_Pro, Legal_and_Regulations)
-     * @param userName Original source user
-     * @param factText The knowledge string
-     * @param category law, hardware, poi, etc.
+     * Emits a Dashboard update and periodically rebuilds the index.
      */
     public appendFact(subject: string, userName: string, factText: string, category: string) {
         const fileName = this.sanitizeFileName(subject) + ".md";
         const filePath = path.join(this.wikiDir, fileName);
 
-        const timestamp = new Date().toLocaleDateString("de-DE");
-        // Enforce the "Laut [User]" attribution in the Markdown format
-        const entry = `- **${timestamp}**: ${factText}\n`;
+        const timestamp = new Date().toLocaleDateString("de-AT");
+        const entry = `- **${timestamp}** *(Quelle: ${userName})*: ${factText}\n`;
 
         try {
-            if (!fs.existsSync(filePath)) {
-                const header = `# Wissensdatenbank: ${subject.replace(/_/g, " ")}\n\nKategorie: ${category}\n\n---\n\n`;
+            const isNew = !fs.existsSync(filePath);
+            if (isNew) {
+                const header = `# Wissensdatenbank: ${subject.replace(/_/g, " ")}\n\nKategorie: \`${category}\`\n\n---\n\n`;
                 fs.writeFileSync(filePath, header + entry);
             } else {
                 fs.appendFileSync(filePath, entry);
             }
-            console.log(`✍️ [WIKI] Entry added to ${fileName}`);
+
+            this.writeCount++;
+            console.log(`✍️ [WIKI] Entry added to ${fileName} (Total writes: ${this.writeCount})`);
+
+            // 📡 Live Dashboard Notification
+            emitDashUpdate({
+                task: `📚 Wiki aktualisiert: "${subject.replace(/_/g, " ")}" — ${factText.slice(0, 60)}...`,
+                wikiUpdate: { subject, category, fileName, isNew }
+            });
+
+            // 🔄 Periodischer Index-Rebuild (non-blocking)
+            if (this.writeCount % this.INDEX_REBUILD_INTERVAL === 0) {
+                setImmediate(() => this.rebuildIndex());
+            }
         } catch (err: any) {
             console.error(`❌ [WIKI] Error writing to ${fileName}:`, err.message);
         }
     }
 
+    /**
+     * Returns a summary of the current wiki state for status reports.
+     */
+    public getStats(): { fileCount: number; totalSizeKB: number; lastUpdated: string } {
+        try {
+            const files = fs.readdirSync(this.wikiDir).filter(f => f.endsWith(".md") && f !== "INDEX.md" && f !== "TOC.md");
+            const totalSize = files.reduce((sum, f) => sum + fs.statSync(path.join(this.wikiDir, f)).size, 0);
+            return {
+                fileCount: files.length,
+                totalSizeKB: Math.round(totalSize / 1024),
+                lastUpdated: new Date().toLocaleString("de-AT")
+            };
+        } catch {
+            return { fileCount: 0, totalSizeKB: 0, lastUpdated: "unbekannt" };
+        }
+    }
+
+    /**
+     * Triggers index rebuild via the external script (non-blocking).
+     */
+    private rebuildIndex() {
+        const { spawn } = require("child_process");
+        const child = spawn("npx", ["tsx", "scripts/generate_wiki_index.ts"], {
+            cwd: process.cwd(),
+            stdio: "ignore",
+            detached: true,
+            shell: true
+        });
+        child.unref();
+        console.log("🔄 [WIKI] Index rebuild triggered in background.");
+    }
+
     private sanitizeFileName(name: string): string {
         return name
-            .replace(/[^a-z0-9]/gi, "_")
+            .replace(/[^a-z0-9äöüÄÖÜß]/gi, "_")
             .replace(/_+/g, "_")
             .substring(0, 50);
     }

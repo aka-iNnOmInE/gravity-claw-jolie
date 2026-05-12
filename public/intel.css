@@ -52,15 +52,25 @@
     padding: 12px 20px 5px;
     font-size: 11px;
     font-weight: 700;
-    color: var(--text-muted);
     letter-spacing: 1px;
     text-transform: uppercase;
+    color: var(--text-muted); /* fallback */
 }
+
+/* Category Colors */
+.cat-core { color: #ffd700; }
+.cat-logs { color: #b388ff; }
+.cat-profile { color: #ff8a80; }
+.cat-wheels { color: #84ffff; }
+.cat-akku { color: #b2ff59; }
+.cat-parts { color: #ffab40; }
+.cat-general { color: #a7ffeb; }
+.cat-skills { color: #ff80ab; }
 
 .intel-nav-item {
     padding: 8px 20px;
     font-size: 13px;
-    color: var(--text-secondary);
+    color: rgba(255, 255, 255, 0.9); /* Documents sind weiß/sehr hell */
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -79,6 +89,37 @@
     color: var(--accent-teal);
     border-left-color: var(--accent-teal);
 }
+
+.intel-filter-chip {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-secondary);
+    border-radius: 12px;
+    padding: 4px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.intel-filter-chip:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+}
+
+.intel-filter-chip.active {
+    background: rgba(0, 229, 255, 0.15);
+    border-color: var(--accent-cyan);
+    color: white;
+}
+
+/* Specific filter chip active colors */
+.intel-filter-chip[data-filter="Core Manual"].active { border-color: #ffd700; background: rgba(255, 215, 0, 0.15); }
+.intel-filter-chip[data-filter="Strategy & Audits"].active { border-color: #b388ff; background: rgba(179, 136, 255, 0.15); }
+.intel-filter-chip[data-filter="Community Profile"].active { border-color: #ff8a80; background: rgba(255, 138, 128, 0.15); }
+.intel-filter-chip[data-filter="Wheels & Brands"].active { border-color: #84ffff; background: rgba(132, 255, 255, 0.15); }
+.intel-filter-chip[data-filter="Battery & Charging"].active { border-color: #b2ff59; background: rgba(178, 255, 89, 0.15); }
+.intel-filter-chip[data-filter="Parts & Mods"].active { border-color: #ffab40; background: rgba(255, 171, 64, 0.15); }
+.intel-filter-chip[data-filter="EUC General"].active { border-color: #a7ffeb; background: rgba(167, 255, 235, 0.15); }
 
 /* Viewer Area */
 .intel-viewer {

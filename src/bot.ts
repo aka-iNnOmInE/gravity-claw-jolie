@@ -312,7 +312,7 @@ export async function startClient(auditResult: { success: boolean, results: stri
     await ChroniclerService.getInstance().registerJob("-1001902304481", "EUC Tires chat", "2024-04-01T00:00:00Z");
 
     await ChroniclerService.getInstance().registerJob("-1002420417981", "Local EUC group rides", "2024-10-01T00:00:00Z");
-    await ChroniclerService.getInstance().registerJob("-1002127264871", "RogerEUC PEV Tech Talk", "2024-10-01T00:00:00Z");
+    await ChroniclerService.getInstance().registerJob("-1001780819425", "RogerEUC PEV Tech Talk", "2024-10-01T00:00:00Z");
 
 
     // 🧠 Phase F: Knowledge Audit (Consistency)
@@ -327,7 +327,7 @@ export async function startClient(auditResult: { success: boolean, results: stri
         await HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds);
         
         // 📜 Step 2: Chronicler (Backfill 1000 messages for EACH job)
-        const targetIds = ["-1001323459693", "-1001902304481", "-1002420417981", "-1002127264871"];
+        const targetIds = ["-1001323459693", "-1001902304481", "-1002420417981", "-1001780819425"]; // 🛡️ [V17.2] RogerEUC ID fix
         for (const id of targetIds) {
             console.log(`  📜 [MAINTENANCE] Running Chronicler for ${id}...`);
             await ChroniclerService.getInstance().runHistoricalBatch(client as any, id);
@@ -386,6 +386,99 @@ export async function startClient(auditResult: { success: boolean, results: stri
             console.error("❌ [MONITOR] Safety check failed:", err.message);
         }
     });
+
+    // 🛡️ [V17.2] Migration Watchdog Auto-Restart (Every 15 minutes)
+    // Hauptursache für Wissenslücken war ein toter Watchdog ohne Wächter.
+    // Dieser Cron stellt sicher, dass der Watchdog NIEMALS unbemerkt gestoppt bleibt.
+    cron.schedule('*/15 * * * *', async () => {
+        try {
+            const { spawn: spawnProc } = await import('child_process');
+            // Prüfe ob Watchdog-Prozess aktiv ist
+            const isRunning = await new Promise<boolean>((resolve) => {
+                const check = spawnProc('powershell', ['-Command',
+                    "(Get-CimInstance Win32_Process -Filter \"Name = 'node.exe'\" | Where-Object { $_.CommandLine -like '*migration_watchdog*' } | Measure-Object).Count"
+                ]);
+                let out = '';
+                check.stdout.on('data', (d: any) => out += d.toString());
+                check.on('close', () => resolve(parseInt(out.trim(), 10) > 0));
+                check.on('error', () => resolve(false));
+            });
+
+            if (!isRunning) {
+                console.log('🛡️ [V17.2] Migration Watchdog nicht aktiv — starte automatisch...');
+                const child = spawnProc('cmd.exe', ['/c', 'npx', 'tsx', 'scripts/migration_watchdog.ts'], {
+                    cwd: process.cwd(),
+                    detached: true,
+                    stdio: 'ignore',
+                    shell: true
+                });
+                child.unref();
+                console.log(`  ✅ [V17.2] Migration Watchdog neu gestartet (PID: ${child.pid}).`);
+            }
+        } catch (e: any) {
+            console.error('⚠️ [V17.2] Watchdog Auto-Start fehlgeschlagen:', e.message);
+        }
+    });
+
+    // ─── 🛡️ [V18.0] Daily SQLite Backup ─────────────────────────────────────
+    // Sichert memory.sqlite, group_logs.sqlite & scheduler.sqlite täglich um 03:00
+    // Bewahrt die letzten 7 Tage, löscht ältere Backups automatisch.
+
+    const performBackup = async (reason = 'scheduled') => {
+        try {
+            const backupDir = path.join(process.cwd(), 'save', 'backups');
+            if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+
+            const dateStr = new Date().toISOString().split('T')[0];
+            const dbsToBackup = [
+                { src: path.join(process.cwd(), 'save', 'memory.sqlite'),     name: 'memory' },
+                { src: path.join(process.cwd(), 'save', 'group_logs.sqlite'), name: 'group_logs' },
+                { src: path.join(process.cwd(), 'save', 'scheduler.sqlite'),  name: 'scheduler' },
+            ];
+
+            let backed = 0;
+            for (const { src, name } of dbsToBackup) {
+                if (!fs.existsSync(src)) continue;
+                const dest = path.join(backupDir, `${dateStr}_${name}.sqlite`);
+                // Verwende SQLite Online-Backup API (safe auch bei laufenden Writes)
+                try {
+                    const { default: Database } = await import('better-sqlite3') as any;
+                    const db = new Database(src, { readonly: true });
+                    await db.backup(dest);
+                    db.close();
+                } catch {
+                    // Fallback: direkte Dateikopie (sicher bei WAL-Modus und geringem Traffic)
+                    fs.copyFileSync(src, dest);
+                }
+                const sizeKB = Math.round(fs.statSync(dest).size / 1024);
+                console.log(`  ✅ [BACKUP] ${name}.sqlite → ${dest} (${sizeKB} KB)`);
+                backed++;
+            }
+
+            // Alte Backups bereinigen (älter als 7 Tage)
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 7);
+            const allFiles = fs.readdirSync(backupDir);
+            let deleted = 0;
+            for (const file of allFiles) {
+                const match = file.match(/^(\d{4}-\d{2}-\d{2})_/);
+                if (match && new Date(match[1]) < cutoff) {
+                    fs.unlinkSync(path.join(backupDir, file));
+                    deleted++;
+                }
+            }
+
+            console.log(`  🛡️ [BACKUP] ${reason} — ${backed} DBs gesichert, ${deleted} alte Backups bereinigt.`);
+        } catch (e: any) {
+            console.error('❌ [BACKUP] Datensicherung fehlgeschlagen:', e.message);
+        }
+    };
+
+    // Sofortiger Startup-Backup (einmalig beim Hochfahren)
+    performBackup('startup').catch(console.error);
+
+    // Täglicher Backup um 03:00
+    cron.schedule('0 3 * * *', () => performBackup('daily-cron'));
 
     const primaryUser = Array.from(config.allowedUserIds)[0];
     const recoveryFlag = "save/recovery_event.json";
@@ -786,7 +879,7 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
 
     let targets = isNewsletter 
         ? newsletterService.getWhitelist().map(r => r.id)
-        : Array.from(config.allowedUserIds);
+        : [primaryUserId]; // 🛡️ [V17.2] Fix: Scheduled tasks (Staging, Status) nur an Primary User (Heinz), NICHT an alle allowedUserIds
 
     if (targets.length === 0) return;
     
@@ -817,9 +910,12 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
                 let finalNewsletterText = "";
                 const totalCharBudget = 3500;
                 const sortedChatIds = Array.from(groupedByChat.keys()).sort((a, b) => {
-                    const priorityId = "-1001323459693";
-                    if (a === priorityId) return -1;
-                    if (b === priorityId) return 1;
+                    const order = NEWSLETTER_GOVERNANCE.CHANNEL_ORDER;
+                    const idxA = order.indexOf(a);
+                    const idxB = order.indexOf(b);
+                    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+                    if (idxA !== -1) return -1;
+                    if (idxB !== -1) return 1;
                     return 0;
                 });
 
@@ -843,18 +939,18 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
                 
                 // 📏 [V15.1] The Iron Limit (4096 chars)
                 let newsletterToSend = finalNewsletterText;
-                if (newsletterToSend.length > 4000) {
+                if (newsletterToSend.length > 3800) {
                     console.log(`✂️ [SMART-TRIM] Newsletter zu lang (${newsletterToSend.length} Zeichen). Komprimiere...`);
-                    const trimPrompt = `Dieser Newsletter ist mit ${newsletterToSend.length} Zeichen zu lang für eine einzelne Nachricht. 
-Kürze ihn UNERBITTLICH auf unter 4000 Zeichen:
-- Reduziere die Emoji-Dichte drastisch (maximal 1 pro Absatz).
-- Halte die narrative Struktur bei, aber formuliere Sätze extrem kompakt.
-- Das Ergebnis MUSS in eine einzige Nachricht passen!
-\n\nInhalt:\n${newsletterToSend}`;
+                    const trimPrompt = `${NEWSLETTER_GOVERNANCE.GOVERNANCE.SMART_TRIM_PROMPT}\n\nAktuelle Länge: ${newsletterToSend.length}\n\nInhalt:\n${newsletterToSend}`;
                     
                     const trimResponse = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, true);
-                    newsletterToSend = trimResponse.text;
+                    newsletterToSend = trimResponse.text.trim();
                 }
+
+                // Add Dorfblatt Footer
+                const footerTemplate = `\n\nJolie v6.0 | Zeichen: XXXX / 4096`;
+                const finalLength = newsletterToSend.length + footerTemplate.length;
+                newsletterToSend += `\n\nJolie v6.0 | Zeichen: ${finalLength} / 4096`;
 
                 await client.sendMessage(targets[0], { message: newsletterToSend, parseMode: "markdown" });
 
