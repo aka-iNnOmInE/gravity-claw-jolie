@@ -35,6 +35,35 @@ async function checkAndHeal() {
         // Phase 1: Find ANY channel that has unprocessed threads (Basic Sync)
         for (const channel of manifest.channels) {
             const channelId = channel.id;
+            
+            // 🛡️ [V19.2+V23.0] ID-BASED REBUILD LOCK with AUTO-RESUME
+            const rebuildLock = path.join(process.cwd(), "save", "audit", `rebuild_${channelId}_checkpoint.json`);
+            if (fs.existsSync(rebuildLock)) {
+                // [V23.0] Prüfe ob der Rebuild-Prozess tatsächlich noch läuft
+                try {
+                    const psOut = execSync(`powershell "(Get-CimInstance Win32_Process -Filter \\\"Name = 'node.exe'\\\" | Where-Object { $_.CommandLine -like '*rebuild_*' -and $_.CommandLine -like '*${channelId}*' } | Measure-Object).Count"`, { encoding: "utf8" }).trim();
+                    const rebuildRunning = parseInt(psOut, 10) || 0;
+                    if (rebuildRunning > 0) {
+                        log(`⏭ Skipping ${channel.name}: Heavy Rebuild actively running (${rebuildRunning} process(es)).`);
+                    } else {
+                        // Checkpoint existiert, aber KEIN Rebuild-Prozess → Auto-Resume!
+                        log(`🔄 [AUTO-RESUME] ${channel.name}: Checkpoint found but NO rebuild process running! Restarting rebuild...`);
+                        const rebuildScript = `scripts/rebuild_rogereuc.ts`; // TODO: Dynamisch per Kanal
+                        const child = spawn("cmd.exe", ["/c", "npx", "tsx", rebuildScript], {
+                            cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
+                            detached: true,
+                            stdio: "ignore",
+                            shell: true
+                        });
+                        child.unref();
+                        log(`✅ [AUTO-RESUME] Rebuild respawned for ${channel.name} (PID: ${child.pid}).`);
+                    }
+                } catch (e: any) {
+                    log(`⚠️ [AUTO-RESUME] Process check failed for ${channel.name}: ${e.message}. Skipping.`);
+                }
+                continue;
+            }
+
             const audit = db.prepare(`
                 SELECT 
                     COUNT(*) as total_topics,
@@ -63,6 +92,13 @@ async function checkAndHeal() {
         if (!targetChannel) {
             for (const channel of manifest.channels) {
                 const channelId = channel.id;
+
+                // 🛡️ [V19.2+V23.0] ID-BASED REBUILD LOCK with AUTO-RESUME (same logic as Phase 1)
+                const rebuildLock = path.join(process.cwd(), "save", "audit", `rebuild_${channelId}_checkpoint.json`);
+                if (fs.existsSync(rebuildLock)) {
+                    // Auto-Resume wird bereits in Phase 1 gehandhabt → hier nur überspringen
+                    continue;
+                }
                 
                 const lastFactRow  = memDb.prepare(
                     "SELECT MAX(created_at) as ts FROM user_facts WHERE source_chat_id = ?"
@@ -99,11 +135,39 @@ async function checkAndHeal() {
             return;
         }
 
-        // 2. Check for recent activity (Stall detection)
         // [V17.2] TAIL-GAP targets skip stall check: migration_state.updated_at is not
         // written during tail-sync, so the timestamp is always stale — causing false STALLs.
+        // [V17.4 FIX] But we must NOT skip process spawning! The old code returned here,
+        // which meant NO migration loop was ever started for tail-gap targets.
         if (isTailGap) {
-            log(`[TAIL-GAP MODE] Skipping stall check for ${targetChannel.name}. Loop laeuft eigenstaendig.`);
+            log(`[TAIL-GAP MODE] Skipping stall check for ${targetChannel.name}. Checking if loop is alive...`);
+            try {
+                const psOut = execSync('powershell "(Get-CimInstance Win32_Process -Filter \\"Name = \'node.exe\'\\" | Where-Object { $_.CommandLine -like \'*run_migration_loop*\' } | Measure-Object).Count"', { encoding: "utf8" }).trim();
+                const runningCount = parseInt(psOut, 10) || 0;
+                if (runningCount > 0) {
+                    log(`✅ [TAIL-GAP] Migration loop is alive (${runningCount} process(es)). No action needed.`);
+                } else {
+                    log(`⚡ [TAIL-GAP] NO migration loop running! Spawning for ${targetChannel.name}...`);
+                    const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
+                        cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
+                        detached: true,
+                        stdio: "ignore",
+                        shell: true
+                    });
+                    child.unref();
+                    log(`✅ [TAIL-GAP] New migration loop spawned (PID: ${child.pid}).`);
+                }
+            } catch (e: any) {
+                log(`⚠️ [TAIL-GAP] Process check failed: ${e.message}. Spawning new loop as precaution...`);
+                const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
+                    cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
+                    detached: true,
+                    stdio: "ignore",
+                    shell: true
+                });
+                child.unref();
+                log(`✅ [TAIL-GAP] Precautionary loop spawned (PID: ${child.pid}).`);
+            }
             memDb.close();
             db.close();
             return;
@@ -174,6 +238,6 @@ async function checkAndHeal() {
     }
 }
 
-log("Watchdog V17.1 (Tail-Gap Edition) started. Monitoring based on manifest.");
+log("Watchdog V23.0 (Auto-Resume Edition) started. Monitoring based on manifest.");
 setInterval(checkAndHeal, 10 * 60 * 1000);
 checkAndHeal();

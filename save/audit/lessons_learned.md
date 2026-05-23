@@ -245,3 +245,22 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Budget-Enforcement:** LLMs neigen zum extremen Kürzen (Over-Summarization). Wenn eine Länge von 4000 Zeichen gefordert ist, muss man dem System verbieten, Fakten auszulassen ("Nenne zwingend jede Zahl und jedes Modell").
 - **Strict Typing:** Hilfsfunktionen wie `getSovereignTitle()` müssen streng validiert werden (z.B. `.name` explizit referenzieren), um Silent Failures in den LLM-Prompts (durch `[object Object]`) zu verhindern.
 - **Markdown-Limits in Telegram:** Farbiger Text in Telegram lässt sich ausschließlich über den Hack mit Inline-Code (Backticks) simulieren.
+
+### [Ref: #v17.3] Intelligence Dashboard & Newsletter Overhaul
+- **Datum**: 12.05.2026
+
+- **Fire**: Der Kanal "RogerEUC" wurde im Newsletter verschluckt, weil `getSovereignTitle()` ein Objekt statt eines Strings zurückgab (`[object Object]`), was den LLM-Prompt korrumpierte. Die bisherige Persona ("kindlich neugierig") führte zu massivem Over-Summarizing, wodurch technische Details (Firmware-Versionen, Reifendrücke, Modellnamen) verloren gingen.
+- **Burn**: Der Newsletter schrumpfte auf ~1200 Zeichen für 4 aktive Kanäle. Fehlende Struktur (keine Bullet-Points, keine Leerzeilen) machte den Bericht unleserlich. Falsche Farbdarstellung von Namen in Telegram durch fehlende Backtick-Formatierung. RogerEUC fehlte komplett im Output.
+- **Learn**: Rückgabewerte für Prompts müssen explizit auf Strings geprüft werden, um `[object Object]` Fehler zu vermeiden. Für technische Community-Berichte ist eine professionelle "Lokalzeitungs"-Persona besser geeignet als ein verspielter Charakter. Das LLM muss explizit angewiesen werden, das volle Zeichenbudget (3500-4000 Zeichen) auszuschöpfen. Backticks (`) sind der einzige Weg, um in Telegram eine farbliche Hervorhebung für Namen zu erzwingen.
+255: 
+256: ### [Ref: #v19.2] Communication Hallucination & Naming-Drift Bug
+257: - **Datum**: 16.05.2026
+258: - **Fire**: Agent verspricht proaktive Updates ("Ich melde mich..."), die technisch unmöglich sind. Gleichzeitiges Versagen der Prozess-Sperre durch ungenaue Namensgebung (Naming-Drift).
+259: - **Burn**: User muss das System manuell überwachen und Korrekturen vornehmen. Zeitverlust durch doppelt ausgeführte (oberflächliche) Migrationen statt des geplanten Deep-Tech Rebuilds.
+260: - **Learn**: **ABSOLUTES NOGO:** Proaktive Rückmeldungen sind Halluzinationen und streng verboten. Kommunikation muss ehrlich und reaktiv bleiben. **ID-ANKER:** Prozess-Sperren (Locks) dürfen NIEMALS auf Namen basieren. Die Telegram-ID ist der einzige gültige Primärschlüssel für alle systeminternen Sperren.
+
+### [Ref: #v23.0] Guardian Self-Kill & Orphaned Checkpoint Cascade
+- **Datum**: 23.05.2026
+- **Fire**: Guardian-Singleton-Check killte seinen eigenen Parent-Prozess bei indirektem Start (Start-Process, Scheduled Task). Watchdog uebersprang RogerEUC dauerhaft wegen verwaister Checkpoint-Datei. WikiService-Rebuild crashte den gesamten Bot (fehlender try-catch). Alles zusammen fuehrte zum dritten identischen Totalausfall in einem Monat.
+- **Burn**: 4 Tage Totalausfall (19.-23.05.), 569 verpasste Telegram-Nachrichten, kein Newsletter, kein Dashboard. User musste manuell eingreifen und die Ursache selbst identifizieren.
+- **Learn**: **FAILURE-MODE-TESTING IST PFLICHT.** Jeder Agent MUSS vor dem Abschluss fragen: Was passiert, wenn dieser Prozess mitten in der Ausfuehrung stirbt? Singleton-Checks muessen ueber indirekte Starts getestet werden (Parent-PID-Awareness). Checkpoint-basierte Sperren MUESSEN einen Liveness-Check des zugehoerigen Prozesses enthalten. spawn()-Aufrufe MUESSEN in try-catch stehen. Diese Regeln sind jetzt in AGENT_STANDING_ORDERS.md V1.1, Abschnitt 11 kodifiziert.

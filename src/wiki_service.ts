@@ -1,3 +1,4 @@
+import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { emitDashUpdate } from "./dash-events.js";
@@ -83,15 +84,21 @@ export class WikiService {
      * Triggers index rebuild via the external script (non-blocking).
      */
     private rebuildIndex() {
-        const { spawn } = require("child_process");
-        const child = spawn("npx", ["tsx", "scripts/generate_wiki_index.ts"], {
-            cwd: process.cwd(),
-            stdio: "ignore",
-            detached: true,
-            shell: true
-        });
-        child.unref();
-        console.log("🔄 [WIKI] Index rebuild triggered in background.");
+        try {
+            const child = spawn("npx", ["tsx", "scripts/generate_wiki_index.ts"], {
+                cwd: process.cwd(),
+                stdio: "ignore",
+                detached: true,
+                shell: true
+            });
+            child.on('error', (err) => {
+                console.error("⚠️ [WIKI] Index rebuild spawn error (non-fatal):", err.message);
+            });
+            child.unref();
+            console.log("🔄 [WIKI] Index rebuild triggered in background.");
+        } catch (err: any) {
+            console.error("⚠️ [WIKI] Index rebuild failed (non-fatal):", err.message);
+        }
     }
 
     private sanitizeFileName(name: string): string {

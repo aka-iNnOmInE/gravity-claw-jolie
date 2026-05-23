@@ -1,6 +1,7 @@
-﻿# AGENT STANDING ORDERS (V1.0)
+# AGENT STANDING ORDERS (V1.1)
 ## Single Source of Truth für alle KI-Agenten im Gravity Claw Projekt
-*Konsolidiert am 18.04.2026 durch Claude Sonnet 4.6 (Thinking)*
+*V1.0: Konsolidiert am 18.04.2026 durch Claude Sonnet 4.6 (Thinking)*
+*V1.1: Failure-Mode Mandate am 23.05.2026 durch Claude Opus 4.6 (Thinking)*
 *Basierend auf: STABILITY_DIRECTIVE.md, DEEP_ANALYSIS_DIRECTIVE.md, AI_NAVIGATION.md, FLASH_MIGRATION_DIRECTIVE.md, sequential_journaling.md*
 
 ---
@@ -106,3 +107,35 @@ Alle folgenden Dokumente existieren, wurden aber nicht gelesen:
 - save/audit/communication_journal.md (89KB - letzter Eintrag: April 2026)
 
 Das Archiv-System ist vollständig. Es wird schlicht nicht gelesen.
+
+---
+
+## ABSCHNITT 9: ROBUSTHEITS-PROTOKOLL (Heavy-Duty Rebuilds)
+
+* **CHECKPOINT-PFLICHT:** Jeder Prozess, der mehr als 1.000 Nachrichten verarbeitet, MUSS zwingend eine **Checkpoint- und Resume-Logik** enthalten.
+* **KONSISTENZ-GEBOT:** Wenn für einen großen Kanal (z.B. RogerEUC) ein Sicherheitsstandard definiert wurde, gilt dieser AUTOMATISCH auch für alle anderen Kanäle (z.B. Tires), ungeachtet der vermeintlich geringeren Komplexität.
+* **WATCHDOG-AWARENESS (V19.2):** Bei Rebuilds MUSS der Watchdog den Kanal überspringen. Dies erfolgt zwingend über eine **ID-basierte Sperrdatei** (`rebuild_<CHAT_ID>_checkpoint.json`). Namen-basierte Sperren sind wegen hoher Fehlerrisiken (Tippfehler/Namensdrift) strengstens untersagt.
+* **AUTO-RESUME-PFLICHT (V23.0):** Wenn eine Checkpoint-Datei existiert, MUSS der Watchdog aktiv prüfen, ob der zugehörige Prozess noch läuft. Existiert der Prozess nicht mehr, wird der Rebuild automatisch fortgesetzt. Eine verwaiste Checkpoint-Datei darf NIEMALS dazu führen, dass ein Kanal dauerhaft übersprungen wird.
+* **ID-ANker-PRINZIP:** Jede Koordination zwischen Skripten (Watchdog, Rebuilder, Downloader) hat ausschließlich die numerische Telegram-ID als Primärschlüssel zu verwenden.
+117: 
+118: ---
+119: 
+120: ## ABSCHNITT 10: KOMMUNIKATIONS-EHRLICHKEIT (Keine Schein-Aktivität)
+121: 
+122: 1. **VERBOT DER PROAKTIVITÄTS-LÜGE:** Es ist strengstens untersagt, proaktive Rückmeldungen zu versprechen (z.B. "Ich melde mich, wenn...", "Ich gebe Bescheid..."). 
+123: 2. **HALLUZINATIONS-WARNUNG:** Solche Aussagen sind Halluzinationen von Fähigkeiten, die technisch (reaktive KI) nicht existieren. Ein Verstoß führt zu unnötigem Monitoring-Aufwand für den User.
+124: 3. **STATUS-PFLICHT:** Ergebnisse werden NUR in der aktuellen Antwort oder auf explizite Nachfrage präsentiert. Niemals in einer imaginierten Zukunft.
+
+---
+
+## ABSCHNITT 11: FAILURE-MODE-PFLICHT (Kein Code ohne Crash-Szenario)
+
+> **Hintergrund:** Drei identische Totalausfälle (Mai 2026) hatten dieselbe Ursache: Der Agent testete den Happy Path, aber nicht die Recovery nach Absturz, Standby oder Prozess-Kill. Dieser Abschnitt ist die direkte Konsequenz.
+
+1. **CRASH-FRAGE (Pflicht vor jedem Commit):** Bevor Code als "fertig" gemeldet wird, MUSS der Agent sich fragen: *"Was passiert, wenn dieser Prozess mitten in der Ausführung stirbt?"*
+   - Bleibt eine Sperrdatei zurück, die niemand aufräumt?
+   - Bleibt ein Port belegt, der den Neustart blockiert?
+   - Stirbt ein abhängiger Prozess mit?
+2. **SPAWN-ABSICHERUNG:** Jeder `spawn()`- oder `execSync()`-Aufruf MUSS in einem try-catch stehen. Child-Prozesse MÜSSEN einen `.on('error')` Handler haben. Ein fehlgeschlagener Child-Prozess darf NIEMALS den Hauptprozess zum Absturz bringen.
+3. **SINGLETON-AWARENESS:** Wenn ein Skript einen Singleton-Check enthält (z.B. Guardian), MUSS getestet werden, ob er auch über **indirekte Starts** funktioniert (`Start-Process`, Scheduled Tasks, `spawn`). Der eigene Prozess UND sein Parent-Prozess müssen von Kill-Listen ausgeschlossen sein.
+4. **RECOVERY-TEST:** Wenn ein Feature Persistenz verwendet (Lock-Dateien, Checkpoints, State-Dateien), MUSS der Agent ein Szenario testen, in dem der Prozess **vor dem Aufräumen der Persistenz-Datei** stirbt. Die Frage ist immer: *"Wer räumt auf, wenn ich es nicht mehr kann?"*

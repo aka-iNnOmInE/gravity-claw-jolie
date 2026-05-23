@@ -6365,3 +6365,30 @@ Status: âœ… Pipeline autonom, Migration abgeschlossen
   - **Critical Bugfix:** `getSovereignTitle` gab ein Objekt statt eines Strings zurück. Dies führte zu `[object Object]`-Prompts, wodurch der LLM-Aufruf für den Kanal "RogerEUC" abstürzte. Gefixt, wodurch RogerEUC wieder lückenlos im Newsletter aufscheint.
 
 Status: 🟢 Dashboard vollständig operativ. Newsletter generiert nun hochdetaillierte, lesbare Fachberichte.
+
+---
+
+### [Ref: #v23.0] Totalausfall-Recovery & Failure-Mode Hardening 2026-05-23
+**Zeitstempel:** 23.05.2026, ~23:00 Uhr
+**Agent:** Claude Opus 4.6 (Thinking)
+**Session-ID:** e785c06f-52e8-4038-82b1-7ffaeef917ef
+
+#### Ausgangslage
+Gravity Claw war seit 19.05.2026, 23:58 Uhr komplett offline (4 Tage). Ursache: Guardian ueberlebte Windows-Standby nicht (zum dritten Mal). Kein Bot, kein Watchdog, kein Dashboard. 569 Telegram-Nachrichten verpasst.
+
+#### Durchgefuehrte Arbeiten
+- **Phase 0 - Aufraeumen:** Verwaiste bot.lock geloescht, RogerEUC im channel_manifest.json auf operational gesetzt (119k Msgs + 23k Fakten vorhanden), sentinel_audit_system.md von UTF-16 auf UTF-8 re-encoded.
+- **Phase 1 - WikiService-Fix:** rebuildIndex() in src/wiki_service.ts mit try-catch und .on('error') Handler abgesichert. Fehlgeschlagener Index-Rebuild crasht nicht mehr den gesamten Bot.
+- **Phase 2 - Watchdog V23.0 (Auto-Resume):** migration_watchdog.ts erweitert: Wenn Checkpoint-Datei existiert aber kein Rebuild-Prozess laeuft, wird der Rebuild automatisch fortgesetzt. Verwaiste Checkpoints blockieren keinen Kanal mehr dauerhaft.
+- **Phase 3 - Catch-Up:** catch_up_history.ts mit 120h Rueckblick ausgefuehrt. 569 neue Nachrichten in group_logs.sqlite eingefuegt (RogerEUC: 449, EUC AT: 62, Tires: 33, Local: 25).
+- **Phase 4 - Bot + Guardian Neustart:** Guardian-Singleton-Bug gefixt (Parent-PID-Awareness in guardian.ps1 V23.0). Bot laeuft (PID 49880), Guardian pulsiert (PID 24664), Dashboard auf Port 3000.
+- **Phase 5 - Strukturelle Haertung:** Guardian als Windows Scheduled Task registriert (GravityClawGuardian). Startet automatisch bei Login und nach Standby. Neustart bei Absturz nach 1 Minute.
+- **Governance V1.1:** AGENT_STANDING_ORDERS.md um Abschnitt 11 (Failure-Mode-Pflicht) und Auto-Resume-Pflicht (V23.0) in Abschnitt 9 erweitert.
+
+#### System-Stand nach Session
+- EUC AT: 36.014 Msgs | 16.324 Fakten | Letzte Aktivitaet: 23.05.
+- EUC Tires: 27.905 Msgs | 11.954 Fakten | Letzte Aktivitaet: 23.05.
+- Local Rides: 3.672 Msgs | 1.559 Fakten | Letzte Aktivitaet: 23.05.
+- RogerEUC: 120.213 Msgs | 23.793 Fakten | Letzte Aktivitaet: 23.05.
+
+Status: Bot online, Guardian persistent, Watchdog gehaertet, Standing Orders V1.1

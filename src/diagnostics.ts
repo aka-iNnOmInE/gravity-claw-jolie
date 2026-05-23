@@ -226,35 +226,27 @@ class DiagnosticsManager {
     }
     /**
      * Returns a logger object compatible with GramJS.
+     * 🛡️ [V6.5] Optimized to use async logging to prevent event loop lag.
      */
     getGramJSLogger(): any {
-        const parent = this;
+        const logToFile = (level: string, message: string) => {
+            const timestamp = new Date().toISOString();
+            const entry = `[${timestamp}] [GRAMJS_${level.toUpperCase()}] ${message}\n`;
+            fs.appendFile(DIAG_LOG, entry, (err) => {
+                if (err) console.warn("  ⚠️ [DIAG] GramJS Log append failed:", err.message);
+            });
+        };
+
         return {
             log: (level: string, message: string) => {
-                // Only log to file to prevent console spam
-                const timestamp = new Date().toISOString();
-                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_${level.toUpperCase()}] ${message}\n`);
-                
-                // Only log errors to console
-                if (level === "error") {
-                    console.error(`  ❌ [GRAMJS_ERROR] ${message}`);
-                }
+                logToFile(level, message);
+                if (level === "error") console.error(`  ❌ [GRAMJS_ERROR] ${message}`);
             },
-            debug: (message: string) => {
-                const timestamp = new Date().toISOString();
-                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_DEBUG] ${message}\n`);
-            },
-            info: (message: string) => {
-                const timestamp = new Date().toISOString();
-                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_INFO] ${message}\n`);
-            },
-            warn: (message: string) => {
-                const timestamp = new Date().toISOString();
-                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_WARN] ${message}\n`);
-            },
+            debug: (message: string) => logToFile("debug", message),
+            info: (message: string) => logToFile("info", message),
+            warn: (message: string) => logToFile("warn", message),
             error: (message: string) => {
-                const timestamp = new Date().toISOString();
-                fs.appendFileSync(DIAG_LOG, `[${timestamp}] [GRAMJS_ERROR] ${message}\n`);
+                logToFile("error", message);
                 console.error(`  ❌ [GRAMJS_ERROR] ${message}`);
             },
             canSend: (level: string) => true,

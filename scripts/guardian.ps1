@@ -1,5 +1,5 @@
 # Project Gravity Claw - Guardian (Ultra-Resilient Singleton)
-# Version: v8.4.0 - Anti-Zombie & Path-Aware Deep Scan
+# Version: v8.5.0 - Multi-Port Liberator & Robust Singleton
 $target = "c:/Users/heinz/Desktop/Gravity Claw"
 $log = "$target/save/audit/guardian.log"
 $lock = "$target/save/bot.lock"
@@ -14,15 +14,20 @@ function Write-Log([string]$msg) {
     }
 }
 
-# 🛡️ Singleton Check: Kill other guardians for THIS target
+# 🛡️ Singleton Check: Kill other guardians for THIS target (V23.0 - Parent-aware)
 try {
     $currentPid = $pid
+    # Also protect our parent process (the Start-Process launcher)
+    $parentPid = (Get-CimInstance Win32_Process -Filter "ProcessId = $currentPid" -ErrorAction SilentlyContinue).ParentProcessId
+    $protectedPids = @($currentPid)
+    if ($parentPid) { $protectedPids += $parentPid }
+    
     $others = Get-CimInstance Win32_Process -Filter "name = 'powershell.exe'" | Where-Object { 
-        $_.CommandLine -like "*guardian.ps1*" -and $_.ProcessId -ne $currentPid 
+        $_.CommandLine -like "*guardian.ps1*" -and $_.ProcessId -notin $protectedPids 
     }
     if ($others) {
-        # 🛡️ [V12.1] Aggressive termination of ghost guardians
         $others | ForEach-Object { 
+            Write-Log "Killing old guardian PID $($_.ProcessId)"
             Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue 
         }
         Start-Sleep -Seconds 1
@@ -31,9 +36,9 @@ try {
     Write-Log "Error in Singleton-Check: $($_.Exception.Message)"
 }
 
-Write-Log "Sentinel Reborn (v12.1 - Port-Aware)"
+Write-Log "Sentinel Reborn (v8.5 - Multi-Port Liberator)"
 
-# ─── Helper: Port Liberator (v12.2 - Aggressive) ──────────────────────────
+# ─── Helper: Port Liberator (v12.3 - Aggressive Multi-Scan) ────────────────
 function Reclaim-Port([int]$p) {
     try {
         $owners = Get-NetTCPConnection -LocalPort $p -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess
@@ -41,7 +46,9 @@ function Reclaim-Port([int]$p) {
             $uniqueOwners = $owners | Select-Object -Unique
             foreach ($owner in $uniqueOwners) {
                 if ($owner -gt 0) {
-                    Write-Log "Port $p occupied by PID $owner. Killing process..."
+                    $proc = Get-Process -Id $owner -ErrorAction SilentlyContinue
+                    $name = if ($proc) { $proc.ProcessName } else { "Unknown" }
+                    Write-Log "Liberating Port $p (Killing PID $owner - $name)..."
                     Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
                 }
             }
@@ -87,7 +94,6 @@ while ($true) {
     } catch {
         Write-Log "Error in Loop: $($_.Exception.Message)"
     }
-
     
     Write-Log "Pulse"
     Start-Sleep -Seconds 60

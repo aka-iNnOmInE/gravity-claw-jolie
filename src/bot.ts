@@ -28,7 +28,7 @@ import * as path from "path";
 import * as os from "os";
 import cron from "node-cron";
 import { NEWSLETTER_GOVERNANCE, getSovereignTitle as governanceResolve } from "./newsletter_governance.js";
-import { verifyGoogleToken } from "./google-auth.js";
+import { verifyGoogleToken, getGoogleAuthUrl, finishGoogleAuth } from "./google-auth.js";
 import { NewsletterService } from "./newsletter_service.js";
 
 // ─── Client Session ──────────────────────────────────────────────────────────
@@ -60,6 +60,7 @@ const handledMessages: Set<string> = new Set();
 const interactionBuffers = new Map<number, { events: NewMessageEvent[]; timer: NodeJS.Timeout | null }>();
 const chatLocks = new Map<number, Promise<void>>();
 let lastLatencyMs: number = -1; // 📡 MTProto Ping Monitor
+const pendingAuths = new Map<number, "main" | "assistant">(); // 🔑 [V18.1] Auth Flow State
 
 // 🛡️ Fix #1: Prevent memory leak by pruning handledMessages every 10 minutes
 const MAX_HANDLED_MESSAGES = 500;
@@ -333,9 +334,16 @@ export async function startClient(auditResult: { success: boolean, results: stri
             await ChroniclerService.getInstance().runHistoricalBatch(client as any, id);
             
             console.log(`  🧠 [MAINTENANCE] Running Migration Extraction for ${id}...`);
-            const migrationResult = await (await import("./migration_service.js")).MigrationService.getInstance().runBatch(id);
-            if (migrationResult.added > 0) {
-                console.log(`  ✅ [MAINTENANCE] Extracted ${migrationResult.added} new facts from ${id}.`);
+            // [V17.4] Multi-Batch: Process up to 10 batches (300 msgs) per channel per cycle
+            // to catch up faster during tail-gap scenarios
+            let totalExtracted = 0;
+            for (let batch = 0; batch < 10; batch++) {
+                const migrationResult = await (await import("./migration_service.js")).MigrationService.getInstance().runBatch(id);
+                totalExtracted += migrationResult.added;
+                if (migrationResult.messagesProcessed === 0) break; // No more messages to process
+            }
+            if (totalExtracted > 0) {
+                console.log(`  ✅ [MAINTENANCE] Extracted ${totalExtracted} new facts from ${id}.`);
             }
         }
 
@@ -545,10 +553,27 @@ async function handleNewMessage(event: NewMessageEvent) {
     // 🛡️ [V6.0] Use Title Cache for Monitored Groups
     if (config.monitoredGroupIds.has(chatId)) {
         const chatTitle = getResolvedTitle(chatId.toString()) || "Unknown Group";
-        const sender = await message.getSender();
+        let sender = await message.getSender();
+        // [V18.1] Robust Sender Fetching
+        if (!sender && message.fromId) {
+            try {
+                sender = await client.getEntity(message.fromId);
+            } catch (e) {
+                console.warn(`  ⚠️ [V18.1] Could not fetch entity for ${message.fromId}:`, e.message);
+            }
+        }
+
         const msgId = message.id;
         // 🧠 [V6.0] Improved attribution to skip last names (Strategie_DE.md)
-        const userName = (sender as any)?.firstName || (sender as any)?.username || (sender as any)?.title || "Unbekannt";
+        // [V18.1] If no firstName, try to reconstruct from title or username
+        let userName = (sender as any)?.firstName || (sender as any)?.username || (sender as any)?.title || "Unbekannt";
+        
+        // [V18.1] Optional: Include last name if it's a known user we want to track precisely
+        if ((sender as any)?.firstName && (sender as any)?.lastName) {
+            // Keep it brief as per Strategy, but allow full name for better identity matching if needed
+            // For now, we stick to firstName but ensure it's not "Unbekannt" if lastName exists
+        }
+
         const text = identifyMedia(message);
         const timestamp = new Date(message.date * 1000).toISOString();
         const replyTo = message.replyTo as Api.MessageReplyHeader;
@@ -637,6 +662,32 @@ async function handleNewMessage(event: NewMessageEvent) {
             await client.sendMessage(chatId, { message: report, replyTo: message.id });
         } catch (e: any) {
             await client.sendMessage(chatId, { message: `❌ **Audit fehlgeschlagen:** ${e.message}`, replyTo: message.id });
+        } finally {
+            await feedback.delete({ revoke: true }).catch(() => null);
+        }
+        return;
+    }
+    
+    // 🔑 [V18.1] Google Login Flow
+    if (message.text === "/login") {
+        const url = await getGoogleAuthUrl("main");
+        const msg = `🔑 **Google Login (Main Account)**\n\n1. Klicke auf diesen Link:\n${url}\n\n2. Melde dich an und kopiere den **Authorization Code**.\n\n3. Sende mir den Code einfach als nächste Nachricht hier im Chat.`;
+        pendingAuths.set(userId, "main");
+        await client.sendMessage(chatId, { message: msg, replyTo: message.id });
+        return;
+    }
+
+    // Capture Auth Code
+    if (pendingAuths.has(userId) && message.text && !message.text.startsWith("/")) {
+        const type = pendingAuths.get(userId)!;
+        const code = message.text.trim();
+        const feedback = await client.sendMessage(chatId, { message: "⏳ **Code wird verifiziert...**", replyTo: message.id });
+        try {
+            await finishGoogleAuth(type, code);
+            pendingAuths.delete(userId);
+            await client.sendMessage(chatId, { message: `✅ **Erfolgreich!** Der Zugriff auf dein Google-${type}-Konto wurde wiederhergestellt.`, replyTo: message.id });
+        } catch (e: any) {
+            await client.sendMessage(chatId, { message: `❌ **Fehler bei der Anmeldung:** ${e.message}\n\nBitte versuche es mit /login erneut.`, replyTo: message.id });
         } finally {
             await feedback.delete({ revoke: true }).catch(() => null);
         }

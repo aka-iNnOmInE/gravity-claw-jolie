@@ -369,11 +369,14 @@ export class HeartbeatEngine {
         const scriptPath = path.join(process.cwd(), "scripts", "guardian.ps1");
 
         if (!fs.existsSync(scriptPath)) {
-            console.error(`  ❌ [HEARTBEAT] Revival fehlgeschlagen: ${scriptPath} nicht gefunden.`);
+            const err = `[HEARTBEAT] Revival fehlgeschlagen: ${scriptPath} nicht gefunden.`;
+            console.error(`  ❌ ${err}`);
+            diagnostics.trace("HEARTBEAT", "Revival", err);
             return;
         }
 
         console.log(`  ❇️ [HEARTBEAT] Starte Guardian-Revival (Alter: ${ageMins} Min.)...`);
+        diagnostics.trace("HEARTBEAT", "Revival", `Revival gestartet (Alter: ${ageMins} Min)`);
 
         try {
             // 🛡️ [V8.4] Anti-Duplicate Check: Prüfe ob Guardian bereits läuft
@@ -384,26 +387,30 @@ export class HeartbeatEngine {
             const killCmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
             await new Promise<void>((resolve) => {
                 const killer = spawn("powershell", ["-Command", killCmd]);
-                killer.on('close', () => resolve());
-                killer.on('error', () => resolve());
+                const timeout = setTimeout(() => { killer.kill(); resolve(); }, 10000);
+                killer.on('close', () => { clearTimeout(timeout); resolve(); });
+                killer.on('error', () => { clearTimeout(timeout); resolve(); });
             });
 
             // 🛡️ [V8.4] Verify kill was successful before spawning (prevent race condition)
-            await new Promise(resolve => setTimeout(resolve, 1500));
+            await new Promise(resolve => setTimeout(resolve, 2000));
             const stillRunning = await this.isGuardianRunning();
             if (stillRunning) {
-                console.error(`  ❌ [HEARTBEAT] Guardian-Prozess konnte nicht beendet werden. Revival abgebrochen um Duplikat zu vermeiden.`);
+                const err = "Guardian-Prozess konnte nicht beendet werden. Revival abgebrochen um Duplikat zu vermeiden.";
+                console.error(`  ❌ [HEARTBEAT] ${err}`);
+                diagnostics.trace("HEARTBEAT", "Revival", err);
                 return;
             }
 
             // Benachrichtigung an Telegram
             if (this.client && this.primaryUserId) {
-                const msg = `❇️ **[SYSTEM] Recovery-Aktion (V8.4)**\nDer Guardian reagiert seit ${ageMins} Min. nicht.\n${alreadyRunning ? '🧟 Zombie-Prozess bereinigt' : '💀 Prozess war inaktiv'} — Neustart erfolgt autonom...`;
-                await this.client.sendMessage(this.primaryUserId, { message: msg });
+                const msg = `❇️ **[SYSTEM] Recovery-Aktion (V8.5)**\nDer Guardian reagiert seit ${ageMins} Min. nicht.\n${alreadyRunning ? '🧟 Zombie-Prozess bereinigt' : '💀 Prozess war inaktiv'} — Neustart erfolgt autonom...`;
+                await this.client.sendMessage(this.primaryUserId, { message: msg }).catch(() => null);
             }
 
             // PowerShell Script im Hintergrund starten (Detached)
-            const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", scriptPath], {
+            // 🛡️ [V8.5] Using more explicit start command
+            const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", `"${scriptPath}"`], {
                 detached: true,
                 shell: true,
                 stdio: ["ignore", "pipe", "pipe"],
@@ -423,28 +430,47 @@ export class HeartbeatEngine {
             // Audit-Eintrag schreiben
             const auditLog = path.join(process.cwd(), "save", "audit", "sentinel_audit_system.md");
             if (fs.existsSync(auditLog)) {
-                const entry = `\n### [#SENTINEL-REVIVAL-${new Date().toISOString().split('T')[0]}] Auto-Revival V8.4\n- **Grund:** Guardian Stale (${ageMins} Min)\n- **War Zombie:** ${alreadyRunning}\n- **Status:** Ausgelöst\n`;
+                const entry = `\n### [#SENTINEL-REVIVAL-${new Date().toISOString().split('T')[0]}] Auto-Revival V8.5\n- **Grund:** Guardian Stale (${ageMins} Min)\n- **War Zombie:** ${alreadyRunning}\n- **Status:** Ausgelöst\n`;
                 fs.appendFileSync(auditLog, entry);
             }
             console.log(`  ✅ [HEARTBEAT] Guardian erfolgreich neu gestartet.`);
+            diagnostics.trace("HEARTBEAT", "Revival", "Guardian erfolgreich neu gestartet.");
 
         } catch (err: any) {
             console.error(`  ❌ [HEARTBEAT] Revival-Error:`, err.message);
+            diagnostics.trace("HEARTBEAT", "Revival", `Fehler: ${err.message}`);
         }
     }
 
     /**
-     * 🛡️ [V7.8] Prüft, ob bereits ein Guardian-Prozess aktiv ist.
+     * 🛡️ [V8.5] Prüft robust, ob bereits ein Guardian-Prozess aktiv ist.
+     * Mit Timeout-Schutz gegen hängende PowerShell-Prozesse.
      */
     private async isGuardianRunning(): Promise<boolean> {
         return new Promise((resolve) => {
-            const cmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' }";
+            const cmd = "Get-CimInstance Win32_Process -Filter \"name = 'powershell.exe'\" | Where-Object { $_.CommandLine -like '*guardian.ps1*' } | Select-Object -ExpandProperty ProcessId";
+            
+            const timeout = setTimeout(() => {
+                if (child.kill()) {
+                    console.warn("  ⚠️ [HEARTBEAT] isGuardianRunning timed out after 10s.");
+                }
+                resolve(false);
+            }, 10000);
+
             const child = spawn("powershell", ["-Command", cmd]);
             
             let stdout = "";
             child.stdout.on("data", (data: any) => stdout += data.toString());
-            child.on("close", () => resolve(stdout.trim().length > 0));
-            child.on("error", () => resolve(false));
+            child.on("close", (code) => {
+                clearTimeout(timeout);
+                // Wenn wir eine PID (Zahl) zurückbekommen, läuft er
+                const isRunning = stdout.trim().length > 0 && !isNaN(parseInt(stdout.trim()));
+                resolve(isRunning);
+            });
+            child.on("error", () => {
+                clearTimeout(timeout);
+                resolve(false);
+            });
         });
     }
 

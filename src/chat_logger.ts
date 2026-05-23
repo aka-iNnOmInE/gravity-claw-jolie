@@ -103,6 +103,10 @@ export function getChatLoggerDB(): Database.Database {
             );
         `);
 
+        // 🛡️ [V17.1] NULL-user_id Hot-Fix (Ensuring columns exist)
+        try { db.exec("ALTER TABLE group_logs ADD COLUMN metadata TEXT"); } catch {}
+        try { db.exec("ALTER TABLE group_logs ADD COLUMN user_id INTEGER"); } catch {}
+
         console.log("  🗂️ Group chat logger initialized:", DB_PATH);
     }
     return db;
@@ -113,7 +117,9 @@ export function getChatLoggerDB(): Database.Database {
  * [V12.5] Support for Polls and Service Actions for migration quality.
  */
 export function identifyMedia(message: any): string {
-    if (message.text) return message.text;
+    // [V18.1 FIX] Prioritize any available text/caption to avoid data loss
+    const content = message.text || message.message || message.caption || "";
+    if (content.trim().length > 0) return content;
 
     // 📊 Poll handling
     if (message.media && (message.media.className === 'MessageMediaPoll' || message.media instanceof Api.MessageMediaPoll)) {
@@ -169,10 +175,6 @@ export interface GroupMessage {
  */
 export function logGroupMessage(chatId: string | number, chatTitle: string, userName: string, text: string, timestamp?: string, msgId?: string | number, topicId?: string | number, metadata?: string, userId?: number): void {
     const database = getChatLoggerDB();
-    
-    // Ensure column exists (hot-fix migration)
-    try { database.exec("ALTER TABLE group_logs ADD COLUMN metadata TEXT"); } catch {}
-    try { database.exec("ALTER TABLE group_logs ADD COLUMN user_id INTEGER"); } catch {} // [V15.2.3] Hot-fix
 
     if (timestamp) {
         database.prepare(`

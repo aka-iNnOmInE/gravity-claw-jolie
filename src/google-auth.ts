@@ -111,6 +111,36 @@ export async function getGmailApi(accountType: AccountType) {
 }
 
 /**
+ * 🔑 [V18.1] Non-blocking Auth Flow for Telegram
+ */
+export async function getGoogleAuthUrl(accountType: AccountType): Promise<string> {
+    const content = fs.readFileSync(CREDENTIALS_PATH, "utf8");
+    const credentials = JSON.parse(content);
+    const { client_secret, client_id, redirect_uris } = credentials.installed || credentials.web;
+    const oAuth2Client = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
+    
+    const { scopes } = ACCOUNTS[accountType];
+    return oAuth2Client.generateAuthUrl({
+        access_type: "offline",
+        scope: scopes,
+        prompt: "consent",
+    });
+}
+
+export async function finishGoogleAuth(accountType: AccountType, code: string): Promise<void> {
+    const content = fs.readFileSync(CREDENTIALS_PATH, "utf8");
+    const credentials = JSON.parse(content);
+    const { client_secret, client_id, redirect_uris } = credentials.installed || credentials.web;
+    const oAuth2Client = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
+    
+    const { tokenPath } = ACCOUNTS[accountType];
+    const { tokens } = await oAuth2Client.getToken(code);
+    
+    fs.writeFileSync(tokenPath, JSON.stringify(tokens, null, 2));
+    console.log(`✅ [GOOGLE AUTH] Token for ${accountType} saved via Telegram flow.`);
+}
+
+/**
  * 🩺 [V8.2] Pro-actively verify if the Google token is still valid.
  */
 export async function verifyGoogleToken(accountType: AccountType): Promise<{ success: boolean; error?: string }> {

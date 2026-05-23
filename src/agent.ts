@@ -281,7 +281,7 @@ export async function runAgent(
     }).catch(e => console.warn("  ⚠️ Dash update failed:", e.message));
 
     let taskModel: string | null = initialModel;
-    const localMaxIterations = category === "summarization" ? 4 : config.maxAgentIterations;
+    const localMaxIterations = category === "summarization" ? 8 : config.maxAgentIterations;
 
     while (iterations < localMaxIterations) {
         iterations++;

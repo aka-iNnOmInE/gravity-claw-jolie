@@ -118,16 +118,21 @@ async function main() {
 
         for (const msg of messages) {
             // Resolve sender name properly
-            let senderName = "Unbekannt";
+            let sender = null;
             try {
-                const sender = await msg.getSender();
-                senderName = (sender as any)?.firstName 
-                    || (sender as any)?.username 
-                    || (sender as any)?.title 
-                    || "Unbekannt";
+                sender = await msg.getSender();
+                if (!sender && msg.fromId) {
+                    sender = await client.getEntity(msg.fromId);
+                }
             } catch { /* fallback */ }
 
-            let text = msg.text || "[Media/Other]";
+            const senderName = (sender as any)?.firstName 
+                || (sender as any)?.username 
+                || (sender as any)?.title 
+                || "Unbekannt";
+
+            // [V18.1 FIX] Captions in Backfills
+            const text = msg.text || msg.message || (msg as any).caption || "[Media/Other]";
             let metadata: string | undefined = undefined;
 
             // 🗳️ [V13.7] Poll Participation Extraction

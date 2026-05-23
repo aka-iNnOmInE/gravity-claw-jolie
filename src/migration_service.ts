@@ -157,10 +157,29 @@ export class MigrationService {
                 
                 const messages = db.prepare(query).all(...queryParams) as any[];
 
-                // [V17.2] Fix: GAP BRIDGE removed — it was advancing the state cursor
-                // without sending messages to the LLM, causing silent data loss.
-                // If no messages exist after lastProcessed, this topic is simply up-to-date.
+                // [V17.5 FIX] Avoid Stall on Media-Only Blocks
+                // If the filtered query returns 0, we need to check if there are ANY messages
+                // (including [Media/Other]) to advance the cursor past them.
                 if (messages.length === 0) {
+                    const anyQuery = lastProcessed
+                        ? `SELECT MAX(timestamp) as last_ts FROM group_logs 
+                           WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general'))
+                           AND timestamp > ?`
+                        : `SELECT MAX(timestamp) as last_ts FROM group_logs 
+                           WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general'))
+                           AND timestamp >= ?`;
+                    
+                    const anyParams = lastProcessed 
+                        ? [chatId, topicId, topicId, lastProcessed] 
+                        : [chatId, topicId, topicId, ANCHOR_DATE];
+                    
+                    const anyResult = db.prepare(anyQuery).get(...anyParams) as { last_ts: string | null };
+                    
+                    if (anyResult && anyResult.last_ts) {
+                        console.log(`  ⏩ [MIGRATION] Jumping over media-only block for ${topicName} (Timestamp -> ${anyResult.last_ts})`);
+                        setMigrationState(chatId, topicId, anyResult.last_ts);
+                        topicsProcessed++;
+                    }
                     continue;
                 }
                 totalMessagesProcessed += messages.length;
