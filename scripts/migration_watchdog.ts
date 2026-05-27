@@ -7,15 +7,49 @@ const DB_PATH    = "C:\\Users\\heinz\\Desktop\\Gravity Claw\\save\\group_logs.sq
 const MEM_PATH   = "C:\\Users\\heinz\\Desktop\\Gravity Claw\\save\\memory.sqlite";
 const LOG_PATH   = "C:\\Users\\heinz\\Desktop\\Gravity Claw\\save\\migration_health.log";
 const MANIFEST_PATH = "C:\\Users\\heinz\\Desktop\\Gravity Claw\\scripts\\channel_manifest.json";
+const PID_FILE   = "C:\\Users\\heinz\\Desktop\\Gravity Claw\\save\\watchdog.pid";
 
 // 🛡️ [V17.1] Tail-gap threshold: Kanal gilt nur dann als "fertig", wenn
 // der letzte Fakt JÜNGER ist als die letzte Nachricht minus diesen Puffer.
 const TAIL_GAP_THRESHOLD_MINUTES = 60;
 
+// 🛡️ [V23.1] Auto-Resume: Maximal 3 Versuche, dann abandon
+const MAX_AUTO_RESUME_ATTEMPTS = 3;
+
 function log(msg: string) {
     const entry = `[${new Date().toISOString()}] [WATCHDOG] ${msg}\n`;
     fs.appendFileSync(LOG_PATH, entry);
     console.log(entry.trim());
+}
+
+// 🛡️ [V23.1] PID-Datei schreiben für externen Liveness-Check
+fs.writeFileSync(PID_FILE, process.pid.toString());
+log(`Watchdog V23.1 (PID-Guard Edition) started. PID ${process.pid} written to ${PID_FILE}.`);
+
+// 🛡️ [V23.1] PID-Datei beim Beenden aufräumen
+function cleanupPidFile() {
+    try { if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE); } catch {}
+}
+process.on('exit', cleanupPidFile);
+process.on('SIGINT', () => { cleanupPidFile(); process.exit(0); });
+process.on('SIGTERM', () => { cleanupPidFile(); process.exit(0); });
+
+/**
+ * 🛡️ [V23.1] Hilfsfunktion: Spawnt einen Prozess versteckt (kein cmd-Fenster)
+ */
+function spawnHidden(script: string, args: string[] = []): number | undefined {
+    const child = spawn("cmd.exe", ["/c", "npx", "tsx", script, ...args], {
+        cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
+        detached: true,
+        stdio: "ignore",
+        shell: true,
+        windowsHide: true
+    });
+    child.on('error', (err) => {
+        log(`⚠️ Spawn-Error für ${script}: ${err.message}`);
+    });
+    child.unref();
+    return child.pid;
 }
 
 let isRunning = false;
@@ -36,27 +70,37 @@ async function checkAndHeal() {
         for (const channel of manifest.channels) {
             const channelId = channel.id;
             
-            // 🛡️ [V19.2+V23.0] ID-BASED REBUILD LOCK with AUTO-RESUME
+            // 🛡️ [V19.2+V23.1] ID-BASED REBUILD LOCK with RETRY-LIMITED AUTO-RESUME
             const rebuildLock = path.join(process.cwd(), "save", "audit", `rebuild_${channelId}_checkpoint.json`);
             if (fs.existsSync(rebuildLock)) {
                 // [V23.0] Prüfe ob der Rebuild-Prozess tatsächlich noch läuft
                 try {
-                    const psOut = execSync(`powershell "(Get-CimInstance Win32_Process -Filter \\\"Name = 'node.exe'\\\" | Where-Object { $_.CommandLine -like '*rebuild_*' -and $_.CommandLine -like '*${channelId}*' } | Measure-Object).Count"`, { encoding: "utf8" }).trim();
+                    const psOut = execSync(`powershell "(Get-CimInstance Win32_Process -Filter \\\\"Name = 'node.exe'\\\\" | Where-Object { $_.CommandLine -like '*rebuild_*' -and $_.CommandLine -like '*${channelId}*' } | Measure-Object).Count"`, { encoding: "utf8" }).trim();
                     const rebuildRunning = parseInt(psOut, 10) || 0;
                     if (rebuildRunning > 0) {
                         log(`⏭ Skipping ${channel.name}: Heavy Rebuild actively running (${rebuildRunning} process(es)).`);
                     } else {
-                        // Checkpoint existiert, aber KEIN Rebuild-Prozess → Auto-Resume!
-                        log(`🔄 [AUTO-RESUME] ${channel.name}: Checkpoint found but NO rebuild process running! Restarting rebuild...`);
-                        const rebuildScript = `scripts/rebuild_rogereuc.ts`; // TODO: Dynamisch per Kanal
-                        const child = spawn("cmd.exe", ["/c", "npx", "tsx", rebuildScript], {
-                            cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
-                            detached: true,
-                            stdio: "ignore",
-                            shell: true
-                        });
-                        child.unref();
-                        log(`✅ [AUTO-RESUME] Rebuild respawned for ${channel.name} (PID: ${child.pid}).`);
+                        // 🛡️ [V23.1] Retry-Counter prüfen
+                        let checkpointData: any = {};
+                        try { checkpointData = JSON.parse(fs.readFileSync(rebuildLock, "utf8")); } catch {}
+                        const resumeAttempts = (checkpointData.resume_attempts || 0) + 1;
+
+                        if (resumeAttempts > MAX_AUTO_RESUME_ATTEMPTS) {
+                            // Zu oft fehlgeschlagen → abandon
+                            const abandonedPath = rebuildLock.replace('.json', '.abandoned.json');
+                            fs.renameSync(rebuildLock, abandonedPath);
+                            log(`🔴 [ABANDONED] ${channel.name}: Auto-Resume ${MAX_AUTO_RESUME_ATTEMPTS}x fehlgeschlagen. Checkpoint umbenannt zu .abandoned.json. Manuelles Eingreifen nötig.`);
+                        } else {
+                            // Retry-Counter inkrementieren und zurückschreiben
+                            checkpointData.resume_attempts = resumeAttempts;
+                            checkpointData.last_resume_attempt = new Date().toISOString();
+                            fs.writeFileSync(rebuildLock, JSON.stringify(checkpointData, null, 2));
+
+                            log(`🔄 [AUTO-RESUME] ${channel.name}: Versuch ${resumeAttempts}/${MAX_AUTO_RESUME_ATTEMPTS}. Restarting rebuild...`);
+                            const rebuildScript = `scripts/rebuild_rogereuc.ts`; // TODO: Dynamisch per Kanal
+                            const pid = spawnHidden(rebuildScript);
+                            log(`✅ [AUTO-RESUME] Rebuild respawned for ${channel.name} (PID: ${pid}).`);
+                        }
                     }
                 } catch (e: any) {
                     log(`⚠️ [AUTO-RESUME] Process check failed for ${channel.name}: ${e.message}. Skipping.`);
@@ -93,7 +137,7 @@ async function checkAndHeal() {
             for (const channel of manifest.channels) {
                 const channelId = channel.id;
 
-                // 🛡️ [V19.2+V23.0] ID-BASED REBUILD LOCK with AUTO-RESUME (same logic as Phase 1)
+                // 🛡️ [V19.2+V23.0] ID-BASED REBUILD LOCK (same logic as Phase 1)
                 const rebuildLock = path.join(process.cwd(), "save", "audit", `rebuild_${channelId}_checkpoint.json`);
                 if (fs.existsSync(rebuildLock)) {
                     // Auto-Resume wird bereits in Phase 1 gehandhabt → hier nur überspringen
@@ -135,10 +179,7 @@ async function checkAndHeal() {
             return;
         }
 
-        // [V17.2] TAIL-GAP targets skip stall check: migration_state.updated_at is not
-        // written during tail-sync, so the timestamp is always stale — causing false STALLs.
-        // [V17.4 FIX] But we must NOT skip process spawning! The old code returned here,
-        // which meant NO migration loop was ever started for tail-gap targets.
+        // [V17.2] TAIL-GAP targets skip stall check
         if (isTailGap) {
             log(`[TAIL-GAP MODE] Skipping stall check for ${targetChannel.name}. Checking if loop is alive...`);
             try {
@@ -148,25 +189,13 @@ async function checkAndHeal() {
                     log(`✅ [TAIL-GAP] Migration loop is alive (${runningCount} process(es)). No action needed.`);
                 } else {
                     log(`⚡ [TAIL-GAP] NO migration loop running! Spawning for ${targetChannel.name}...`);
-                    const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
-                        cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
-                        detached: true,
-                        stdio: "ignore",
-                        shell: true
-                    });
-                    child.unref();
-                    log(`✅ [TAIL-GAP] New migration loop spawned (PID: ${child.pid}).`);
+                    const pid = spawnHidden("scripts/run_migration_loop.ts", [targetChannel.id]);
+                    log(`✅ [TAIL-GAP] New migration loop spawned (PID: ${pid}).`);
                 }
             } catch (e: any) {
                 log(`⚠️ [TAIL-GAP] Process check failed: ${e.message}. Spawning new loop as precaution...`);
-                const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
-                    cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
-                    detached: true,
-                    stdio: "ignore",
-                    shell: true
-                });
-                child.unref();
-                log(`✅ [TAIL-GAP] Precautionary loop spawned (PID: ${child.pid}).`);
+                const pid = spawnHidden("scripts/run_migration_loop.ts", [targetChannel.id]);
+                log(`✅ [TAIL-GAP] Precautionary loop spawned (PID: ${pid}).`);
             }
             memDb.close();
             db.close();
@@ -192,40 +221,22 @@ async function checkAndHeal() {
 
             // Start new loop
             log(`Restarting migration for ${targetChannel.name}...`);
-            const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
-                cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
-                detached: true,
-                stdio: "ignore",
-                shell: true
-            });
-            child.unref();
-            log(`New process spawned (PID: ${child.pid}).`);
+            const pid = spawnHidden("scripts/run_migration_loop.ts", [targetChannel.id]);
+            log(`New process spawned (PID: ${pid}).`);
         } else {
             // [V17.2] No stall, but check if any loop is actually running
             try {
                 const psOut = execSync('powershell "Get-CimInstance Win32_Process -Filter \\"Name = \'node.exe\' AND CommandLine LIKE \'%run_migration_loop%\'\\" | Select-Object -ExpandProperty ProcessId"', { encoding: "utf8" }).trim();
                 if (!psOut) {
                     log(`⚡ No active loop found for ${targetChannel.name} (${diffMin.toFixed(1)}m since last update). Spawning...`);
-                    const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
-                        cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
-                        detached: true,
-                        stdio: "ignore",
-                        shell: true
-                    });
-                    child.unref();
-                    log(`New process spawned (PID: ${child.pid}).`);
+                    const pid = spawnHidden("scripts/run_migration_loop.ts", [targetChannel.id]);
+                    log(`New process spawned (PID: ${pid}).`);
                 }
             } catch {
                 // No loop running — spawn one
                 log(`⚡ No active loop found for ${targetChannel.name}. Spawning...`);
-                const child = spawn("cmd.exe", ["/c", "npx", "tsx", "scripts/run_migration_loop.ts", targetChannel.id], {
-                    cwd: "C:\\Users\\heinz\\Desktop\\Gravity Claw",
-                    detached: true,
-                    stdio: "ignore",
-                    shell: true
-                });
-                child.unref();
-                log(`New process spawned (PID: ${child.pid}).`);
+                const pid = spawnHidden("scripts/run_migration_loop.ts", [targetChannel.id]);
+                log(`New process spawned (PID: ${pid}).`);
             }
         }
 
@@ -238,6 +249,7 @@ async function checkAndHeal() {
     }
 }
 
-log("Watchdog V23.0 (Auto-Resume Edition) started. Monitoring based on manifest.");
+log("Monitoring based on manifest.");
 setInterval(checkAndHeal, 10 * 60 * 1000);
 checkAndHeal();
+

@@ -13,6 +13,7 @@ import { modelsManager } from "./models_manager.js";
 import { BudgetExceededError, chat } from "./llm.js";
 import * as fs from "fs";
 import * as path from "path";
+import { searchMemories, deleteMemory, updateMemory } from "./vector_store.js";
 
 let isScouting = false;
 let userTaskActive = false;
@@ -64,6 +65,71 @@ export async function processInteraction(params: InteractionParams): Promise<Age
         emitDashUpdate({ task: "Lade Hilfe...", step: 0, max_steps: config.maxAgentIterations });
         const help = getSystemHelpText();
         response = { text: help.text, speech: help.speech, modelId: "internal/help" };
+    } else if (normalizedText.startsWith("/search ")) {
+        if (!config.allowedUserIds.has(userId)) {
+            response = { text: "⛔ Keine Berechtigung.", speech: undefined, modelId: "internal/error" };
+        } else {
+            let query = text.substring(8).trim();
+            let limit = 15; // Neuer Default: 15
+            
+            // Check for optional limit parameter, e.g. /search -n 30 Andi
+            const match = query.match(/^-n\s+(\d+)\s+(.*)/);
+            if (match) {
+                limit = parseInt(match[1], 10);
+                query = match[2];
+            }
+
+            const results = await searchMemories(query, limit);
+            if (results.length === 0) {
+                response = { text: `🔍 Keine Fakten gefunden für: "${query}"`, speech: undefined, modelId: "internal/memory" };
+            } else {
+                let msg = `🔍 **Gefundene Fakten (Top ${results.length}):**\n\n`;
+                results.forEach(r => {
+                    msg += `\`[ID: ${r.id}]\` *(Score: ${(r.score * 100).toFixed(1)}%)*\n${r.text}\n\n`;
+                });
+                msg += `_Tipp: Nutze /forget [ID] zum Löschen oder /correct [ID] [Text] zum Anpassen._`;
+                response = { text: msg, speech: undefined, modelId: "internal/memory" };
+            }
+        }
+    } else if (normalizedText.startsWith("/forget ")) {
+        if (!config.allowedUserIds.has(userId)) {
+            response = { text: "⛔ Keine Berechtigung.", speech: undefined, modelId: "internal/error" };
+        } else {
+            const id = parseInt(normalizedText.substring(8).trim(), 10);
+            if (isNaN(id)) {
+                response = { text: "❌ Ungültige ID. Syntax: /forget [ID]", speech: undefined, modelId: "internal/error" };
+            } else {
+                const deleted = await deleteMemory(id);
+                if (deleted) {
+                    response = { text: `✅ Fakt \`[ID: ${id}]\` wurde erfolgreich gelöscht.`, speech: undefined, modelId: "internal/memory" };
+                } else {
+                    response = { text: `⚠️ Fakt \`[ID: ${id}]\` nicht gefunden.`, speech: undefined, modelId: "internal/error" };
+                }
+            }
+        }
+    } else if (normalizedText.startsWith("/correct ")) {
+        if (!config.allowedUserIds.has(userId)) {
+            response = { text: "⛔ Keine Berechtigung.", speech: undefined, modelId: "internal/error" };
+        } else {
+            const parts = text.substring(9).trim().split(" ");
+            const id = parseInt(parts[0], 10);
+            const newText = parts.slice(1).join(" ").trim();
+            
+            if (isNaN(id) || newText.length === 0) {
+                response = { text: "❌ Ungültige Syntax. Beispiel: /correct 1234 Neuer Text...", speech: undefined, modelId: "internal/error" };
+            } else {
+                try {
+                    const updated = await updateMemory(id, newText);
+                    if (updated) {
+                        response = { text: `✅ Fakt \`[ID: ${id}]\` wurde aktualisiert und neu vektorisiert!`, speech: undefined, modelId: "internal/memory" };
+                    } else {
+                        response = { text: `⚠️ Fakt \`[ID: ${id}]\` nicht gefunden.`, speech: undefined, modelId: "internal/error" };
+                    }
+                } catch (e: any) {
+                    response = { text: `❌ **Kritischer Fehler beim Update:** ${e.message}\nDer alte Fakt wurde aus Sicherheitsgründen NICHT gelöscht oder verändert.`, speech: undefined, modelId: "internal/error" };
+                }
+            }
+        }
     } else {
         // 2. Default to Agent (with category-aware model selection)
         response = await runAgent(chatId, text, imageInfo, userId, String(userName), category, undefined, client);

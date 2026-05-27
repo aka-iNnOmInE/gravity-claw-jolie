@@ -6392,3 +6392,36 @@ Gravity Claw war seit 19.05.2026, 23:58 Uhr komplett offline (4 Tage). Ursache: 
 - RogerEUC: 120.213 Msgs | 23.793 Fakten | Letzte Aktivitaet: 23.05.
 
 Status: Bot online, Guardian persistent, Watchdog gehaertet, Standing Orders V1.1
+
+---
+
+### [Ref: #v24.0] Gedaechtnis-Korrektur-Feature & Pre-Existing Bug Fixes 2026-05-27
+
+> [!CAUTION]
+> **Typ:** BUG-FIX + FEATURE
+
+**Zeitstempel:** 27.05.2026, 19:30 - 00:00 Uhr
+**Agent:** Gemini 3.1 Pro (High) + Claude Opus 4.6 (Thinking)
+**Session-ID:** 40f98b8c-3aaf-46e8-a587-44ddfcf07033
+
+**Anliegen (Professionell reformuliert):**
+> Der User wuenschte ein Admin-Feature, um Jolies semantisches Gedaechtnis (Vektor-Datenbank mit 58.000 Fakten) direkt ueber Telegram durchsuchen, korrigieren und bereinigen zu koennen. Zusaetzlich sollten vier seit laengerem bekannte Pre-Existing Bugs behoben werden.
+
+**Durchgefuehrte Aktionen:**
+
+*Teil 1 - Neues Feature (Gemini):*
+- /search, /forget, /correct Befehle in orchestrator.ts implementiert.
+- /correct aktualisiert den Faktentext UND generiert automatisch einen neuen Vektor (Re-Embedding).
+- Such-Default von Top 5 auf Top 15 erhoeht nach berechtigter User-Kritik.
+- Optionaler -n Parameter: /search -n 30 Suchbegriff fuer beliebige Ergebnisanzahl.
+
+*Teil 2 - Bug Fixes (Claude Opus):*
+- Fix 1 - session_state.md: Cross-DB JOIN durch zwei separate schnelle Queries ersetzt.
+- Fix 2 - CHANNEL_INVALID: Per-Job Error Handling im Scheduler-Backfill.
+- Fix 3 - SQL-Quoting: doppelte Anfuehrungszeichen (Spaltenname) korrigiert zu einfachen (String-Literal).
+- Fix 4 - VoIP Sidecar: Exponentieller Backoff + Auto-Reconnect in sendCommand().
+
+**Ergebnis & Status:**
+Alle Fixes kompiliert und verifiziert. Bot laeuft stabil. /correct live getestet (Fakt 151919).
+
+**Status:** Abgeschlossen

@@ -175,21 +175,38 @@ async function boot() {
             const memDb  = new DB(path.join(process.cwd(), "save", "memory.sqlite"),     { readonly: true });
 
             interface ChannelRow { chat_id: string; chat_title: string; max_msg: string; max_fact: string; fact_count: number; }
-            const channels = logsDb.prepare(`
-                SELECT g.chat_id, g.chat_title,
-                       MAX(g.timestamp)   as max_msg,
-                       MAX(f.created_at)  as max_fact,
-                       COUNT(f.id)        as fact_count
-                FROM group_logs g
-                LEFT JOIN (
-                    SELECT source_chat_id, id, created_at
-                    FROM user_facts
-                ) f ON f.source_chat_id = g.chat_id
-                WHERE g.chat_id IN (
-                    '-1001323459693','-1001902304481','-1002420417981','-1001780819425'
-                )
-                GROUP BY g.chat_id
-            `).all() as ChannelRow[];
+            // 🛡️ [FIX] Two separate fast queries instead of slow cross-DB JOIN.
+            // user_facts lives in memory.sqlite, group_logs in group_logs.sqlite.
+            const chatIds = ['-1001323459693','-1001902304481','-1002420417981','-1001780819425'];
+
+            // Query 1: Get latest message per channel (fast, indexed)
+            const msgRows = logsDb.prepare(`
+                SELECT chat_id, chat_title, MAX(timestamp) as max_msg
+                FROM group_logs
+                WHERE chat_id IN (${chatIds.map(() => '?').join(',')})
+                GROUP BY chat_id
+            `).all(...chatIds) as { chat_id: string; chat_title: string; max_msg: string }[];
+
+            // Query 2: Get fact stats per channel from memory.sqlite (fast, indexed)
+            const factRows = memDb.prepare(`
+                SELECT source_chat_id, MAX(created_at) as max_fact, COUNT(id) as fact_count
+                FROM user_facts
+                WHERE source_chat_id IN (${chatIds.map(() => '?').join(',')})
+                GROUP BY source_chat_id
+            `).all(...chatIds) as { source_chat_id: string; max_fact: string; fact_count: number }[];
+
+            // Merge results
+            const factMap = new Map(factRows.map(f => [f.source_chat_id, f]));
+            const channels: ChannelRow[] = msgRows.map(m => {
+                const f = factMap.get(m.chat_id);
+                return {
+                    chat_id: m.chat_id,
+                    chat_title: m.chat_title,
+                    max_msg: m.max_msg,
+                    max_fact: f?.max_fact || "",
+                    fact_count: f?.fact_count || 0,
+                };
+            });
 
             const whitelist = JSON.parse(
                 fs.readFileSync(path.join(process.cwd(), "save", "newsletter_whitelist.json"), "utf-8")
@@ -248,8 +265,18 @@ async function boot() {
 
         await startClient(startupAuditResult);
         
+        // 🫀 [V24.0] HeartbeatEngine aktivieren — war bisher toter Code
+        const primaryUserId = Array.from(config.allowedUserIds)[0];
+        if (primaryUserId && client) {
+            HeartbeatEngine.getInstance().start(client, primaryUserId);
+            console.log("  🫀 [BOOT] HeartbeatEngine gestartet (Intervall: 5 Min.)");
+        } else {
+            console.warn("  ⚠️ [BOOT] Keine primaryUserId oder Client — HeartbeatEngine NICHT gestartet.");
+        }
+
         const { startScheduler } = await import("./scheduler.js");
         startScheduler(client);
+
 
         const PORT = Number(process.env.PORT) || 3000;
         console.log(`🚀 [BOOT] Checking Port ${PORT} status...`);

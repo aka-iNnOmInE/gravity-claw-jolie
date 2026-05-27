@@ -139,3 +139,15 @@ Das Archiv-System ist vollstÃ¤ndig. Es wird schlicht nicht gelesen.
 2. **SPAWN-ABSICHERUNG:** Jeder `spawn()`- oder `execSync()`-Aufruf MUSS in einem try-catch stehen. Child-Prozesse MÃœSSEN einen `.on('error')` Handler haben. Ein fehlgeschlagener Child-Prozess darf NIEMALS den Hauptprozess zum Absturz bringen.
 3. **SINGLETON-AWARENESS:** Wenn ein Skript einen Singleton-Check enthÃ¤lt (z.B. Guardian), MUSS getestet werden, ob er auch Ã¼ber **indirekte Starts** funktioniert (`Start-Process`, Scheduled Tasks, `spawn`). Der eigene Prozess UND sein Parent-Prozess mÃ¼ssen von Kill-Listen ausgeschlossen sein.
 4. **RECOVERY-TEST:** Wenn ein Feature Persistenz verwendet (Lock-Dateien, Checkpoints, State-Dateien), MUSS der Agent ein Szenario testen, in dem der Prozess **vor dem AufrÃ¤umen der Persistenz-Datei** stirbt. Die Frage ist immer: *"Wer rÃ¤umt auf, wenn ich es nicht mehr kann?"*
+
+---
+
+## ABSCHNITT 12: GEDÄCHTNIS-VERWALTUNG (VECTOR STORE)
+
+> **Hintergrund:** Das System nutzt eine SQLite-Datenbank (save/memory.sqlite) als RAG-Speicher. Der User (Admin) kann Fehlinformationen direkt via Chat verwalten.
+
+1. **Admin-Befehle:** Wenn der User falsche Fakten bemängelt, weise ihn auf diese Befehle hin:
+   - /search [Begriff] (Zeigt die Top 5 Treffer mit ID)
+   - /correct [ID] [Neuer Text] (Überschreibt den Text und generiert neuen Vektor)
+   - /forget [ID] (Löscht den Vektor vollständig)
+2. **Manuelle Eingriffe:** Wenn du selbst fehlerhafte Fakten in der DB bereinigen musst, nutze Node-Skripte oder weise den User auf diese Befehle hin.

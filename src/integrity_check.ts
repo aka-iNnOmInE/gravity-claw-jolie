@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { execSync } from 'child_process';
+import { execSync, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -73,19 +73,25 @@ export async function performIntegratedAudit(): Promise<AuditResult> {
         security.push(`⚠️ .env-Check fehlgeschlagen: ${err.message}`);
     }
 
-    // ─── 3. Port-Exposition ─────────────────────────────────────────────────
+    // ─── 3. Port-Exposition (V24.0: async statt execSync('netstat -an')) ────
 
     try {
-        const netstat = execSync('netstat -an', { encoding: 'utf-8' });
-        const port3000Lines = netstat.split('\n').filter(l => l.includes(':3000') && l.includes('LISTEN'));
-        
-        const externallyExposed = port3000Lines.some(l => 
-            l.includes('0.0.0.0:3000') || l.includes('[::]:3000')
-        );
+        const portCheckResult = await new Promise<string>((resolve) => {
+            const timeout = setTimeout(() => { child.kill(); resolve('timeout'); }, 5000);
+            const child = spawn('powershell', ['-Command', 
+                'Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalAddress'
+            ]);
+            let stdout = '';
+            child.stdout.on('data', (d: Buffer) => stdout += d.toString());
+            child.on('close', () => { clearTimeout(timeout); resolve(stdout.trim()); });
+            child.on('error', () => { clearTimeout(timeout); resolve('error'); });
+        });
 
-        if (externallyExposed) {
+        if (portCheckResult === 'timeout' || portCheckResult === 'error') {
+            security.push('⚠️ Port-Check konnte nicht ausgeführt werden');
+        } else if (portCheckResult.includes('0.0.0.0') || portCheckResult.includes('::')) {
             security.push('⚠️ Port 3000 ist von außen erreichbar (0.0.0.0). Firewall prüfen!');
-        } else if (port3000Lines.length > 0) {
+        } else if (portCheckResult.length > 0) {
             security.push('✅ Port 3000 nur lokal gebunden');
         } else {
             security.push('ℹ️ Port 3000 nicht aktiv (Dashboard offline?)');
@@ -130,24 +136,21 @@ export async function performIntegratedAudit(): Promise<AuditResult> {
         security.push(`⚠️ Lock-Check fehlgeschlagen: ${err.message}`);
     }
 
-    // ─── 6. Speicherplatz ───────────────────────────────────────────────────
+    // ─── 6. Speicherplatz (V24.0: fs.statfs statt wmic — wmic ist deprecated) ─
 
     try {
-        const wmic = execSync('wmic logicaldisk where "DeviceID=\'C:\'" get FreeSpace /VALUE', { encoding: 'utf-8' });
-        const match = wmic.match(/FreeSpace=(\d+)/);
-        if (match) {
-            const freeBytes = parseInt(match[1]);
-            const freeMB = Math.round(freeBytes / 1024 / 1024);
-            const freeGB = (freeMB / 1024).toFixed(1);
+        const stats = fs.statfsSync(path.resolve('C:\\'));
+        const freeBytes = stats.bfree * stats.bsize;
+        const freeMB = Math.round(freeBytes / 1024 / 1024);
+        const freeGB = (freeMB / 1024).toFixed(1);
 
-            if (freeMB < 500) {
-                security.push(`🔴 KRITISCH: Nur ${freeMB}MB (${freeGB}GB) frei auf C:`);
-                overallSuccess = false;
-            } else if (freeMB < 2000) {
-                security.push(`⚠️ Wenig Speicherplatz: ${freeGB}GB frei auf C:`);
-            } else {
-                security.push(`✅ Speicherplatz: ${freeGB}GB frei auf C:`);
-            }
+        if (freeMB < 500) {
+            security.push(`🔴 KRITISCH: Nur ${freeMB}MB (${freeGB}GB) frei auf C:`);
+            overallSuccess = false;
+        } else if (freeMB < 2000) {
+            security.push(`⚠️ Wenig Speicherplatz: ${freeGB}GB frei auf C:`);
+        } else {
+            security.push(`✅ Speicherplatz: ${freeGB}GB frei auf C:`);
         }
     } catch (err: any) {
         security.push(`⚠️ Speicherplatz-Check fehlgeschlagen: ${err.message}`);

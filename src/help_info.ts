@@ -10,12 +10,17 @@ export function getSystemHelpText(): { text: string; speech: string } {
         "• **/voice [on/off]** - Aktiviert oder deaktiviert die Sprachausgabe (TTS).",
         "• **/help** (oder 'Help') - Zeigt diese Übersicht.",
         "",
+        "🧠 **Gedächtnis-Verwaltung (Admin):**",
+        "• **/search [Begr]** - Durchsucht das Fakten-Wissen.",
+        "• **/forget [ID]** - Löscht einen Fakt restlos.",
+        "• **/correct [ID] [Text]** - Überschreibt einen Fakt.",
+        "",
         "📡 **Web-Interface Status-LED:**",
         "• 🔘 **Grau:** Web-Server nicht erreichbar oder Seite lädt noch.",
         "• ⚠️ **Orange:** Browser verbunden, aber **Telegram-Bot ist offline**.",
         "• ✅ **Grün:** Alle Systeme bereit (Web & Telegram online).",
         "",
-        "🧠 **Hinweis:** Jolie lernt aus deinen Korrekturen und merkt sich Fakten automatisch in deinem Benutzerprofil.",
+        "💡 **Hinweis:** Jolie lernt aus deinen Korrekturen und merkt sich Fakten automatisch im Vektor-Speicher.",
     ].join("\n");
 
     return {

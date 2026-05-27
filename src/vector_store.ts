@@ -190,10 +190,10 @@ export async function addMemory(text: string, section: string, source: string = 
  * Search for the most relevant memories given a query.
  * Returns top K results sorted by cosine similarity.
  */
-export async function searchMemories(query: string, topK: number = 10): Promise<{ text: string; section: string; score: number }[]> {
+export async function searchMemories(query: string, topK: number = 10): Promise<{ id: number; text: string; section: string; score: number }[]> {
     const database = getDB();
 
-    const rows = database.prepare("SELECT text, section, embedding FROM memories").all() as MemoryRow[];
+    const rows = database.prepare("SELECT id, text, section, embedding FROM memories").all() as MemoryRow[];
 
     if (rows.length === 0) {
         return [];
@@ -209,6 +209,7 @@ export async function searchMemories(query: string, topK: number = 10): Promise<
 
     // Score all memories
     const scored = rows.map(row => ({
+        id: row.id,
         text: row.text,
         section: row.section,
         score: cosineSimilarity(queryEmbedding, bufferToEmbedding(row.embedding)),
@@ -237,4 +238,46 @@ export function getMemoryStats(): { count: number; dbSize: string } {
     } catch { /* ignore */ }
 
     return { count: row.cnt, dbSize };
+}
+
+/**
+ * Delete a memory entry by ID.
+ * Returns true if deleted, false if not found.
+ */
+export async function deleteMemory(id: number): Promise<boolean> {
+    const database = getDB();
+    const result = database.prepare("DELETE FROM memories WHERE id = ?").run(id);
+    if (result.changes > 0) {
+        console.log(`  🗑️ Deleted memory ID: ${id}`);
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Update the text of a memory entry and regenerate its embedding.
+ * Throws an error if the embedding generation fails.
+ * Returns true if updated, false if not found.
+ */
+export async function updateMemory(id: number, newText: string): Promise<boolean> {
+    const database = getDB();
+    
+    // First, verify the memory exists before generating a costly embedding
+    const existing = database.prepare("SELECT id FROM memories WHERE id = ?").get(id);
+    if (!existing) {
+        return false;
+    }
+
+    // Generate new embedding (will throw if it fails, which is exactly what we want for safety)
+    const embedding = await getEmbedding(newText);
+    const embeddingBuf = embeddingToBuffer(embedding);
+
+    database.prepare(`
+        UPDATE memories 
+        SET text = ?, embedding = ?
+        WHERE id = ?
+    `).run(newText, embeddingBuf, id);
+
+    console.log(`  🔄 Updated memory ID: ${id} with new text and embedding.`);
+    return true;
 }

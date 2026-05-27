@@ -558,7 +558,7 @@ async function handleNewMessage(event: NewMessageEvent) {
         if (!sender && message.fromId) {
             try {
                 sender = await client.getEntity(message.fromId);
-            } catch (e) {
+            } catch (e: any) {
                 console.warn(`  ⚠️ [V18.1] Could not fetch entity for ${message.fromId}:`, e.message);
             }
         }

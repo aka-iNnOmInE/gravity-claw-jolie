@@ -408,33 +408,45 @@ export class HeartbeatEngine {
                 await this.client.sendMessage(this.primaryUserId, { message: msg }).catch(() => null);
             }
 
-            // PowerShell Script im Hintergrund starten (Detached)
-            // 🛡️ [V8.5] Using more explicit start command
-            const child = spawn("powershell.exe", ["-ExecutionPolicy", "Bypass", "-File", `"${scriptPath}"`], {
+            // 🛡️ [V23.1] Guardian im Hintergrund starten (Detached)
+            // KEIN shell:true, KEINE escaped Quotes — direkter PowerShell-Aufruf
+            const guardianLogPath = path.join(process.cwd(), "save", "audit", "guardian.log");
+            const logMtimeBefore = fs.existsSync(guardianLogPath) ? fs.statSync(guardianLogPath).mtimeMs : 0;
+
+            const child = spawn("powershell.exe", [
+                "-ExecutionPolicy", "Bypass",
+                "-WindowStyle", "Hidden",
+                "-File", scriptPath
+            ], {
                 detached: true,
-                shell: true,
-                stdio: ["ignore", "pipe", "pipe"],
+                stdio: "ignore",
                 windowsHide: true,
                 cwd: process.cwd()
             });
-
-            const debugLog = path.join(process.cwd(), "save", "revival_debug.log");
-            child.stdout?.on('data', (data) => {
-                try { fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDOUT: ${data.toString()}\n`); } catch(e) {}
-            });
-            child.stderr?.on('data', (data) => {
-                try { fs.appendFileSync(debugLog, `[${new Date().toISOString()}] STDERR: ${data.toString()}\n`); } catch(e) {}
+            child.on('error', (err) => {
+                console.error(`  ❌ [HEARTBEAT] Guardian-Spawn fehlgeschlagen:`, err.message);
             });
             child.unref();
+
+            // 🛡️ [V23.1] Post-Spawn-Verification: 10s warten, dann prüfen ob Guardian tatsächlich lebt
+            await new Promise(resolve => setTimeout(resolve, 10000));
+            const logMtimeAfter = fs.existsSync(guardianLogPath) ? fs.statSync(guardianLogPath).mtimeMs : 0;
+            const revivalSuccess = logMtimeAfter > logMtimeBefore;
 
             // Audit-Eintrag schreiben
             const auditLog = path.join(process.cwd(), "save", "audit", "sentinel_audit_system.md");
             if (fs.existsSync(auditLog)) {
-                const entry = `\n### [#SENTINEL-REVIVAL-${new Date().toISOString().split('T')[0]}] Auto-Revival V8.5\n- **Grund:** Guardian Stale (${ageMins} Min)\n- **War Zombie:** ${alreadyRunning}\n- **Status:** Ausgelöst\n`;
+                const entry = `\n### [#SENTINEL-REVIVAL-${new Date().toISOString().split('T')[0]}] Auto-Revival V23.1\n- **Grund:** Guardian Stale (${ageMins} Min)\n- **War Zombie:** ${alreadyRunning}\n- **Spawn-Erfolg:** ${revivalSuccess ? 'JA (Log aktualisiert)' : 'NEIN (Log unverändert)'}\n`;
                 fs.appendFileSync(auditLog, entry);
             }
-            console.log(`  ✅ [HEARTBEAT] Guardian erfolgreich neu gestartet.`);
-            diagnostics.trace("HEARTBEAT", "Revival", "Guardian erfolgreich neu gestartet.");
+
+            if (revivalSuccess) {
+                console.log(`  ✅ [HEARTBEAT] Guardian erfolgreich neu gestartet (Log bestätigt).`);
+                diagnostics.trace("HEARTBEAT", "Revival", "Guardian erfolgreich neu gestartet (verifiziert).");
+            } else {
+                console.error(`  ⚠️ [HEARTBEAT] Guardian gestartet aber Log NICHT aktualisiert — möglicherweise fehlgeschlagen.`);
+                diagnostics.trace("HEARTBEAT", "Revival", "Guardian gestartet aber nicht verifiziert (Log unverändert).");
+            }
 
         } catch (err: any) {
             console.error(`  ❌ [HEARTBEAT] Revival-Error:`, err.message);

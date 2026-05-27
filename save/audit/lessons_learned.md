@@ -264,3 +264,21 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Guardian-Singleton-Check killte seinen eigenen Parent-Prozess bei indirektem Start (Start-Process, Scheduled Task). Watchdog uebersprang RogerEUC dauerhaft wegen verwaister Checkpoint-Datei. WikiService-Rebuild crashte den gesamten Bot (fehlender try-catch). Alles zusammen fuehrte zum dritten identischen Totalausfall in einem Monat.
 - **Burn**: 4 Tage Totalausfall (19.-23.05.), 569 verpasste Telegram-Nachrichten, kein Newsletter, kein Dashboard. User musste manuell eingreifen und die Ursache selbst identifizieren.
 - **Learn**: **FAILURE-MODE-TESTING IST PFLICHT.** Jeder Agent MUSS vor dem Abschluss fragen: Was passiert, wenn dieser Prozess mitten in der Ausfuehrung stirbt? Singleton-Checks muessen ueber indirekte Starts getestet werden (Parent-PID-Awareness). Checkpoint-basierte Sperren MUESSEN einen Liveness-Check des zugehoerigen Prozesses enthalten. spawn()-Aufrufe MUESSEN in try-catch stehen. Diese Regeln sind jetzt in AGENT_STANDING_ORDERS.md V1.1, Abschnitt 11 kodifiziert.
+
+### [Ref: #v24.0a] Semantische Suche - Top-K zu niedrig
+- **Datum**: 27.05.2026
+- **Fire**: Bei 58.000 Fakten in der Vektor-Datenbank lieferte die /search Funktion nur die Top 5 Ergebnisse. Semantisch aehnliche Fakten (gleicher Sprecher, aehnliches Thema) verdraengten den gesuchten Treffer aus den Top 5.
+- **Burn**: Der User konnte einen konkret eingefuegten Fakt nicht ueber die Suche finden, was zu erheblicher Frustration und berechtigter Kritik fuehrte.
+- **Learn**: Bei grossen Vektor-Datenbanken (>10.000 Eintraege) muessen Top-K-Limits grosszuegig sein (mindestens 15-20). Flexible Limits via Parameter (-n) geben dem User die volle Kontrolle. IMMER die Skalierung der Datenbank bei Feature-Design beruecksichtigen.
+
+### [Ref: #v24.0b] Cross-DB JOINs in SQLite - Performance-Falle
+- **Datum**: 27.05.2026
+- **Fire**: Ein ATTACH DATABASE + LEFT JOIN zwischen group_logs.sqlite (tausende Logs) und memory.sqlite (58.000 user_facts) fuehrte zu einem Timeout, der den gesamten Boot-Prozess blockierte und den Bot crashte.
+- **Burn**: Bot konnte nicht starten. Erster Fix-Versuch (ATTACH) war technisch korrekt aber performant katastrophal.
+- **Learn**: Cross-DB JOINs in SQLite sind bei grossen Tabellen extrem langsam. IMMER zwei separate Queries + In-Memory-Merge bevorzugen. Vor dem Deploy eines Boot-kritischen Queries: Performance mit realistischen Datenmengen testen, nicht nur mit Theorie.
+
+### [Ref: #v24.0c] SQL-Quoting Falle - Doppelte vs. einfache Anfuehrungszeichen
+- **Datum**: 27.05.2026
+- **Fire**: Die Anweisung SET status = "failed" in SQLite interpretierte "failed" als SPALTENNAME (doppelte Anfuehrungszeichen = Identifier in SQL), nicht als String-Literal. Ergebnis: no such column: failed.
+- **Burn**: Backfill-Jobs konnten nicht als fehlgeschlagen markiert werden, was zu Endlos-Retries mit CHANNEL_INVALID fuehrte.
+- **Learn**: In SQLite (und SQL allgemein) IMMER einfache Anfuehrungszeichen fuer String-Literale verwenden. Doppelte Anfuehrungszeichen sind fuer Spalten-/Tabellennamen reserviert. TypeScript Template-Literals (Backticks) erleichtern die korrekte Verschachtelung.

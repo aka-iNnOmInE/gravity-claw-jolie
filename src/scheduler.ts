@@ -265,10 +265,21 @@ export function startScheduler(client?: any) {
                 const { ChroniclerService } = await import("./chronicler_service.js");
                 const { getChatLoggerDB } = await import("./chat_logger.js");
                 const db = getChatLoggerDB();
-                const jobs = db.prepare("SELECT chat_id FROM backfill_jobs WHERE status = 'idle'").all() as any[];
+                const jobs = db.prepare("SELECT chat_id, chat_title FROM backfill_jobs WHERE status = 'idle'").all() as any[];
                 
                 for (const job of jobs) {
-                    await ChroniclerService.getInstance().runHistoricalBatch(client, job.chat_id);
+                    try {
+                        await ChroniclerService.getInstance().runHistoricalBatch(client, job.chat_id);
+                    } catch (jobErr: any) {
+                        // 🛡️ Mark individual broken jobs as failed (e.g. CHANNEL_INVALID)
+                        const msg = jobErr.message || "";
+                        if (msg.includes("CHANNEL_INVALID") || msg.includes("CHAT_ID_INVALID") || msg.includes("PEER_ID_INVALID")) {
+                            console.error(`❌ [SCHEDULER] Backfill job ${job.chat_id} (${job.chat_title || "?"}) has invalid channel — marking as failed.`);
+                            db.prepare(`UPDATE backfill_jobs SET status = 'failed' WHERE chat_id = ?`).run(job.chat_id);
+                        } else {
+                            console.error(`❌ [SCHEDULER] Backfill job ${job.chat_id} failed:`, msg);
+                        }
+                    }
                 }
             } catch (err: any) {
                 console.error("❌ [SCHEDULER] Historical backfill failed:", err.message);

@@ -93,23 +93,26 @@ export class VoIPManager extends EventEmitter {
       this.socket = null;
     });
 
-    // Wait and then connect persistent socket
+    // Wait and then connect persistent socket (exponential backoff)
     let connected = false;
     for (let i = 0; i < 15; i++) {
-        await new Promise(r => setTimeout(r, 2000));
+        const delay = Math.min(1000 * Math.pow(1.3, i), 5000); // 1s → 1.3s → 1.7s → ... → max 5s
+        await new Promise(r => setTimeout(r, delay));
         try {
             await this.connectSocket();
             connected = true;
             break;
         } catch (e) {
-            console.log(`  ... waiting for sidecar socket (${i+1}/15)`);
+            if (i < 4 || i % 3 === 0) { // Only log first few + every 3rd to reduce spam
+                console.log(`  ... waiting for sidecar socket (${i+1}/15, next retry in ${Math.round(delay)}ms)`);
+            }
         }
     }
 
     if (connected) {
         console.log("✅ [VOIP] Sidecar and Socket are READY.");
     } else {
-        console.error("⚠️ [VOIP] Sidecar failed to connect socket.");
+        console.error("⚠️ [VOIP] Sidecar failed to connect socket after 15 attempts.");
     }
   }
 
@@ -160,19 +163,32 @@ export class VoIPManager extends EventEmitter {
 
   private sendCommand(cmd: VoIPCommand): Promise<string> {
     return new Promise(async (resolve, reject) => {
-      if (!this.socket) {
-          try { await this.connectSocket(); } catch(e) { return reject(new Error("No sidecar connection")); }
-      }
-
-      this.legacyResolver = resolve;
-      this.socket!.write(JSON.stringify(cmd));
-      
-      setTimeout(() => {
-        if (this.legacyResolver === resolve) {
-          this.legacyResolver = null;
-          reject(new Error(`Timeout waiting for ${cmd.command}`));
+      // 🛡️ Auto-reconnect: try up to 2 times (connect → send → retry once)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!this.socket) {
+            try { await this.connectSocket(); } catch(e) {
+                if (attempt === 0) continue; // retry once
+                return reject(new Error("No sidecar connection after retry"));
+            }
         }
-      }, 10000);
+
+        try {
+          this.legacyResolver = resolve;
+          this.socket!.write(JSON.stringify(cmd));
+          
+          setTimeout(() => {
+            if (this.legacyResolver === resolve) {
+              this.legacyResolver = null;
+              reject(new Error(`Timeout waiting for ${cmd.command}`));
+            }
+          }, 10000);
+          return; // successfully sent, wait for response
+        } catch (e) {
+          this.socket = null; // force reconnect on next attempt
+          if (attempt === 0) continue;
+          return reject(new Error(`Failed to send command after retry: ${(e as Error).message}`));
+        }
+      }
     });
   }
 

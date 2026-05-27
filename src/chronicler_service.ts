@@ -124,7 +124,7 @@ export class ChroniclerService {
 
         } catch (err: any) {
             console.error(`  ❌ [CHRONICLER] Batch failed for ${job.chat_title}:`, err.message);
-            db.prepare('UPDATE backfill_jobs SET status = "failed" WHERE chat_id = ?').run(chatId);
+            db.prepare(`UPDATE backfill_jobs SET status = 'failed' WHERE chat_id = ?`).run(chatId);
         } finally {
             this.isBusy = false;
         }

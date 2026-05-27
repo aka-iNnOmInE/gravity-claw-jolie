@@ -25,8 +25,12 @@ $action = New-ScheduledTaskAction `
     -Argument "-ExecutionPolicy Bypass -WindowStyle Hidden -File `"$GuardianScript`"" `
     -WorkingDirectory $ProjectDir
 
-# Trigger: Bei jedem Login des Users "heinz"
-$trigger = New-ScheduledTaskTrigger -AtLogon -User "heinz"
+# Trigger 1: Bei jedem Login des Users "heinz"
+$triggerLogon = New-ScheduledTaskTrigger -AtLogon -User "heinz"
+
+# Trigger 2: Alle 10 Minuten periodisch (fängt Standby-Recovery ab)
+# Da guardian.ps1 einen Singleton-Check hat, ist Mehrfachstart harmlos.
+$triggerPeriodic = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 10)
 
 # Settings: Überlebe Standby, starte bei verpasstem Zeitpunkt, kein Timeout
 $settings = New-ScheduledTaskSettingsSet `
@@ -35,14 +39,15 @@ $settings = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable `
     -RestartInterval (New-TimeSpan -Minutes 1) `
     -RestartCount 999 `
-    -ExecutionTimeLimit (New-TimeSpan -Days 365)
+    -ExecutionTimeLimit (New-TimeSpan -Days 365) `
+    -MultipleInstances Parallel          # V24.0: Parallel statt IgnoreNew — guardian.ps1 hat Singleton-Check
 
 # Registrieren
 try {
     Register-ScheduledTask `
         -TaskName $TaskName `
         -Action $action `
-        -Trigger $trigger `
+        -Trigger @($triggerLogon, $triggerPeriodic) `
         -Settings $settings `
         -Description "Gravity Claw Bot Guardian - Startet Jolie automatisch bei Login und nach Standby" `
         -RunLevel Highest `
