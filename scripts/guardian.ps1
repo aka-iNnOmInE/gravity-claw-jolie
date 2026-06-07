@@ -1,30 +1,33 @@
-# Project Gravity Claw - Guardian V24.0
-# ======================================
-# Fixes gegenüber V8.5:
-# - Standby-Erkennung (Zeitlücke > 120s = aggressives Cleanup)
-# - Post-Restart-Verifikation (prüft ob Bot TATSÄCHLICH läuft)
-# - Zombie-Prevention (alle Projekt-Nodes vor Restart killen)
-# - Produktion: node dist/index.js statt npm run dev (kein tsx watch PID-Wechsel)
-# - Restart-Zähler mit Eskalation nach 3 Fehlversuchen
+# Project Gravity Claw - Guardian V25.0 (Manifest-Driven)
+# ========================================================
+# V25.0: Kompletter Umbau auf deklaratives Supervision-Manifest.
+#   - Liest save/supervision_manifest.json statt hardcodiertem Bot-Check.
+#   - Ueberwacht ALLE registrierten Prozesse (Bot, Watchdog, etc.)
+#   - Neue Prozesse erfordern NUR einen Manifest-Eintrag, keinen Code.
+#
+# Fixes gegenueber V24.0:
+#   - Watchdog hatte KEINEN Aufpasser → 10 Tage tot ohne Alarm.
+#   - Bot-Restart mit veraltetem dist/ → Heartbeat-Freeze-Loop.
+#   - Beide Probleme sind durch das Manifest strukturell unmoeglich geworden.
 
 $target = "c:/Users/heinz/Desktop/Gravity Claw"
 $log = "$target/save/audit/guardian.log"
-$lock = "$target/save/bot.lock"
+$manifestPath = "$target/save/supervision_manifest.json"
 $myPid = $pid
-$failCount = 0
-$maxFailsBeforeFullCleanup = 3
 $lastLoopTime = Get-Date
+
+# ─── Per-Process State ───────────────────────────────────────────────────────
+$processFailCounts = @{}
+$maxFailsBeforeFullCleanup = 3
 
 function Write-Log([string]$msg) {
     try {
         $t = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
         "[$t] [GUARDIAN] $msg" | Out-File -FilePath $log -Append -Encoding UTF8 -ErrorAction SilentlyContinue
-    } catch {
-        # Fallback if log is locked
-    }
+    } catch {}
 }
 
-# 🛡️ Singleton Check V23.0 (Parent-aware)
+# ─── Singleton Check V23.0 (Parent-aware) ────────────────────────────────────
 try {
     $currentPid = $pid
     $parentPid = (Get-CimInstance Win32_Process -Filter "ProcessId = $currentPid" -ErrorAction SilentlyContinue).ParentProcessId
@@ -45,18 +48,171 @@ try {
     Write-Log "Error in Singleton-Check: $($_.Exception.Message)"
 }
 
-Write-Log "Guardian V24.0 gestartet (Standby-Aware, Post-Restart-Verify, Zombie-Prevention)"
+Write-Log "Guardian V25.0 gestartet (Manifest-Driven, Multi-Process)"
 
-# ─── Helper: Kill all Gravity-Claw node processes ───────────────────────────
+# ─── Manifest Loading ────────────────────────────────────────────────────────
+$manifest = $null
+$lastManifestLoad = [datetime]::MinValue
+
+function Load-Manifest {
+    $script:lastManifestLoad = Get-Date
+    if (-not (Test-Path $manifestPath)) {
+        Write-Log "CRITICAL: Manifest nicht gefunden: $manifestPath"
+        return $false
+    }
+    try {
+        $raw = Get-Content $manifestPath -Raw -ErrorAction Stop
+        $script:manifest = $raw | ConvertFrom-Json -ErrorAction Stop
+        $count = ($script:manifest.processes | Measure-Object).Count
+        Write-Log "Manifest geladen: $count Prozesse registriert."
+        return $true
+    } catch {
+        Write-Log "CRITICAL: Manifest parse error: $($_.Exception.Message)"
+        return $false
+    }
+}
+
+# Initial load
+if (-not (Load-Manifest)) {
+    Write-Log "FATAL: Kann ohne Manifest nicht starten. Warte auf manuelle Korrektur..."
+    Start-Sleep -Seconds 300
+    exit 1
+}
+
+# ─── Helper: Read PID from file ──────────────────────────────────────────────
+function Read-Pid($entry) {
+    $pidFile = Join-Path $target $entry.pidFile
+    if (-not (Test-Path $pidFile)) { return $null }
+
+    try {
+        $content = Get-Content $pidFile -Raw -ErrorAction Stop
+        if ($entry.pidFormat -eq "json") {
+            $data = $content.Trim() | ConvertFrom-Json -ErrorAction Stop
+            $pidVal = $data.($entry.pidJsonKey)
+            return @{ pid = [int]$pidVal; data = $data }
+        } else {
+            # Plain text: just a number
+            $pidVal = [int]($content.Trim())
+            return @{ pid = $pidVal; data = $null }
+        }
+    } catch {
+        Write-Log "[$($entry.name)] PID-Datei korrupt: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+# ─── Helper: Test if process is alive ────────────────────────────────────────
+function Test-ProcessAlive($entry) {
+    $pidInfo = Read-Pid $entry
+    if (-not $pidInfo -or $pidInfo.pid -le 0) { return $false }
+
+    $p = Get-Process -Id $pidInfo.pid -ErrorAction SilentlyContinue
+    if (-not $p) {
+        Write-Log "[$($entry.name)] PID $($pidInfo.pid) existiert nicht."
+        return $false
+    }
+
+    # If heartbeat is configured, check staleness
+    if ($entry.heartbeatMaxAgeMs -and $entry.heartbeatJsonKey -and $pidInfo.data) {
+        $heartbeat = $pidInfo.data.($entry.heartbeatJsonKey)
+        if ($heartbeat) {
+            $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            $ageMs = $nowMs - $heartbeat
+            if ($ageMs -gt $entry.heartbeatMaxAgeMs) {
+                Write-Log "[$($entry.name)] PID $($pidInfo.pid) lebt, aber Heartbeat eingefroren (${ageMs}ms, Max: $($entry.heartbeatMaxAgeMs)ms)."
+                return $false
+            }
+        }
+    }
+
+    return $true
+}
+
+# ─── Helper: Kill process by manifest entry ──────────────────────────────────
+function Kill-ManagedProcess($entry) {
+    $pidInfo = Read-Pid $entry
+    if ($pidInfo -and $pidInfo.pid -gt 0) {
+        Write-Log "[$($entry.name)] Beende PID $($pidInfo.pid)..."
+        Stop-Process -Id $pidInfo.pid -Force -ErrorAction SilentlyContinue
+    }
+
+    # Also kill any node processes matching the restart command pattern
+    if ($entry.restart -like "*index*" -or $entry.restart -like "*migration_watchdog*") {
+        try {
+            $pattern = if ($entry.name -eq "bot") { "*dist/index*" } else { "*migration_watchdog*" }
+            $projectNodes = Get-CimInstance Win32_Process -Filter "name = 'node.exe'" | Where-Object {
+                $_.CommandLine -like $pattern -or $_.CommandLine -like "*tsx*src/index*"
+            }
+            if ($projectNodes) {
+                $count = ($projectNodes | Measure-Object).Count
+                Write-Log "[$($entry.name)] Bereinige $count zugehoerige Node-Prozesse..."
+                $projectNodes | ForEach-Object {
+                    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+                }
+            }
+        } catch {
+            Write-Log "[$($entry.name)] Cleanup-Fehler: $($_.Exception.Message)"
+        }
+    }
+
+    # Clear port if configured
+    if ($entry.portToClear) {
+        try {
+            $port = [int]$entry.portToClear
+            $owners = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess
+            if ($owners) {
+                $uniqueOwners = $owners | Select-Object -Unique
+                foreach ($owner in $uniqueOwners) {
+                    if ($owner -gt 0) {
+                        Write-Log "[$($entry.name)] Port $port freigeben (Kill PID $owner)..."
+                        Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
+                    }
+                }
+                Start-Sleep -Seconds 2
+            }
+        } catch {
+            Write-Log "[$($entry.name)] Port-Cleanup fehlgeschlagen: $($_.Exception.Message)"
+        }
+    }
+
+    # Remove PID file
+    $pidFile = Join-Path $target $entry.pidFile
+    Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+}
+
+# ─── Helper: Start process by manifest entry ─────────────────────────────────
+function Start-ManagedProcess($entry) {
+    $cwd = $entry.restartCwd
+    $cmd = $entry.restart
+
+    Write-Log "[$($entry.name)] Starte: $cmd (CWD: $cwd)"
+
+    try {
+        if ($cmd -like "cmd.exe*") {
+            # For cmd.exe /c commands: pass the full argument string
+            $cmdArgs = $cmd.Substring(8).Trim()  # Remove "cmd.exe " prefix
+            Start-Process -FilePath "cmd.exe" -ArgumentList $cmdArgs -WorkingDirectory $cwd -WindowStyle Hidden
+        } else {
+            # Generic: split into exe + args
+            $parts = $cmd -split ' ', 2
+            $exe = $parts[0]
+            $args = if ($parts.Length -gt 1) { $parts[1] } else { "" }
+            Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $cwd -WindowStyle Hidden
+        }
+    } catch {
+        Write-Log "[$($entry.name)] Start fehlgeschlagen: $($_.Exception.Message)"
+    }
+}
+
+# ─── Helper: Kill ALL project nodes (for Standby recovery) ───────────────────
 function Kill-AllProjectNodes {
     try {
-        # Try via CIM first (can see CommandLine)
         $projectNodes = Get-CimInstance Win32_Process -Filter "name = 'node.exe'" | Where-Object {
-            $_.CommandLine -like "*Gravity*" -or $_.CommandLine -like "*dist/index*" -or $_.CommandLine -like "*dist\index*" -or $_.CommandLine -like "*tsx*"
+            $_.CommandLine -like "*Gravity*" -or $_.CommandLine -like "*dist/index*" -or $_.CommandLine -like "*dist\index*" -or $_.CommandLine -like "*tsx*" -or $_.CommandLine -like "*migration_watchdog*"
         }
         if ($projectNodes) {
             $count = ($projectNodes | Measure-Object).Count
-            Write-Log "Killing $count project node processes..."
+            Write-Log "Standby-Cleanup: Beende $count Node-Prozesse..."
             $projectNodes | ForEach-Object {
                 Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
             }
@@ -67,154 +223,91 @@ function Kill-AllProjectNodes {
     }
 }
 
-# ─── Helper: Port Liberator (v12.3) ─────────────────────────────────────────
-function Reclaim-Port([int]$p) {
-    try {
-        $owners = Get-NetTCPConnection -LocalPort $p -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess
-        if ($owners) {
-            $uniqueOwners = $owners | Select-Object -Unique
-            foreach ($owner in $uniqueOwners) {
-                if ($owner -gt 0) {
-                    $proc = Get-Process -Id $owner -ErrorAction SilentlyContinue
-                    $name = if ($proc) { $proc.ProcessName } else { "Unknown" }
-                    Write-Log "Liberating Port $p (Killing PID $owner - $name)..."
-                    Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
-                }
-            }
-            Start-Sleep -Seconds 2
-        }
-    } catch {
-        Write-Log "Error reclaiming port ${p}: $($_.Exception.Message)"
-    }
-}
-
-# ─── Helper: Verify bot is actually running after restart ────────────────────
-function Test-BotAlive {
-    if (-not (Test-Path $lock)) { return $false }
-    try {
-        $content = Get-Content $lock -Raw -ErrorAction Stop
-        $data = $content.Trim() | ConvertFrom-Json -ErrorAction Stop
-        if ($data -and $data.pid -gt 0) {
-            $p = Get-Process -Id $data.pid -ErrorAction SilentlyContinue
-            if ($p) {
-                # Extra check: heartbeat must be recent (< 120s)
-                $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-                $age = $now - $data.heartbeat
-                if ($age -lt 120000) {
-                    return $true
-                } else {
-                    Write-Log "Bot PID $($data.pid) exists but heartbeat stale (${age}ms old)"
-                    return $false
-                }
-            }
-        }
-    } catch {
-        Write-Log "Test-BotAlive parse error: $($_.Exception.Message)"
-    }
-    return $false
-}
-
-# ─── Main Loop ──────────────────────────────────────────────────────────────
+# ─── Main Loop ───────────────────────────────────────────────────────────────
 while ($true) {
     try {
         $now = Get-Date
         $gapSeconds = ($now - $lastLoopTime).TotalSeconds
 
+        # ─── Manifest Hot-Reload (alle 10 Minuten) ──────────────────────
+        if (($now - $lastManifestLoad).TotalMinutes -gt 10) {
+            Load-Manifest | Out-Null
+        }
+
         # ─── Standby-Detection ──────────────────────────────────────────
         if ($gapSeconds -gt 120) {
-            Write-Log "STANDBY DETECTED (gap: $([math]::Round($gapSeconds))s). Performing full cleanup..."
+            Write-Log "STANDBY DETECTED (gap: $([math]::Round($gapSeconds))s). Full Cleanup..."
             Kill-AllProjectNodes
-            Reclaim-Port 3000
-            Remove-Item $lock -Force -ErrorAction SilentlyContinue
-            $failCount = 0
+
+            # Clear all PID files
+            foreach ($entry in $manifest.processes) {
+                $pidFile = Join-Path $target $entry.pidFile
+                Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+            }
+
+            # Clear port 3000
+            try {
+                $owners = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | Select-Object -Unique
+                foreach ($owner in $owners) {
+                    if ($owner -gt 0) { Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue }
+                }
+            } catch {}
+
+            $processFailCounts = @{}
             Start-Sleep -Seconds 5
         }
 
-        $lastLoopTime = $now
-        $shouldRestart = $false
+        # ─── Check each managed process ─────────────────────────────────
+        if ($manifest -and $manifest.processes) {
+            foreach ($entry in $manifest.processes) {
+                $name = $entry.name
 
-        # ─── Check if bot is alive ──────────────────────────────────────
-        if (Test-Path $lock) {
-            $content = Get-Content $lock -Raw -ErrorAction SilentlyContinue
-            if ($content) {
-                try {
-                    $data = $content.Trim() | ConvertFrom-Json -ErrorAction Stop
-                    if ($data -and $data.pid -gt 0) {
-                        $p = Get-Process -Id $data.pid -ErrorAction SilentlyContinue
-                        if (-not $p) {
-                            Write-Log "ALERT: Bot PID $($data.pid) missing!"
-                            $shouldRestart = $true
-                        } else {
-                            # Process exists - check heartbeat freshness
-                            $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-                            $ageMs = $nowMs - $data.heartbeat
-                            if ($ageMs -gt 120000) {
-                                Write-Log "ALERT: Bot PID $($data.pid) alive but heartbeat frozen (${ageMs}ms)"
-                                $shouldRestart = $true
-                            }
+                if (-not (Test-ProcessAlive $entry)) {
+                    $pidFile = Join-Path $target $entry.pidFile
+                    $hasPidFile = Test-Path $pidFile
+
+                    if ($hasPidFile) {
+                        Write-Log "[$name] ALERT: Prozess tot oder Heartbeat eingefroren."
+                    } else {
+                        Write-Log "[$name] Offline (keine PID-Datei). Starte..."
+                    }
+
+                    # Cleanup
+                    Kill-ManagedProcess $entry
+                    Start-Sleep -Seconds 3
+
+                    # Start
+                    Start-ManagedProcess $entry
+
+                    # Post-Restart Verification (60s for bot, 15s for others)
+                    $waitSec = if ($name -eq "bot") { 60 } else { 15 }
+                    Write-Log "[$name] Warte ${waitSec}s auf Boot-Verifikation..."
+                    Start-Sleep -Seconds $waitSec
+
+                    if (Test-ProcessAlive $entry) {
+                        $pidInfo = Read-Pid $entry
+                        Write-Log "[$name] SUCCESS: Prozess alive (PID $($pidInfo.pid))."
+                        $processFailCounts[$name] = 0
+                    } else {
+                        $fc = if ($processFailCounts.ContainsKey($name)) { $processFailCounts[$name] + 1 } else { 1 }
+                        $processFailCounts[$name] = $fc
+                        Write-Log "[$name] WARN: Prozess NOT alive nach Restart ($fc/$maxFailsBeforeFullCleanup)."
+
+                        if ($fc -ge $maxFailsBeforeFullCleanup) {
+                            Write-Log "[$name] CRITICAL: $maxFailsBeforeFullCleanup Fehlversuche. Full cleanup + extended wait."
+                            Kill-ManagedProcess $entry
+                            $processFailCounts[$name] = 0
+                            Start-Sleep -Seconds 30
                         }
                     }
-                } catch {
-                    Write-Log "Lock-File corrupt. Forcing restart..."
-                    $shouldRestart = $true
                 }
             }
-        } else {
-            # No lock file - check if any Gravity Claw node is running
-            $projectNodes = Get-CimInstance Win32_Process -Filter "name = 'node.exe'" | Where-Object {
-                $_.CommandLine -like "*Gravity*" -or $_.CommandLine -like "*dist/index*" -or $_.CommandLine -like "*dist\index*"
-            }
-            if (-not $projectNodes) {
-                Write-Log "Bot offline (no lock, no process). Starting..."
-                $shouldRestart = $true
-            } else {
-                Write-Log "Bot running without lock file. Waiting for lock..."
-            }
-        }
-
-        # ─── Restart Logic ──────────────────────────────────────────────
-        if ($shouldRestart) {
-            # ZOMBIE PREVENTION: Kill ALL existing project nodes before starting a new one
-            Kill-AllProjectNodes
-            Reclaim-Port 3000
-            Remove-Item $lock -Force -ErrorAction SilentlyContinue
-
-            Start-Sleep -Seconds 3
-
-            Write-Log "Starting bot: node dist/index.js"
-            Start-Process -FilePath "node" -ArgumentList "dist/index.js" -WorkingDirectory $target -WindowStyle Hidden
-            
-            # POST-RESTART VERIFICATION: Wait 30s, then check if bot actually started
-            Write-Log "Waiting 30s for boot verification..."
-            Start-Sleep -Seconds 30
-
-            if (Test-BotAlive) {
-                $lockContent = Get-Content $lock -Raw | ConvertFrom-Json
-                Write-Log "SUCCESS: Bot alive and verified (PID $($lockContent.pid))"
-                $failCount = 0
-            } else {
-                $failCount++
-                Write-Log "WARN: Bot did NOT come alive after restart ($failCount/$maxFailsBeforeFullCleanup)"
-                
-                if ($failCount -ge $maxFailsBeforeFullCleanup) {
-                    Write-Log "CRITICAL: $maxFailsBeforeFullCleanup consecutive failures. Full cleanup + extended wait..."
-                    Kill-AllProjectNodes
-                    Reclaim-Port 3000
-                    Remove-Item $lock -Force -ErrorAction SilentlyContinue
-                    $failCount = 0
-                    Start-Sleep -Seconds 30
-                }
-            }
-
-            # Skip the normal 60s sleep - we already waited 30s for verification
-            $lastLoopTime = Get-Date
-            Start-Sleep -Seconds 30
-            continue
         }
     } catch {
         Write-Log "Error in Loop: $($_.Exception.Message)"
     }
 
+    $lastLoopTime = Get-Date
     Write-Log "Pulse"
     Start-Sleep -Seconds 60
 }

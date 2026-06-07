@@ -6425,3 +6425,49 @@ Status: Bot online, Guardian persistent, Watchdog gehaertet, Standing Orders V1.
 Alle Fixes kompiliert und verifiziert. Bot laeuft stabil. /correct live getestet (Fakt 151919).
 
 **Status:** Abgeschlossen
+
+---
+
+### [Ref: #v25.0] Supervision-Luecke: Wer ueberwacht den Watchdog?
+
+> [!CAUTION]
+> **Typ:** 🛠️ BUG-FIX
+
+**Zeitstempel:** 07.06.2026, 10:45 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Die Ueberwachungskette hatte eine strukturelle Luecke, da der Guardian nur den Bot kannte, den Watchdog aber ignorierte. Dies fuehrte zu einem 10-taegigen Ausfall des Migrations-Watchdogs. Es sollte eine nachhaltige Ueberwachungsarchitektur (Manifest-basiert) etabliert werden.
+
+**Durchgefuehrte Aktionen:**
+- Implementierung eines deklarativen Supervision-Manifests (`save/supervision_manifest.json`) fuer alle kritischen Prozesse.
+- Guardian (V25.0) umgeschrieben: Er iteriert nun ueber das Manifest anstatt hartcodierte Prozesse zu pruefen.
+- Ein neues Audit-Skript (`supervision_audit.cjs`) zur maschinellen Verifikation der Ueberwachungskette erstellt.
+- Bot-Restart Logik im Guardian auf `npx tsx src/index.ts` umgestellt, um Abstuerze durch alte Builds zu verhindern.
+
+**Ergebnis & Status:**
+Guardian ueberwacht nun lueckenlos alle im Manifest gelisteten Prozesse (Bot & Watchdog). Die Struktur der Watchdog-Sicherung ist nun absolut kugelsicher.
+
+**Status:** ✅ Abgeschlossen
+
+---
+
+### [Ref: #v26.0] RCA Validator Fix, Governance Update & Prompt Tune
+
+> [!WARNING]
+> **Typ:** 🛡️ GOVERNANCE
+
+**Zeitstempel:** 07.06.2026, 10:50 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Aufgrund struktureller Inkonsistenzen bei Suffix-basierten Log-Eintraegen (z.B. #v24.0a/b/c) schlug das System-Audit fehl. Die Validierungslogik und das Agenten-Regelwerk mussten so gehaertet werden, dass zukuenftige Formatanderungen immer die Aktualisierung der betroffenen Konsumenten-Skripte nach sich ziehen. Zudem litt der Agent beim Thread-Start an "Kontext-Amnesie", da das Start-Prompt nur das (oft nicht tagesaktuelle) Kommunikation-Journal abfragte.
+
+**Durchgefuehrte Aktionen:**
+- **Validator-Haertung:** `scripts/validate_rca.cjs` ueberarbeitet. Unterstuetzt nun Suffix-Toleranz (a/b/c) und verfuegt ueber einen automatischen `--fix`-Modus zur Einfuegung von Skelett-Eintraegen.
+- **Konsolidierung:** Einen zusammenfassenden Haupt-RCA-Eintrag (`#v24.0`) in `lessons_learned.md` hinzugefuegt, um die Fehler validierbar zu binden.
+- **Standing Orders Update:** Neuen Abschnitt 13 (Aenderungs-Folgenabschaetzung) in `AGENT_STANDING_ORDERS.md` verankert, der eine Validierungs-Symmetrie zwingend vorschreibt (Produzenten-Konsumenten-Prinzip).
+- **Start-Prompt Tuning:** Das Initialisierungs-Prompt fuer neue Threads komplett ueberarbeitet. Der Agent sucht und liest nun aktiv das jeweils **aktuellste Debugging-Log** in `save/audit/` sowie die `save/session_state.md`, um den tagesaktuellen Projektstatus zu erfassen, bevor das System-Audit durchgefuehrt wird.
+
+**Ergebnis & Status:**
+Das System-Audit laeuft nun stabil durch. Zukuenftige Konventionsaenderungen sind durch Abschnitt 13 institutionell abgesichert, und Agents haben durch das neue Start-Prompt direkten Bezug zum aktuellsten Session-Zustand.
+
+**Status:** ✅ Abgeschlossen

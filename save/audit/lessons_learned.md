@@ -265,6 +265,12 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Burn**: 4 Tage Totalausfall (19.-23.05.), 569 verpasste Telegram-Nachrichten, kein Newsletter, kein Dashboard. User musste manuell eingreifen und die Ursache selbst identifizieren.
 - **Learn**: **FAILURE-MODE-TESTING IST PFLICHT.** Jeder Agent MUSS vor dem Abschluss fragen: Was passiert, wenn dieser Prozess mitten in der Ausfuehrung stirbt? Singleton-Checks muessen ueber indirekte Starts getestet werden (Parent-PID-Awareness). Checkpoint-basierte Sperren MUESSEN einen Liveness-Check des zugehoerigen Prozesses enthalten. spawn()-Aufrufe MUESSEN in try-catch stehen. Diese Regeln sind jetzt in AGENT_STANDING_ORDERS.md V1.1, Abschnitt 11 kodifiziert.
 
+### [Ref: #v24.0] Gedaechtnis-Korrektur-Feature & Pre-Existing Bug Fixes
+- **Datum**: 27.05.2026
+- **Fire**: Vier unabhaengige Bugs (Cross-DB JOIN Boot-Crash, CHANNEL_INVALID Endlos-Retry, SQL-Quoting Fehler, Vektor-Suche zu restriktiv) blockierten die Systemstabilitaet. Gleichzeitig fehlte dem Admin ein Werkzeug zur Korrektur fehlerhafter Fakten in der 58.000-Eintraege-Datenbank.
+- **Burn**: Bot-Abstuerze beim Start, unbrauchbare Suchergebnisse, verwaiste Backfill-Jobs. User musste Fehler manuell in der DB korrigieren.
+- **Learn**: Jede Session mit mehreren Fixes MUSS einen konsolidierten RCA-Eintrag erhalten, der exakt die Journal-Ref traegt. Detail-Eintraege (Suffix a/b/c) sind optional. Cross-DB JOINs in SQLite sind bei grossen Tabellen zu vermeiden. SQL-Literale IMMER in einfachen Anfuehrungszeichen. Such-Limits muessen zur Datenbankgroesse skalieren.
+
 ### [Ref: #v24.0a] Semantische Suche - Top-K zu niedrig
 - **Datum**: 27.05.2026
 - **Fire**: Bei 58.000 Fakten in der Vektor-Datenbank lieferte die /search Funktion nur die Top 5 Ergebnisse. Semantisch aehnliche Fakten (gleicher Sprecher, aehnliches Thema) verdraengten den gesuchten Treffer aus den Top 5.
@@ -282,3 +288,15 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Die Anweisung SET status = "failed" in SQLite interpretierte "failed" als SPALTENNAME (doppelte Anfuehrungszeichen = Identifier in SQL), nicht als String-Literal. Ergebnis: no such column: failed.
 - **Burn**: Backfill-Jobs konnten nicht als fehlgeschlagen markiert werden, was zu Endlos-Retries mit CHANNEL_INVALID fuehrte.
 - **Learn**: In SQLite (und SQL allgemein) IMMER einfache Anfuehrungszeichen fuer String-Literale verwenden. Doppelte Anfuehrungszeichen sind fuer Spalten-/Tabellennamen reserviert. TypeScript Template-Literals (Backticks) erleichtern die korrekte Verschachtelung.
+
+### [Ref: #v25.0] Supervision-Luecke: Wer ueberwacht den Watchdog?
+- **Datum**: 07.06.2026
+- **Fire**: Der Migration-Watchdog (migration_watchdog.ts) starb am 27.05.2026 und wurde 10 Tage lang nicht neu gestartet. In dieser Zeit wurden NULL neue Fakten aus den vier Telegram-Gruppen extrahiert. Der Guardian (guardian.ps1 V24.0) ueberwachte ausschliesslich den Bot-Prozess und kannte den Watchdog nicht. Gleichzeitig startete der Guardian den Bot mit `node dist/index.js`, wobei dist/ seit dem 27.05. nicht mehr gebaut worden war — was eine Heartbeat-Freeze-Endlosschleife ausloeste (Bot startet, friert nach 178s ein, wird gekillt, startet erneut).
+- **Burn**: 10 Tage Migrationsstillstand bei allen 4 Kanaelen. Bot in permanenter Restart-Schleife (alle 3 Minuten). Kein Newsletter, keine Fakten-Extraktion. Der Agent (Anti) hatte die Ueberwachungsarchitektur selbst entworfen und dabei Abschnitt 11 der eigenen Standing Orders verletzt: Die Crash-Frage ("Was passiert wenn dieser Prozess stirbt?") wurde fuer den Watchdog nie gestellt.
+- **Learn**: **REGEL-DOKUMENTE SIND KEINE ENFORCEMENT-MECHANISMEN.** Markdown-Regeln, die auf freiwillige Einhaltung setzen, werden irgendwann gebrochen. Nur Code erzwingt Verhalten zuverlaessig. **LOESUNG:** (1) Deklaratives Supervision-Manifest (`save/supervision_manifest.json`) definiert alle kritischen Prozesse. (2) Guardian V25.0 iteriert ueber das Manifest statt hardcodiert nur den Bot zu kennen. (3) `supervision_audit.cjs` validiert die Ueberwachungskette maschinell. (4) Neue Prozesse erfordern einen Manifest-Eintrag, keinen Code-Umbau. (5) Bot-Restart auf `npx tsx src/index.ts` umgestellt, um veraltete dist/-Builds zu vermeiden. Diese Architektur macht die Luecke strukturell unmoeglich.
+
+### [Ref: #v26.0] Validierungs-Symmetrie & Consumer-Check Falle
+- **Datum**: 07.06.2026
+- **Fire**: Das System-Audit schlug bei der Überprüfung der Historienintegrität (RCA-Check) für #v24.0 fehl, weil in der Datei lessons_learned.md drei Teil-Lektionen (#v24.0a, #v24.0b, #v24.0c) anstatt eines Haupteintrags angelegt wurden.
+- **Burn**: Der Agent hängte bei der Fehlersuche im Audit in einer Endlosschleife fest. Zeitverlust bei der täglichen Session-Initialisierung. Das Problem war, dass die Konvention für Suffix-Einträge zwar in den Lektionen eingeführt, der zugehörige Validator `validate_rca.cjs` aber nicht aktualisiert wurde (Produzent geändert, Konsument nicht).
+- **Learn**: Jede Änderung eines Datenformats, einer Konvention (Ref-Suffixe) oder einer Struktur erfordert zwingend eine vorherige Anpassung aller betroffenen Konsumenten (Validatoren, Parser). **VALIDIERUNGS-SYMMETRIE**: Ein Validator muss immer *vor* dem Produzieren neuer Formate angepasst werden. Dies wurde als Abschnitt 13 in den AGENT_STANDING_ORDERS festgeschrieben. Zudem wurde das Start-Prompt um eine `self-heal` Logik und Retry-Limits (max. 2 Versuche) ergänzt.
