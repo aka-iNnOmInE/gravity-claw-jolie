@@ -320,8 +320,8 @@ export async function startClient(auditResult: { success: boolean, results: stri
     ConsistencyChecker.getInstance().performAudit();
 
     // 🛠️ Schedule: Maintenance Cycle (Hourly - Turbo v12.3)
-    // Runs at the start of every hour.
-    cron.schedule('0 * * * *', async () => {
+    // Runs at the 5th minute of every hour to avoid collision with 15-min interval tasks.
+    cron.schedule('5 * * * *', async () => {
         console.log(`\n[${new Date().toISOString()}] 🕒 Scheduled Maintenance Cycle Starting...`);
         
         // 🔄 Step 1: Gap Recovery (Forward)
@@ -340,6 +340,11 @@ export async function startClient(auditResult: { success: boolean, results: stri
             for (let batch = 0; batch < 10; batch++) {
                 const migrationResult = await (await import("./migration_service.js")).MigrationService.getInstance().runBatch(id);
                 totalExtracted += migrationResult.added;
+                
+                // 🛡️ [V18.1] Event-Loop Yielding
+                // Breathe for 5 seconds to let Node.js process the bot.lock heartbeat and incoming websocket messages
+                await new Promise(r => setTimeout(r, 5000));
+                
                 if (migrationResult.messagesProcessed === 0) break; // No more messages to process
             }
             if (totalExtracted > 0) {

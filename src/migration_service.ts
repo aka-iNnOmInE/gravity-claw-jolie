@@ -273,7 +273,7 @@ export class MigrationService {
                                 } else if (fact.category === "poi") {
                                     subject = "Orte_und_POIs";
                                 }
-                                wikiService.appendFact(subject, fact.person, fact.text, fact.category);
+                                await wikiService.appendFact(subject, fact.person, fact.text, fact.category);
                             }
 
                             totalAdded++;

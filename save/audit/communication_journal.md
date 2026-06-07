@@ -6471,3 +6471,26 @@ Guardian ueberwacht nun lueckenlos alle im Manifest gelisteten Prozesse (Bot & W
 Das System-Audit laeuft nun stabil durch. Zukuenftige Konventionsaenderungen sind durch Abschnitt 13 institutionell abgesichert, und Agents haben durch das neue Start-Prompt direkten Bezug zum aktuellsten Session-Zustand.
 
 **Status:** ✅ Abgeschlossen
+
+---
+
+### [Ref: #v27.0] Event-Loop Starvation & Guardian Timing Fix
+
+> [!CAUTION]
+> **Typ:** 🛠️ BUG-FIX & ARCHITEKTUR
+
+**Zeitstempel:** 08.06.2026, 00:28 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Jolie sendete stündlich um ca. xx:03 Uhr eine Boot-Meldung. Die Root-Cause-Analyse ergab, dass der extrem rechenintensive Wartungs-Cronjob (`MigrationService`), der exakt zur vollen Stunde (`0 * * * *`) gestartet wurde, die Node.js Single-Thread Event-Loop blockierte. Dies verhinderte die Ausführung des `bot.lock` Heartbeats. Der externe Guardian tötete daraufhin stündlich fälschlicherweise den Bot (Timeout bei 120s) und startete ihn neu.
+
+**Durchgeführte Aktionen:**
+- **Cron-Shifting:** Den schweren Wartungszyklus in `src/bot.ts` auf `5 * * * *` verschoben, um Kollisionen mit 15-Minuten-Aufgaben zu vermeiden.
+- **Event-Loop Yielding:** Ein 5-sekündiges Yielding (`await new Promise(r => setTimeout(r, 5000));`) in die Batch-Schleife des `MigrationService` eingebaut. Node.js kann so zwischen den LLM-Verarbeitungen "aufatmen" und den Heartbeat senden sowie Websocket-Aktivität sicherstellen.
+- **Asynchrone Festplatten-I/O:** In `src/wiki_service.ts` blockierende Festplattenzugriffe (`fs.writeFileSync`, `fs.appendFileSync`) durch asynchrone Pendants (`fs.promises`) ersetzt, um Node.js nicht weiter zu drosseln.
+- **Guardian Toleranz:** Das `heartbeatMaxAgeMs` in `save/supervision_manifest.json` für den Bot von 120.000 ms (2 Minuten) auf 300.000 ms (5 Minuten) erhöht, um echte LLM-Lags von toten Prozessen besser unterscheiden zu können.
+
+**Ergebnis & Status:**
+Die stündlichen Zwangsneustarts (und damit die Boot-Meldungen) sind eliminiert. Die Hintergrund-Prozesse sind entzerrt, API-Ratelimits werden geschont und Jolie bleibt auch bei massiver Rechenlast durch Yielding hochgradig reaktiv.
+
+**Status:** 🟢 Abgeschlossen

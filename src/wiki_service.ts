@@ -29,7 +29,7 @@ export class WikiService {
      * Updates/Appends a fact to a specific Wiki file.
      * Emits a Dashboard update and periodically rebuilds the index.
      */
-    public appendFact(subject: string, userName: string, factText: string, category: string) {
+    public async appendFact(subject: string, userName: string, factText: string, category: string) {
         const fileName = this.sanitizeFileName(subject) + ".md";
         const filePath = path.join(this.wikiDir, fileName);
 
@@ -37,12 +37,12 @@ export class WikiService {
         const entry = `- **${timestamp}** *(Quelle: ${userName})*: ${factText}\n`;
 
         try {
-            const isNew = !fs.existsSync(filePath);
+            const isNew = !fs.existsSync(filePath); // Exists check can stay synchronous for simplicity, it's very fast. Or we can use try catch stat.
             if (isNew) {
                 const header = `# Wissensdatenbank: ${subject.replace(/_/g, " ")}\n\nKategorie: \`${category}\`\n\n---\n\n`;
-                fs.writeFileSync(filePath, header + entry);
+                await fs.promises.writeFile(filePath, header + entry);
             } else {
-                fs.appendFileSync(filePath, entry);
+                await fs.promises.appendFile(filePath, entry);
             }
 
             this.writeCount++;
