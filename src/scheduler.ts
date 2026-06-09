@@ -228,8 +228,7 @@ export function startScheduler(client?: any) {
 
     console.log(`  ✅ Loaded ${loaded} active scheduled tasks.`);
 
-    // 🗞️ [V6.0] Periodic Newsletter Fragment Generation REMOVED (Legacy Echo)
-    // We now generate facts fresh for the newsletter to avoid stale data.
+
     
     // 🕵️ Nightly Model Scouting (Every day at 03:00 AM)
     // This ensures Jolie always has fresh scoring data to pick the BEST/CHEAPEST models.
@@ -257,6 +256,22 @@ export function startScheduler(client?: any) {
             console.error("❌ [SCHEDULER] Nightly scouting failed:", err.message);
         }
     }, null, true, Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+    // 📰 Daily Digest (Every day at 04:00 AM)
+    if (client) {
+        new CronJob("0 4 * * *", async () => {
+            console.log("📰 [SCHEDULER] Starting automated Daily Digest Waterfall (04:00 AM)...");
+            try {
+                const { DailyDigest } = await import("./daily_digest.js");
+                const now = Date.now();
+                // Report for the last 24 hours
+                const startTime = now - 24 * 60 * 60 * 1000;
+                await DailyDigest.dispatch(client, startTime, now);
+            } catch (err: any) {
+                console.error("❌ [SCHEDULER] Daily Digest failed:", err.message);
+            }
+        }, null, true, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    }
 
     // 📜 Periodic Historical Backfill (Every 60 minutes)
     if (client) {

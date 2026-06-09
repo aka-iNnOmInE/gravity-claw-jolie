@@ -190,7 +190,7 @@ export class IntelligenceManager {
             "identity": ["identität", "persona", "profil"],
             "security": ["sicherheit", "schutz", "safe"],
             "permissions": ["berechtigungen", "zugriff", "rechte"],
-            "newsletter": ["nachrichten", "zusammenfassung", "bericht"]
+
         };
 
         // If any of the keys match our metadata, add all its translations

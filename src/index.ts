@@ -208,9 +208,6 @@ async function boot() {
                 };
             });
 
-            const whitelist = JSON.parse(
-                fs.readFileSync(path.join(process.cwd(), "save", "newsletter_whitelist.json"), "utf-8")
-            );
 
             const standingOrders = fs.existsSync(path.join(process.cwd(), "AGENT_STANDING_ORDERS.md"))
                 ? "✅ AGENT_STANDING_ORDERS.md vorhanden – MUSS gelesen werden."
@@ -224,13 +221,7 @@ async function boot() {
             md += `## Governance\n`;
             md += `${standingOrders}\n\n`;
             md += `---\n\n`;
-            md += `## Newsletter Whitelist (Wer bekommt den Newsletter?)\n`;
-            md += `| ID | Name | Hinzugefügt |\n|---|---|---|\n`;
-            for (const r of whitelist.recipients) {
-                md += `| ${r.id} | ${r.name} | ${r.addedAt} |\n`;
-            }
-            md += `\n> ⚠️ NUR diese IDs dürfen den Newsletter erhalten. KEINE anderen.`;
-            md += `\n\n---\n\n`;
+
             md += `## Migrations-Status (Alle 4 Kanäle)\n`;
             md += `| Kanal | Chat-ID | Letzte Aktivität | Letzter Lernschritt | Fakten | Status |\n`;
             md += `|---|---|---|---|---|---|\n`;

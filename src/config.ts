@@ -52,8 +52,6 @@ export const config = {
     /** NEW: Groups to monitor for reading only (No unsolicited posting) */
     monitoredGroupIds: parseIds(process.env.MONITORED_GROUP_IDS),
 
-    /** NEW: Authorized newsletter recipients */
-    newsletterRecipientIds: parseIds(process.env.NEWSLETTER_RECIPIENT_IDS),
 
     /** Max iterations the agent loop can run before force-stopping */
     maxAgentIterations: Number(process.env.MAX_AGENT_ITERATIONS) || 15,

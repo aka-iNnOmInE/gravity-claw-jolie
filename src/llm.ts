@@ -555,7 +555,7 @@ export async function transcribeAudio(
         "Der Name der Assistentin ist Jolie.",
         "EUC-Hersteller & Modelle: EUC, PEV, Inmotion S22 F18 F22, KingSong S18 S22 X18, Begode Falcon Blitz Race, Leaperkim Lynx Sherman, Gotway, Veteran Sherman.",
         "Reifen-Marken: Shinko, Heidenau, IRC, CST, Metzeler, Pirelli, Bridgestone, Dunlop, Michelin, Kenda, Continental.",
-        "Technische Begriffe: BMS, PSI, Wattstunden, Amperestunden, Firmware, Mainboard, Watchdog, Guardian, Dorfzeitung, Newsletter, Pedal, Pads, Rim, Felge.",
+        "Technische Begriffe: BMS, PSI, Wattstunden, Amperestunden, Firmware, Mainboard, Watchdog, Guardian, Dorfzeitung, Pedal, Pads, Rim, Felge.",
         "Chat-Slang: lol, omg, thx, gg, btw, GOAT, afk, wtf, xd, nice, cringe, based.",
         "IT-Begriffe: fallback, token, status, tool, bot, server, API, debug, dashboard, sync, deployment, cron, backup."
     ].join(" "));
@@ -761,7 +761,6 @@ function normalizeTextForSpeech(text: string, voice?: string): string {
         .replace(/\bSidecar\b/gi, 'Saidkar')
         .replace(/\bGroq\b/gi, 'Grok')
         .replace(/\bWhisper\b/gi, 'Wisper')
-        .replace(/\bNewsletter\b/gi, 'Njusletter')
         .replace(/\bCredits\b/gi, 'Kreddits')
         .replace(/\bTask\b/gi, 'Tassk')
         .replace(/\bTasks\b/gi, 'Tassks')

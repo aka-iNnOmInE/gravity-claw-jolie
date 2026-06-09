@@ -23,7 +23,7 @@ export interface DashUpdateData {
     dbStatus?: string;
     guardianStatus?: string;
     loopLag?: number;
-    newsletterSafety?: string;
+
     consistencyCheck?: string;
     systemMessage?: string;
     systemStatus?: string;

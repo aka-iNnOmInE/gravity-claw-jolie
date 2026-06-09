@@ -5,7 +5,6 @@ import { NewMessage, NewMessageEvent } from "telegram/events/index.js";
 import { config } from "./config.js";
 import { transcribeAudio, generateAudio } from "./llm.js";
 import { getTaskById, type ScheduledTask } from "./scheduler.js";
-import { NewsletterStager } from "./newsletter_stager.js";
 import { runAgent, type AgentResponse, type ImageInfo } from "./agent.js";
 import { logInteraction } from "./logger.js";
 import { diagnostics } from "./diagnostics.js";
@@ -27,9 +26,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import cron from "node-cron";
-import { NEWSLETTER_GOVERNANCE, getSovereignTitle as governanceResolve } from "./newsletter_governance.js";
 import { verifyGoogleToken, getGoogleAuthUrl, finishGoogleAuth } from "./google-auth.js";
-import { NewsletterService } from "./newsletter_service.js";
 
 // ─── Client Session ──────────────────────────────────────────────────────────
 
@@ -94,10 +91,6 @@ function debugLog(context: string, message: string) {
 const titleCache = new Map<string, string>();
 
 export function getResolvedTitle(chatId: string): string {
-    // 🛡️ [V6.1.3] Priority 1: Sovereign Governance (The Law)
-    const sovereign = governanceResolve(chatId);
-    if (sovereign) return sovereign;
-    
     // Priority 2: Title Cache (Telegram's dynamic reality)
     return titleCache.get(chatId) || "Unbekannte Gruppe";
 }
@@ -137,11 +130,10 @@ export async function startClient(auditResult: { success: boolean, results: stri
     // 2. Connection & Interactive Login
     try {
         isLoggingEnabled = false; // Ensure silent mode
-        // 🗞️ [V6.1] Resolve titles for all MONITORED groups (Sovereign Governance First)
+        // 🗞️ [V6.1] Resolve titles for all MONITORED groups
         console.log("  🗞️ Resolving titles for monitored groups...");
         for (const gid of config.monitoredGroupIds) {
             try {
-                // Pre-warm with Governance
                 const sovereign = getResolvedTitle(gid.toString());
                 titleCache.set(gid.toString(), sovereign);
                 console.log(`    - Wrapped: ${gid} -> ${sovereign}`);
@@ -284,22 +276,7 @@ export async function startClient(auditResult: { success: boolean, results: stri
         HeartbeatEngine.getInstance().start(client, primaryUserHB);
     }
 
-    // 🗞️ Reliability V21: Flag-Trigger Watchdog (Singular Truth)
-    setInterval(async () => {
-        const flagPath = "save/trigger_newsletter.flag";
-        if (fs.existsSync(flagPath)) {
-            if (isWatchdogRestarting) return; // Guard against parallels
-            isWatchdogRestarting = true;
-            console.log("🍼 [WATCHDOG] Trigger detected. Starting v6.1 Singular Truth Pipeline...");
-            try {
-                fs.unlinkSync(flagPath); // Consume immediately
-                await executeScheduledTask("Vorbereitung (Newsletter)", "Vorbereitung (Newsletter)");
-                await executeScheduledTask("Newsletter", "Newsletter");
-            } catch (e: any) { console.error("❌ [WATCHDOG] Failed:", e.message); } finally {
-                isWatchdogRestarting = false;
-            }
-        }
-    }, 5000);
+    // Heartbeat Guardian is running.
 
     // 🛡️ Phase 10: Autonomous Gap Detection (Auto-CatchUp)
     // Run in background to not block bot availability
@@ -373,39 +350,8 @@ export async function startClient(auditResult: { success: boolean, results: stri
         }
     });
 
-    // 🗞️ Schedule: Newsletter Pipeline (Daily)
-    // Phase 1: Preparation (Staging) - 06:00 AM
-    cron.schedule('0 6 * * *', async () => {
-        console.log(`\n[${new Date().toISOString()}] 🗞️ Newsletter Pipeline: Stage 1 (Preparation) starting...`);
-        await executeScheduledTask("Vorbereitung (Newsletter)");
-    });
+    // Periodic tasks (Scheduler)
 
-    // Phase 2: Delivery (Dispatch) - 06:15 AM
-    cron.schedule('15 6 * * *', async () => {
-        console.log(`\n[${new Date().toISOString()}] 🗞️ Newsletter Pipeline: Stage 2 (Delivery) starting...`);
-        await executeScheduledTask("Newsletter");
-    });
-
-    // Phase 3: Missed Task Monitor (Safety Net) - 06:30 AM
-    cron.schedule('30 6 * * *', async () => {
-        console.log(`\n[${new Date().toISOString()}] 🛡️ Newsletter Monitor: Checking for missed delivery...`);
-        try {
-            const logPath = path.join(process.cwd(), "save", "chat.log");
-            if (fs.existsSync(logPath)) {
-                const content = fs.readFileSync(logPath, "utf-8");
-                const lastChunk = content.slice(-10000); // Check last 10KB
-                
-                if (!lastChunk.includes("Dorfzeitung")) {
-                    console.warn("⚠️ [MONITOR] No newsletter detected in recent logs. Attempting emergency dispatch!");
-                    await executeScheduledTask("Newsletter (Emergency Retry)");
-                } else {
-                    console.log("✅ [MONITOR] Newsletter delivery confirmed in logs.");
-                }
-            }
-        } catch (err: any) {
-            console.error("❌ [MONITOR] Safety check failed:", err.message);
-        }
-    });
 
     // 🛡️ [V17.2] Migration Watchdog Auto-Restart (Every 15 minutes)
     // Hauptursache für Wissenslücken war ein toter Watchdog ohne Wächter.
@@ -697,7 +643,7 @@ async function handleNewMessage(event: NewMessageEvent) {
         // 🛡️ [V18.1] Auto-extract code if user pasted the entire localhost URL
         if (code.includes("code=")) {
             try {
-                const urlObj = new URL(code.startsWith("http") ? code : \`http://localhost/?\${code}\`);
+                const urlObj = new URL(code.startsWith("http") ? code : `http://localhost/?${code}`);
                 code = urlObj.searchParams.get("code") || code;
             } catch (e) {
                 // fallback if URL parsing fails
@@ -907,156 +853,17 @@ export async function executeScheduledTask(prompt: string, taskName: string = "G
 
     emitDashUpdate({ task: `${taskName} wird ausgeführt...` });
     
-    const isNewsletter = taskName.includes("Newsletter");
-    const isPrep = taskName.includes("Vorbereitung");
-
-    if (isPrep) {
-        try {
-            console.log("  🛡️ [STAGING] Running 24h Gap Recovery to ensure completeness...");
-            await HistoryService.getInstance().performGapRecovery(client, config.monitoredGroupIds);
-            const staged = await NewsletterStager.getInstance().prepare(client);
-            
-            const heinzId = Array.from(config.allowedUserIds)[0];
-            if (heinzId && staged) {
-                const metrics = (await import("./chat_logger.js")).getGroupMetrics(24, staged.anchorTime);
-                const mandatoryIds = Object.keys(NEWSLETTER_GOVERNANCE.CHANNELS);
-                const filteredMetrics = metrics.filter(m => mandatoryIds.includes(m.chat_id.toString()));
-                
-                let report = `✅ **Vorbereitung (Staging) abgeschlossen**\n\nÜberblick der letzten 24 Stunden:\n`;
-                filteredMetrics.forEach((m, idx) => {
-                    const title = NEWSLETTER_GOVERNANCE.CHANNELS[m.chat_id]?.name || m.chat_title;
-                    const activity = (idx === 0 && m.count > 0) ? " (meiste Aktivität)" : "";
-                    report += `- ${title}: ${m.count} Nachrichten${activity}\n`;
-                });
-
-                if (staged.summaries.length > 0) {
-                    report += `\nHauptthemen:\n`;
-                    staged.summaries.slice(0, 4).forEach(s => {
-                        const firstFact = s.facts.split('\n')[0].replace(/^- /, '').replace(/^[•*]\s*/, '');
-                        report += `- ${firstFact.split(':')[1]?.trim() || firstFact.slice(0, 80)}...\n`;
-                    });
-                }
-
-                report += `\nNächster Schritt: Dispatch um 06:15 Uhr (15 Minuten nach Staging). 🍼✨`;
-                await client.sendMessage(heinzId, { message: report }).catch(() => null);
-            }
-            return;
-        } catch (err: any) {
-            console.error("❌ [BOT] Newsletter Preparation failed:", err.message);
-            return;
-        }
-    }
-
-    const newsletterService = NewsletterService.getInstance();
-    if (isNewsletter && newsletterService.isAlreadySentToday()) {
-        console.log("🔒 [BOT] Newsletter already sent today. Skipping (Sent-Lock active).");
-        return;
-    }
-
-    let targets = isNewsletter 
-        ? newsletterService.getWhitelist().map(r => r.id)
-        : [primaryUserId]; // 🛡️ [V17.2] Fix: Scheduled tasks (Staging, Status) nur an Primary User (Heinz), NICHT an alle allowedUserIds
-
-    if (targets.length === 0) return;
+    let targets = [primaryUserId];
     
-    let finalPrompt = prompt;
-
-    // 🗞️ [V15.0] Newsletter Sovereign Dispatch Pipeline
-    if (isNewsletter) {
-        try {
-            let factualSummaries: any[] = [];
-            const staged = NewsletterStager.getInstance().getStagedData();
-            if (staged) {
-                console.log("📍 [BOT] Using staged facts.");
-                factualSummaries = staged.summaries;
-            } else {
-                const { SummaryService } = await import("./summary_service.js");
-                factualSummaries = await SummaryService.getInstance().generateFactualSummaries(24, undefined, true);
-            }
-            
-            if (factualSummaries.length > 0) {
-                const groupedByChat = new Map<string, any[]>();
-                let totalFactsCount = 0;
-                for (const s of factualSummaries) {
-                    if (!groupedByChat.has(s.chatId)) groupedByChat.set(s.chatId, []);
-                    groupedByChat.get(s.chatId)!.push(s);
-                    totalFactsCount += s.factCount;
-                }
-
-                let finalNewsletterText = "";
-                const totalCharBudget = 3500;
-                const sortedChatIds = Array.from(groupedByChat.keys()).sort((a, b) => {
-                    const order = NEWSLETTER_GOVERNANCE.CHANNEL_ORDER;
-                    const idxA = order.indexOf(a);
-                    const idxB = order.indexOf(b);
-                    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-                    if (idxA !== -1) return -1;
-                    if (idxB !== -1) return 1;
-                    return 0;
-                });
-
-                for (const chatId of sortedChatIds) {
-                    const channelSummaries = groupedByChat.get(chatId)!;
-                    const channelConfig = NEWSLETTER_GOVERNANCE.CHANNELS[chatId];
-                    if (!channelConfig) continue;
-
-                    const channelFactCount = channelSummaries.reduce((sum, s) => sum + s.factCount, 0);
-                    const channelFacts = channelSummaries.map(s => s.facts).join("\n\n");
-                    const charQuota = Math.max(500, Math.floor(totalCharBudget * (channelFactCount / totalFactsCount)));
-                    
-                    const sectionalPrompt = `${NEWSLETTER_GOVERNANCE.STYLIST_PROMPT.replace(/\[KANAL_NAME\]/g, channelConfig.name)}\nPROFIL: ${channelConfig.profile}\nZIEL-LÄNGE: ca. ${charQuota} Zeichen.\nFAKTEN:\n${channelFacts}`;
-
-                    const sectionalResponse = await runAgent(targets[0], sectionalPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, isNewsletter);
-                    let sectionalText = sectionalResponse.text.trim();
-                    sectionalText += `\n\n👉 *Interesse an Details? Schau im Kanal vorbei:* [${channelConfig.name}](${channelConfig.link})`;
-                    finalNewsletterText += (finalNewsletterText ? "\n\n---\n" : "") + sectionalText;
-                }
-
-                
-                // 📏 [V15.1] The Iron Limit (4096 chars)
-                let newsletterToSend = finalNewsletterText;
-                if (newsletterToSend.length > 3800) {
-                    console.log(`✂️ [SMART-TRIM] Newsletter zu lang (${newsletterToSend.length} Zeichen). Komprimiere...`);
-                    const trimPrompt = `${NEWSLETTER_GOVERNANCE.GOVERNANCE.SMART_TRIM_PROMPT}\n\nAktuelle Länge: ${newsletterToSend.length}\n\nInhalt:\n${newsletterToSend}`;
-                    
-                    const trimResponse = await runAgent(targets[0], trimPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, true);
-                    newsletterToSend = trimResponse.text.trim();
-                }
-
-                // Add Dorfblatt Footer
-                const footerTemplate = `\n\nJolie v6.0 | Zeichen: XXXX / 4096`;
-                const finalLength = newsletterToSend.length + footerTemplate.length;
-                newsletterToSend += `\n\nJolie v6.0 | Zeichen: ${finalLength} / 4096`;
-
-                await client.sendMessage(targets[0], { message: newsletterToSend, parseMode: "markdown" });
-
-                newsletterService.markAsSent();
-                emitDashUpdate({ newsletterSafety: "Bestätigt" });
-                return;
-            } else {
-                finalPrompt = "Puh, heute war es total ruhig in den Kanälen! 😴";
-            }
-        } catch (err: any) {
-            console.warn("  ⚠️ [BOT] Sovereign Pipeline failed:", err.message);
-            emitDashUpdate({ newsletterSafety: "Fehlgeschlagen" });
-        }
-    }
-
     try {
-        const response = await runAgent(targets[0], finalPrompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, isNewsletter);
+        const response = await runAgent(targets[0], prompt, undefined, primaryUserId, "Jolie-System", "summarization", undefined, client, false);
         response.speech = undefined; 
         
         for (const target of targets) {
             if (config.monitoredGroupIds.has(target)) continue;
             await sendResponse(target, response, primaryUserId);
         }
-        
-        if (isNewsletter) {
-            newsletterService.markAsSent();
-        }
-        emitDashUpdate({ newsletterSafety: "Bestätigt" });
     } catch (err) { 
-        emitDashUpdate({ newsletterSafety: "Fehlgeschlagen" });
         console.error("❌ Scheduled task failed:", err); 
     }
 }

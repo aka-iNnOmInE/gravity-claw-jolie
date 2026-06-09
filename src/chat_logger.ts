@@ -66,16 +66,6 @@ export function getChatLoggerDB(): Database.Database {
             );
         `);
 
-        db.exec(`
-            CREATE TABLE IF NOT EXISTS newsletter_fragments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                start_time DATETIME NOT NULL,
-                end_time DATETIME NOT NULL,
-                content TEXT NOT NULL,
-                topics TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            );
-        `);
 
         // 🛡️ [V11.2] Sovereign Migration Control
         db.exec(`
@@ -304,10 +294,11 @@ export function getGroupMessagesForRange(chatId: string | number, startTime: num
     const startIso = new Date(startTime).toISOString();
     const endIso = new Date(endTime).toISOString();
     return database.prepare(`
-        SELECT id, chat_id, chat_title, user_name, text, timestamp, topic_id
-        FROM group_logs
-        WHERE chat_id = ? AND timestamp >= ? AND timestamp <= ?
-        ORDER BY timestamp ASC
+        SELECT l.id, l.chat_id, l.chat_title, l.user_name, l.text, l.timestamp, l.topic_id, t.topic_title
+        FROM group_logs l
+        LEFT JOIN topic_names t ON l.chat_id = t.chat_id AND l.topic_id = t.topic_id
+        WHERE l.chat_id = ? AND l.timestamp >= ? AND l.timestamp <= ?
+        ORDER BY l.timestamp ASC
     `).all(chatId.toString(), startIso, endIso) as GroupMessage[];
 }
 
@@ -398,26 +389,3 @@ export function isMessageLogged(chatId: string | number, msgId: string | number)
     return !!row;
 }
 
-/**
- * Save a newsletter fragment.
- */
-export function saveNewsletterFragment(startTime: string, endTime: string, content: string, topics: string[]): void {
-    const database = getChatLoggerDB();
-    database.prepare(`
-        INSERT INTO newsletter_fragments (start_time, end_time, content, topics)
-        VALUES (?, ?, ?, ?)
-    `).run(startTime, endTime, content, JSON.stringify(topics));
-}
-
-/**
- * Get newsletter fragments for a specific time range.
- */
-export function getNewsletterFragments(since: string): { start_time: string, end_time: string, content: string, topics: string }[] {
-    const database = getChatLoggerDB();
-    return database.prepare(`
-        SELECT start_time, end_time, content, topics
-        FROM newsletter_fragments
-        WHERE start_time >= ?
-        ORDER BY start_time ASC
-    `).all(since) as any[];
-}

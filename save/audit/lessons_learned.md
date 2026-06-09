@@ -332,3 +332,16 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 1. **Human-in-the-Loop Fix:** GCP Apps for personal tools MUST be published ("In production") to prevent the 7-day token expiration curse. This cannot be solved via code.
 2. **Spam Protection:** Automated health checks that alert users MUST implement a rate limit (e.g. 24h cooldown via `global.lastAuthAlarmTime`) to prevent notification fatigue.
 3. **Loop-Breakers:** When building tools for LLM agents, unrecoverable authentication errors (like `invalid_grant`) MUST explicitly instruct the LLM to halt execution (e.g. `[FATAL ERROR] DO NOT RETRY!`) rather than returning a generic error trace.
+
+
+## [10.06.2026] Das LLM-Angst-Paradoxon (Übereifer & Überspringen)
+
+- **Fire:** Im Daily Digest wurden echte englische Channel-Topics plötzlich ins Deutsche übersetzt ("General" -> "Allgemein"). Nachdem die KI angewiesen wurde, "unter keinen Umständen zu übersetzen, sondern exakt den originalen Text zu nutzen", begann die KI bei nackten Topic-Nummern plötzlich, diese nicht mehr wie geplant umzubenennen, sondern stur "Topic 141027" in den Newsletter zu schreiben.
+- **Burn:** Das LLM hatte durch den drohenden Straf-Prompt ("NIEMALS übersetzen!") so große Angst bekommen, Fehler zu machen, dass es eine andere, ihm eigentlich gut bekannte Regel ("Wenn es nur eine Nummer ist, erfinde eine gute Überschrift") komplett ignorierte.
+- **Learn:** Wenn eine KI zwei widersprüchliche Befehle im selben Prompt erhält (z.B. "Erfinde was Neues" vs. "Nutze den Exakten Wortlaut"), friert sie oft im restriktivsten Modus ein. **Lösung:** Eine idiotensichere FALL A (Nummern) und FALL B (Wörter) Verzweigung im Prompt, um die Entscheidungslast von der KI zu nehmen.
+
+## [10.06.2026] Das "Leerer Kanal"-Reihenfolge-Desaster
+- **Fire:** Die vier Newsletter-Kanäle kamen in Telegram plötzlich in zufälliger Reihenfolge an.
+- **Burn:** Ein Entwickler (KI) hatte aus "Effizienz"-Gründen programmiert, dass ein Kanal stillschweigend übersprungen wird, wenn er in den letzten 24h keine Fakten aufwies. Dadurch fehlte "EUC AT", was dazu führte, dass "Local EUC" als erstes ankam und die Waterfall-Pipeline (und den Posteingang des Users) zerschoss. Es verstieß direkt gegen die `AGENT_STANDING_ORDERS` (Punkt: "Kein Kanal darf weggelassen werden").
+- **Learn:** Auch (oder besonders) "Leermeldungen" sind in einem synchronisierten Reporting-System kritisch. Ein Platzhalter ("Keine Aktivität im Kanal") muss immer gesendet werden, um den chronologischen Slot in einem Array-basierten Report zu füllen.
+

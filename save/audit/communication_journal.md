@@ -6518,3 +6518,26 @@ Die stündlichen Zwangsneustarts sind nun *wirklich* und strukturell unmöglich 
  -   * * I s s u e : * *   G o o g l e   O A u t h   r e f r e s h   t o k e n   e x p i r e d   e v e r y   7   d a y s   d u e   t o   G C P   ' T e s t i n g '   m o d e .   T h i s   c a u s e d   h o u r l y   A u t h - A l a r m   s p a m   a n d   a n   8 - s t e p   L L M   t h o u g h t   l o o p   d u r i n g   s c h e d u l e d   t a s k s .  
  -   * * A c t i o n : * *   I n s t r u c t e d   u s e r   t o   p u b l i s h   G C P   a p p   t o   f i x   t o k e n   e x p i r y .   A d d e d   a   2 4 h   c o o l d o w n   t o   t h e   A u t h - A l a r m   i n   \  o t . t s \   t o   p r e v e n t   s p a m .   A d d e d   \ [ F A T A L   E R R O R ]   D O   N O T   R E T R Y \   i n s t r u c t i o n   t o   G o o g l e   t o o l s   t o   p r e v e n t   L L M   t h o u g h t   l o o p s   o n   \ i n v a l i d _ g r a n t \ .  
  
+
+### [Ref: #v28.0] Daily Digest Architecture Rework & Newsletter Stability
+
+> [!WARNING]
+> **Typ:** 🛡️ GOVERNANCE
+
+**Zeitstempel:** 10.06.2026, 00:15 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Der User bemängelte eine schwer wartbare Struktur des Newsletters, da Anpassungen in diversen Dateien verstreut waren und KI-Kollegen beim Fixen häufig Inkonsistenzen einbauten (z.B. falsche Zuweisung von Vornamen, "Ende des Protokolls"-Footer, verlorene PII-Redaktion, falsche Topic-Namen). Ebenso wurde die Wasserfall-Reihenfolge durch das Weglassen "leerer" Kanäle zerschossen.
+
+**Durchgeführte Aktionen:**
+- **Zentralisierung:** Alle LLM-Prompts, Layout-Vorlagen und Fakt-Extraktions-Regeln (z.B. Vornamen-Zwang) wurden strikt aus `SummaryService` gelöst und in den ersten 50 Zeilen der Datei `src/daily_digest.ts` als Konstanten gebündelt.
+- **Agent Standing Orders Update:** Abschnitt 5 um Regel 6 erweitert: ARCHITEKTUR-GEBOT. Die Zentralisierung der Newsletter-Regeln ist ab sofort für alle zukünftigen KIs bindend.
+- **Waterfall-Reparatur:** Das Überspringen von leeren Kanälen ("Skipping") wurde entfernt, um die Standing Orders (Abschnitt 5, Punkt 3) einzuhalten. Null-Aktivität-Kanäle generieren nun korrekte Platzhalter, wodurch die 1-2-3-4 Chronologie gewahrt bleibt.
+- **Topic-Name-Paradoxon gelöst:** Das LLM wurde gezwungen, nackte Nummern (z.B. "141027") in englische Topic-Überschriften umzuwandeln (Fall A), existierende englische Topic-Namen aber rigoros im Originalwortlaut zu belassen und nicht einzudeutschen (Fall B).
+- **Cronjob Aktivierung:** Der `scheduler.ts` wurde so konfiguriert, dass `DailyDigest.dispatch` nun jeden Tag unbeaufsichtigt um 04:00 Uhr triggert.
+
+**Ergebnis & Status:**
+Das System ist in Testlauf 13 sauber, vollständig chronologisch sortiert und mit makelloser Vornamen-Syntax durchgelaufen. Die Architektur ist für zukünftige Eingriffe gesichert.
+
+**Status:** ✅ Abgeschlossen
+

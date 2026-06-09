@@ -85,7 +85,7 @@ export async function runAgent(
             memoryInjection += `\n### USER PROFILE (Heinz):\n${fs.readFileSync(userMdPath, "utf-8")}\n`;
         }
         if (fs.existsSync(memoryMdPath)) {
-            memoryInjection += `\n### PROJECT MEMORY & NEWSLETTER RULES:\n${fs.readFileSync(memoryMdPath, "utf-8")}\n`;
+            memoryInjection += `\n### PROJECT MEMORY:\n${fs.readFileSync(memoryMdPath, "utf-8")}\n`;
         }
 
         // 🧠 [V11.0] Atomic Fact Store Injection (The "Logical Truth")

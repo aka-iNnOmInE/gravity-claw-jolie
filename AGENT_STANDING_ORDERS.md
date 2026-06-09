@@ -62,6 +62,7 @@ Abschluss-Checkliste:
 3. Kein Kanal darf weggelassen werden (auch bei 0 Fakten: Status-Vermerk ist Pflicht).
 4. Zeichen-Budget: Max. 750 Zeichen pro Kanal-Sektion.
 5. Emojis sind Steuerungs-Werkzeug, kein Dekorationsmittel.
+6. ARCHITEKTUR-GEBOT: Alle Prompts, Layout-Regeln und Extraktions-Vorgaben (z.B. Vornamen-Zwang) für den Newsletter liegen ZWINGEND und ZENTRALISIERT in den ersten 50 Zeilen der Datei src/daily_digest.ts. Der SummaryService darf keine hardcodierten Newsletter-Regeln enthalten!
 
 ---
 

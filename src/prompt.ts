@@ -30,8 +30,7 @@ function loadSkills(context?: string): string {
             "architecture": ["architect_vision"],
             "layer": ["architect_vision"],
             "audit": ["architect_vision"],
-            "newsletter": ["telegram_newsletter"],
-            "dorfzeitung": ["telegram_newsletter"],
+
             "identität": ["identity_and_person_memory"],
             "person": ["identity_and_person_memory"],
             "wer ist": ["identity_and_person_memory"],
