@@ -360,8 +360,15 @@ export async function startClient(auditResult: { success: boolean, results: stri
         if (primaryUser) {
             const mainStatus = await verifyGoogleToken("main");
             if (!mainStatus.success) {
-                const alertMsg = `🔐 **[SYSTEM] Auth-Alarm**\nMein Zugriff auf dein Google-Hauptkonto ist abgelaufen.\n\n**Grund:** ${mainStatus.error}\n\nBitte sende mir **/login**, um die Verbindung wiederherzustellen. ✨`;
-                await client.sendMessage(primaryUser, { message: alertMsg }).catch(() => null);
+                const now = Date.now();
+                // [V18.1] 24h Cooldown to prevent hourly spam on expired Google tokens
+                if (!global.lastAuthAlarmTime || now - global.lastAuthAlarmTime > 24 * 60 * 60 * 1000) {
+                    global.lastAuthAlarmTime = now;
+                    const alertMsg = `🔐 **[SYSTEM] Auth-Alarm**\nMein Zugriff auf dein Google-Hauptkonto ist abgelaufen.\n\n**Grund:** ${mainStatus.error}\n\nBitte sende mir **/login**, um die Verbindung wiederherzustellen. ✨\n\n*(Hinweis: Dieser Alarm wird zum Spamschutz maximal 1x pro Tag gesendet)*`;
+                    await client.sendMessage(primaryUser, { message: alertMsg }).catch(() => null);
+                }
+            } else {
+                global.lastAuthAlarmTime = 0;
             }
         }
     });
@@ -685,7 +692,20 @@ async function handleNewMessage(event: NewMessageEvent) {
     // Capture Auth Code
     if (pendingAuths.has(userId) && message.text && !message.text.startsWith("/")) {
         const type = pendingAuths.get(userId)!;
-        const code = message.text.trim();
+        let code = message.text.trim();
+        
+        // 🛡️ [V18.1] Auto-extract code if user pasted the entire localhost URL
+        if (code.includes("code=")) {
+            try {
+                const urlObj = new URL(code.startsWith("http") ? code : \`http://localhost/?\${code}\`);
+                code = urlObj.searchParams.get("code") || code;
+            } catch (e) {
+                // fallback if URL parsing fails
+                const match = code.match(/code=([^&]+)/);
+                if (match) code = decodeURIComponent(match[1]);
+            }
+        }
+        
         const feedback = await client.sendMessage(chatId, { message: "⏳ **Code wird verifiziert...**", replyTo: message.id });
         try {
             await finishGoogleAuth(type, code);

@@ -45,6 +45,12 @@ export async function executeGoogleGmailList(input: Record<string, unknown>): Pr
         return `Recent emails for ${account} account:\n\n${results.join("\n\n")}`;
     } catch (error: any) {
         console.error("❌ Google Gmail List Error:", error);
+        
+        // 🛡️ [V18.1] User-friendly error for revoked tokens (Prevent Thought Loop)
+        if (error.message?.includes("invalid_grant")) {
+            return `[FATAL ERROR] DO NOT RETRY! Auth expired. Tell the user exactly this: Mein Zugriff auf das Google-Konto (${account}) ist abgelaufen. Bitte erneuere die Anmeldung über /login.`;
+        }
+        
         return `Error fetching Gmail for ${account}: ${error.message}`;
     }
 }
@@ -91,6 +97,12 @@ export async function executeGoogleGmailSend(input: Record<string, unknown>): Pr
         return `Email successfully sent to ${to} from assistant account.`;
     } catch (error: any) {
         console.error("❌ Google Gmail Send Error:", error);
+        
+        // 🛡️ [V18.1] User-friendly error for revoked tokens (Prevent Thought Loop)
+        if (error.message?.includes("invalid_grant")) {
+            return `[FATAL ERROR] DO NOT RETRY! Auth expired. Tell the user exactly this: Mein Zugriff auf das Google-Konto (assistant) ist abgelaufen. Bitte erneuere die Anmeldung über /login.`;
+        }
+        
         return `Error sending email: ${error.message}`;
     }
 }

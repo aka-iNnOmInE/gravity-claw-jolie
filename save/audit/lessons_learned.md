@@ -318,3 +318,17 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 1. **Index-Friendly SQL:** `OR`-Klauseln in Kombination mit `IS NULL` verhindern, dass SQLite Composite Indizes effizient nutzt. Solche Abfragen müssen zwingend aufgeteilt werden (`if (isGeneral) { queryA } else { queryB }`).
 2. **Composite Indexing:** Ein passender Index (`chat_id, topic_id, timestamp`) reduziert 12 Minuten Blockade auf **3 Millisekunden**.
 3. **Mandatory Yielding:** Große `for`-Schleifen über tausende Datenbankreihen, selbst wenn sie meist in einem `continue` enden, **MÜSSEN** ein manuelles `yield` (z.B. `await new Promise(setImmediate)`) einbauen, um Node.js "Atemzeit" zu geben. Asynchronität am Rande reicht nicht, wenn die Mitte stur synchron feuert.
+
+---
+
+## [#v18.1] Auth-Alarm Spam & LLM Thought Loop (GCP Token Expiry)
+**Date:** 2026-06-09
+**Fire (Symptom):** User received hourly `[SYSTEM] Auth-Alarm` messages on Telegram and the bot crashed into an 8-step `Gedankenschleife` (Thought Loop) every morning at 06:00 during the newsletter pipeline.
+**Burn (Root Cause):** 
+1. The Google Cloud Platform (GCP) OAuth App was set to "Testing" status, causing Google to unilaterally expire the refresh token every 7 days.
+2. The `5 * * * *` cron job performed a Google token verification check every hour. When the token expired, it triggered the `Auth-Alarm` unconditionally, resulting in hourly spam.
+3. The LLM agent attempted to use Google Tools (Calendar, Gmail) which returned `invalid_grant` errors. Because the error was not marked as fatal, the LLM iteratively tried different approaches until it hit the 8-step safety limit.
+**Learn (Solution):** 
+1. **Human-in-the-Loop Fix:** GCP Apps for personal tools MUST be published ("In production") to prevent the 7-day token expiration curse. This cannot be solved via code.
+2. **Spam Protection:** Automated health checks that alert users MUST implement a rate limit (e.g. 24h cooldown via `global.lastAuthAlarmTime`) to prevent notification fatigue.
+3. **Loop-Breakers:** When building tools for LLM agents, unrecoverable authentication errors (like `invalid_grant`) MUST explicitly instruct the LLM to halt execution (e.g. `[FATAL ERROR] DO NOT RETRY!`) rather than returning a generic error trace.

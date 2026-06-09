@@ -72,7 +72,7 @@ export async function executeGoogleCalendarList(input: Record<string, unknown>):
         
         // 🛡️ [V8.2] User-friendly error for revoked tokens
         if (error.message?.includes("invalid_grant")) {
-            return `🔒 **Sicherheits-Check notwendig:** Mein Zugriff auf das Google-Konto (${account}) ist abgelaufen. Bitte erneuere die Anmeldung einmalig über das Dashboard oder sende /login an Jolie.`;
+            return `[FATAL ERROR] DO NOT RETRY! Auth expired. Tell the user exactly this: Mein Zugriff auf das Google-Konto (${account}) ist abgelaufen. Bitte erneuere die Anmeldung einmalig über das Dashboard oder sende /login an Jolie.`;
         }
         
         return `Fehler beim Abrufen des Kalenders (${account}): ${error.message}`;
