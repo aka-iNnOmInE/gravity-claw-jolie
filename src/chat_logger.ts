@@ -43,6 +43,7 @@ export function getChatLoggerDB(): Database.Database {
             CREATE INDEX IF NOT EXISTS idx_group_logs_timestamp ON group_logs(timestamp);
             CREATE INDEX IF NOT EXISTS idx_group_logs_msg_id ON group_logs(msg_id);
             CREATE INDEX IF NOT EXISTS idx_group_logs_topic_id ON group_logs(topic_id);
+            CREATE INDEX IF NOT EXISTS idx_group_logs_migration ON group_logs(chat_id, topic_id, timestamp);
         `);
 
         db.exec(`

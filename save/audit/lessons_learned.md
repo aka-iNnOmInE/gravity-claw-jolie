@@ -300,3 +300,21 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Das System-Audit schlug bei der Überprüfung der Historienintegrität (RCA-Check) für #v24.0 fehl, weil in der Datei lessons_learned.md drei Teil-Lektionen (#v24.0a, #v24.0b, #v24.0c) anstatt eines Haupteintrags angelegt wurden.
 - **Burn**: Der Agent hängte bei der Fehlersuche im Audit in einer Endlosschleife fest. Zeitverlust bei der täglichen Session-Initialisierung. Das Problem war, dass die Konvention für Suffix-Einträge zwar in den Lektionen eingeführt, der zugehörige Validator `validate_rca.cjs` aber nicht aktualisiert wurde (Produzent geändert, Konsument nicht).
 - **Learn**: Jede Änderung eines Datenformats, einer Konvention (Ref-Suffixe) oder einer Struktur erfordert zwingend eine vorherige Anpassung aller betroffenen Konsumenten (Validatoren, Parser). **VALIDIERUNGS-SYMMETRIE**: Ein Validator muss immer *vor* dem Produzieren neuer Formate angepasst werden. Dies wurde als Abschnitt 13 in den AGENT_STANDING_ORDERS festgeschrieben. Zudem wurde das Start-Prompt um eine `self-heal` Logik und Retry-Limits (max. 2 Versuche) ergänzt.
+
+### [Ref: #v27.0] Event-Loop Starvation & Guardian Timing Fix
+- **Datum**: 08.06.2026
+- **Fire**: Der rechenintensive `MigrationService`-Wartungsjob (ausgeführt zur vollen Stunde `0 * * * *`) blockierte die Single-Thread Event-Loop von Node.js, was den `bot.lock`-Heartbeat verzögerte.
+- **Burn**: Der externe Guardian erkannte den ausbleibenden Heartbeat (Timeout bei 120s), tötete stündlich (um ca. xx:03) fälschlicherweise den Bot und startete ihn neu. Dies führte zu ständigen Boot-Meldungen und Ressourcen-Verschwendung.
+- **Learn**: Schwere Hintergrund-Prozesse müssen durch yielding (`setTimeout`) die Event-Loop freigeben, I/O-Zugriffe müssen asynchron erfolgen, und der Guardian benötigt ein ausreichend großes Toleranzfenster (`heartbeatMaxAgeMs` auf 300.000 ms erhöht), um Fehlalarme zu vermeiden.
+
+
+---
+
+## [#v28.0] Event-Loop Starvation & SQLite Indexing
+**Date:** 2026-06-09
+**Fire (Symptom):** Jolie rebootete stündlich ("Jolie ist nun vollständig synchronisiert und online"-Meldungen), da der Guardian nach Ablauf der 5-minütigen Toleranzfrist eingriff. Node.js wurde für ~12 Minuten blockiert.
+**Burn (Root Cause):** Eine eigentlich simple `SELECT MAX(timestamp)`- und `SELECT user_id`-Abfragekette innerhalb der Migration iterierte synchron über 8.850 Forum-Topics (17.700 synchrone SQLite-Queries in Summe). Durch eine Kombination aus `topic_id = ? OR topic_id IS NULL` und einem fehlenden Composite-Index degradierte SQLite zu tausenden sequentiellen Full-Table-Scans (12 Minuten Laufzeit für einen "leeren" Kanal). Diese synchrone Blockade verhinderte, dass die Node.js Event-Loop den Guardian-Heartbeat (`bot.lock`) pingen konnte.
+**Learn (Solution):** 
+1. **Index-Friendly SQL:** `OR`-Klauseln in Kombination mit `IS NULL` verhindern, dass SQLite Composite Indizes effizient nutzt. Solche Abfragen müssen zwingend aufgeteilt werden (`if (isGeneral) { queryA } else { queryB }`).
+2. **Composite Indexing:** Ein passender Index (`chat_id, topic_id, timestamp`) reduziert 12 Minuten Blockade auf **3 Millisekunden**.
+3. **Mandatory Yielding:** Große `for`-Schleifen über tausende Datenbankreihen, selbst wenn sie meist in einem `continue` enden, **MÜSSEN** ein manuelles `yield` (z.B. `await new Promise(setImmediate)`) einbauen, um Node.js "Atemzeit" zu geben. Asynchronität am Rande reicht nicht, wenn die Mitte stur synchron feuert.

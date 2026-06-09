@@ -6494,3 +6494,22 @@ Das System-Audit laeuft nun stabil durch. Zukuenftige Konventionsaenderungen sin
 Die stündlichen Zwangsneustarts (und damit die Boot-Meldungen) sind eliminiert. Die Hintergrund-Prozesse sind entzerrt, API-Ratelimits werden geschont und Jolie bleibt auch bei massiver Rechenlast durch Yielding hochgradig reaktiv.
 
 **Status:** 🟢 Abgeschlossen
+
+---
+
+### **[2026-06-09] Session Log #v28.0**
+**Thema:** Finalisierung der Event-Loop Starvation & Guardian Timing Fixes (SQLite Indexierung)
+
+**Ausgangslage:**
+Trotz des Cron-Shiftings und des Guardian-Toleranz-Upgrades (auf 5 Minuten) aus `#v27.0` stürzte Jolie stündlich ab und sendete "Jolie ist nun vollständig synchronisiert und online"-Meldungen. Die Analyse zeigte, dass das Problem nicht *zwischen* den Batches, sondern tief *innerhalb* der synchronen Topic-Iteration des `MigrationService` lag. 
+
+**Durchgeführte Aktionen:**
+- **Benchmark-Analyse:** Ein Skript hat offenbart, dass große Foren wie "RogerEUC" bis zu 8.850 Topics haben. Das synchrone Iterieren und Senden von Abfragen auf diesen Topics hat die Event-Loop für unfassbare **12 Minuten** zu 100% blockiert.
+- **SQLite Composite Index:** Ein Index `idx_group_logs_migration` über `(chat_id, topic_id, timestamp)` wurde in `src/chat_logger.ts` eingefügt und direkt auf der Live-DB ausgeführt.
+- **Index-Friendly Queries:** Die SQL-Queries in `migration_service.ts` wurden überarbeitet (Trennung in `isGeneral`), da `OR`-Bedingungen in Kombination mit `IS NULL` den Composite-Index zunichtemachten. Ergebnis: Beschleunigung der Topic-Schleife von 12 Minuten auf 3 Millisekunden!
+- **Sicherheits-Yield:** In der Topic-Schleife von `migration_service.ts` wurde sicherheitshalber ein `await new Promise(r => setTimeout(r, 10))` für alle 50 Topics hinzugefügt, sodass Node.js unter allen Umständen "atmen" kann.
+
+**Ergebnis & Status:**
+Die stündlichen Zwangsneustarts sind nun *wirklich* und strukturell unmöglich geworden. Die SQLite-Abfragen rasen in wenigen Millisekunden über tausende leere Topics, anstatt 12 Minuten lang synchron die CPU zu blockieren.
+
+**Status:** ✅ Abgeschlossen

@@ -132,7 +132,13 @@ export class MigrationService {
 
             const topics = db.prepare(topicQuery).all(...params) as any[];
 
+            let loopCounter = 0;
             for (const topicRow of topics) {
+                loopCounter++;
+                if (loopCounter % 50 === 0) {
+                    await new Promise(r => setTimeout(r, 10)); // Breathe!
+                }
+
                 const topicId = topicRow.topic_id || "general";
                 const topicName = getTopicName(chatId, topicId) || (topicId === "general" ? "General / small talk" : `Thema ${topicId}`);
                 const lastProcessed = getMigrationState(chatId, topicId);
@@ -141,37 +147,36 @@ export class MigrationService {
                 const ANCHOR_DATE = '2024-01-01T00:00:00.000Z';
 
                 // [V15.2] Fetch with user_id for identity continuity
+                // [V18.0] Index-friendly split: Avoid OR conditions to utilize composite index
+                const isGeneral = topicId === "general";
+                
                 const query = lastProcessed
-                    ? `SELECT user_id, user_name, text, timestamp FROM group_logs 
-                       WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general'))
-                       AND text NOT LIKE '[Media/Other]%' AND timestamp > ?
-                       ORDER BY timestamp ASC LIMIT ?`
-                    : `SELECT user_id, user_name, text, timestamp FROM group_logs 
-                       WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general'))
-                       AND text NOT LIKE '[Media/Other]%' AND timestamp >= ?
-                       ORDER BY timestamp ASC LIMIT ?`;
+                    ? (isGeneral 
+                        ? `SELECT user_id, user_name, text, timestamp FROM group_logs WHERE chat_id = ? AND topic_id IS NULL AND text NOT LIKE '[Media/Other]%' AND timestamp > ? ORDER BY timestamp ASC LIMIT ?`
+                        : `SELECT user_id, user_name, text, timestamp FROM group_logs WHERE chat_id = ? AND topic_id = ? AND text NOT LIKE '[Media/Other]%' AND timestamp > ? ORDER BY timestamp ASC LIMIT ?`)
+                    : (isGeneral
+                        ? `SELECT user_id, user_name, text, timestamp FROM group_logs WHERE chat_id = ? AND topic_id IS NULL AND text NOT LIKE '[Media/Other]%' AND timestamp >= ? ORDER BY timestamp ASC LIMIT ?`
+                        : `SELECT user_id, user_name, text, timestamp FROM group_logs WHERE chat_id = ? AND topic_id = ? AND text NOT LIKE '[Media/Other]%' AND timestamp >= ? ORDER BY timestamp ASC LIMIT ?`);
 
                 const queryParams = lastProcessed 
-                    ? [chatId, topicId, topicId, lastProcessed, BATCH_SIZE] 
-                    : [chatId, topicId, topicId, ANCHOR_DATE, BATCH_SIZE];
+                    ? (isGeneral ? [chatId, lastProcessed, BATCH_SIZE] : [chatId, topicId, lastProcessed, BATCH_SIZE])
+                    : (isGeneral ? [chatId, ANCHOR_DATE, BATCH_SIZE] : [chatId, topicId, ANCHOR_DATE, BATCH_SIZE]);
                 
                 const messages = db.prepare(query).all(...queryParams) as any[];
 
                 // [V17.5 FIX] Avoid Stall on Media-Only Blocks
-                // If the filtered query returns 0, we need to check if there are ANY messages
-                // (including [Media/Other]) to advance the cursor past them.
                 if (messages.length === 0) {
                     const anyQuery = lastProcessed
-                        ? `SELECT MAX(timestamp) as last_ts FROM group_logs 
-                           WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general'))
-                           AND timestamp > ?`
-                        : `SELECT MAX(timestamp) as last_ts FROM group_logs 
-                           WHERE chat_id = ? AND (topic_id = ? OR (topic_id IS NULL AND ? = 'general'))
-                           AND timestamp >= ?`;
+                        ? (isGeneral
+                            ? `SELECT MAX(timestamp) as last_ts FROM group_logs WHERE chat_id = ? AND topic_id IS NULL AND timestamp > ?`
+                            : `SELECT MAX(timestamp) as last_ts FROM group_logs WHERE chat_id = ? AND topic_id = ? AND timestamp > ?`)
+                        : (isGeneral
+                            ? `SELECT MAX(timestamp) as last_ts FROM group_logs WHERE chat_id = ? AND topic_id IS NULL AND timestamp >= ?`
+                            : `SELECT MAX(timestamp) as last_ts FROM group_logs WHERE chat_id = ? AND topic_id = ? AND timestamp >= ?`);
                     
                     const anyParams = lastProcessed 
-                        ? [chatId, topicId, topicId, lastProcessed] 
-                        : [chatId, topicId, topicId, ANCHOR_DATE];
+                        ? (isGeneral ? [chatId, lastProcessed] : [chatId, topicId, lastProcessed])
+                        : (isGeneral ? [chatId, ANCHOR_DATE] : [chatId, topicId, ANCHOR_DATE]);
                     
                     const anyResult = db.prepare(anyQuery).get(...anyParams) as { last_ts: string | null };
                     
