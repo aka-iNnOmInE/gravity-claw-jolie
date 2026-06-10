@@ -46,7 +46,7 @@ export class SummaryService {
             const topicGroups = new Map<string, { title: string, msgs: GroupMessage[] }>();
             for (const msg of messages) {
                 const tid = msg.topic_id || "general";
-                const title = msg.topic_title || tid;
+                const title = msg.topic_title || (tid === "general" ? "General" : "Unbenanntes Thema");
                 if (!topicGroups.has(tid)) topicGroups.set(tid, { title, msgs: [] });
                 topicGroups.get(tid)!.msgs.push(msg);
             }
@@ -181,7 +181,7 @@ ORDNE JEDEN FAKT DEM JEWEILIGEN URHEBER ZU (Wende die strenge NAMENS-REGEL an!).
         const topicGroups = new Map<string, { title: string, msgs: any[] }>();
         for (const msg of messages) {
             const tid = (msg as any).topic_id || "general";
-            const title = (msg as any).topic_title || tid;
+            const title = (msg as any).topic_title || (tid === "general" ? "General" : "Unbenanntes Thema");
             if (!topicGroups.has(tid)) topicGroups.set(tid, { title, msgs: [] });
             topicGroups.get(tid)!.msgs.push(msg);
         }

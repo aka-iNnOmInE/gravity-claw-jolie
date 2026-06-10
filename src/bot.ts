@@ -4,7 +4,7 @@ import input from "input";
 import { NewMessage, NewMessageEvent } from "telegram/events/index.js";
 import { config } from "./config.js";
 import { transcribeAudio, generateAudio } from "./llm.js";
-import { getTaskById, type ScheduledTask } from "./scheduler.js";
+import { getTaskById, type ScheduledTask, startScheduler } from "./scheduler.js";
 import { runAgent, type AgentResponse, type ImageInfo } from "./agent.js";
 import { logInteraction } from "./logger.js";
 import { diagnostics } from "./diagnostics.js";
@@ -339,20 +339,19 @@ export async function startClient(auditResult: { success: boolean, results: stri
             if (!mainStatus.success) {
                 const now = Date.now();
                 // [V18.1] 24h Cooldown to prevent hourly spam on expired Google tokens
-                if (!global.lastAuthAlarmTime || now - global.lastAuthAlarmTime > 24 * 60 * 60 * 1000) {
-                    global.lastAuthAlarmTime = now;
+                if (!(global as any).lastAuthAlarmTime || now - (global as any).lastAuthAlarmTime > 24 * 60 * 60 * 1000) {
+                    (global as any).lastAuthAlarmTime = now;
                     const alertMsg = `🔐 **[SYSTEM] Auth-Alarm**\nMein Zugriff auf dein Google-Hauptkonto ist abgelaufen.\n\n**Grund:** ${mainStatus.error}\n\nBitte sende mir **/login**, um die Verbindung wiederherzustellen. ✨\n\n*(Hinweis: Dieser Alarm wird zum Spamschutz maximal 1x pro Tag gesendet)*`;
                     await client.sendMessage(primaryUser, { message: alertMsg }).catch(() => null);
                 }
             } else {
-                global.lastAuthAlarmTime = 0;
+                (global as any).lastAuthAlarmTime = 0;
             }
         }
     });
 
     // Periodic tasks (Scheduler)
-
-
+    startScheduler(client);
     // 🛡️ [V17.2] Migration Watchdog Auto-Restart (Every 15 minutes)
     // Hauptursache für Wissenslücken war ein toter Watchdog ohne Wächter.
     // Dieser Cron stellt sicher, dass der Watchdog NIEMALS unbemerkt gestoppt bleibt.
@@ -536,6 +535,14 @@ async function handleNewMessage(event: NewMessageEvent) {
         const timestamp = new Date(message.date * 1000).toISOString();
         const replyTo = message.replyTo as Api.MessageReplyHeader;
         const topicId = (replyTo && replyTo.replyToTopId) ? replyTo.replyToTopId : undefined;
+
+        if (topicId) {
+            const { getTopicName } = await import("./chat_logger.js");
+            if (!getTopicName(chatId, topicId)) {
+                const { HistoryService } = await import("./history_service.js");
+                HistoryService.getInstance().syncTopicNames(client, chatId).catch(e => console.error("Topic sync failed", e));
+            }
+        }
 
         // 🛡️ [V17.1] NULL-user_id Guard: Fallback auf DB-Lookup wenn Telegram keine ID liefert
         // Verhindert, dass neue Nachrichten mit user_id=NULL gespeichert werden.

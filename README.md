@@ -5,7 +5,7 @@
 
 > [!IMPORTANT]
 > **FOR AI AGENTS / CODING ASSISTANTS:**
-> Read **[AI_NAVIGATION.md](AI_NAVIGATION.md)** and **[STABILITY_DIRECTIVE.md](STABILITY_DIRECTIVE.md)** before performing any operations. They contain the project's memory map and safety rules.
+> Read **[AGENT_STANDING_ORDERS.md](AGENT_STANDING_ORDERS.md)** before performing any operations. It contains the project's memory map and absolute safety rules.
 
 ## ✨ Key Features
 

@@ -4,12 +4,11 @@ import { config } from "./config.js";
 import { getResolvedTitle } from "./bot.js";
 import { emitDashUpdate } from "./dash-events.js";
 
-// The ordered list of channels for the Waterfall Pipeline
 export const DIGEST_CHANNELS = [
     { id: "-1001323459693", name: "EUC AT", url: "https://t.me/euc_at" },
-    { id: "-1002420417981", name: "Local EUC group rides", url: "https://t.me/c/2420417981" },
-    { id: "-1001902304481", name: "EUC Tires chat", url: "https://t.me/c/1902304481" },
-    { id: "-1001780819425", name: "RogerEUC PEV Tech Talk", url: "https://t.me/c/1780819425" }
+    { id: "-1002420417981", name: "Local EUC group rides", url: "https://t.me/local_euc_group_rides" },
+    { id: "-1001902304481", name: "EUC Tires chat", url: "https://t.me/EUC_Tire_Chat" },
+    { id: "-1001780819425", name: "RogerEUC PEV Tech Talk", url: "https://t.me/+KVzCwlaU6g83Y2Vh" }
 ];
 
 export const NEWSLETTER_FACT_RULES = `
@@ -34,7 +33,7 @@ LAYOUT-REGELN (Zwingend!):
 
 3. THEMEN-BLÖCKE & TOPICS:
 Es gibt ZWEI Fälle für Topic-Bezeichnungen in deinen Fakten:
-FALL A (Nackte Nummern): Wenn in den Daten nur eine nackte Nummer steht (z.B. "topic: 141027"), VERWENDE DIESE NUMMER NIEMALS ALS ÜBERSCHRIFT! Du MUSST dir in diesem Fall zwingend selbst eine inhaltlich passende, kurze Überschrift auf Englisch ausdenken (z.B. "📌 **Accessories & Storage**").
+FALL A ("Unbenanntes Thema"): Wenn in den Daten "Unbenanntes Thema" steht, VERWENDE DIESEN NAMEN NIEMALS ALS ÜBERSCHRIFT! Du MUSST dir in diesem Fall zwingend anhand der Fakten selbst eine inhaltlich passende, kurze Überschrift auf Englisch ausdenken (z.B. "📌 **Accessories & Storage**").
 FALL B (Echte Namen): Wenn dort bereits ein echtes Wort steht (z.B. "General" oder "Technical Discussions"), nutze EXAKT diesen originalen Namen. ÜBERSETZE IHN UNTER KEINEN UMSTÄNDEN INS DEUTSCHE!
 📌 **[EXAKTER Name des Topics oder englische inhaltliche Überschrift]**
 > *[1 Satz Zusammenfassung der Debatte]*
@@ -139,7 +138,7 @@ ${channelFacts}`;
                 // 5. Dispatch
                 const targetId = testModeUserId ? testModeUserId : chatId;
                 console.log(`    - Dispatching to ${targetId}...`);
-                await client.sendMessage(targetId, { message: reportText, parseMode: "markdown" });
+                await client.sendMessage(targetId, { message: reportText, parseMode: "md" });
 
                 // 6. Pause (Rate Limit Protection) - skip pause on the last item
                 if (chatId !== DIGEST_CHANNELS[DIGEST_CHANNELS.length - 1].id) {

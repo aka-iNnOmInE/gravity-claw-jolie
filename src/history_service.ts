@@ -146,7 +146,7 @@ export class HistoryService {
     /**
      * Fetches current forum topics for a chat and saves their human-readable names.
      */
-    private async syncTopicNames(client: TelegramClient, chatId: number | string): Promise<void> {
+    public async syncTopicNames(client: TelegramClient, chatId: number | string): Promise<void> {
         try {
             // GetForumTopics only works for channels/supergroups with topics enabled
             const result = await client.invoke(

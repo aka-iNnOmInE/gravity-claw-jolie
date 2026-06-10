@@ -30,4 +30,4 @@ All agents MUST adhere to these established standards:
 - `npm run health`: Run diagnostic suite.
 
 > [!IMPORTANT]
-> When editing documentation, ensure links remain functional within the Dashboard's Codex Viewer. Always check `save/audit/MASTER_CODEX.md` for the latest index.
+> When editing documentation, ensure links remain functional within the Dashboard's Codex Viewer. Always check `AGENT_STANDING_ORDERS.md` for the latest architecture index.

@@ -31,7 +31,7 @@ export class CheckpointTool implements Tool {
       await fs.mkdir(backupDir, { recursive: true });
 
       // Use PowerShell Compress-Archive for broad Windows compatibility
-      const command = `powershell -Command "Compress-Archive -Path src, public, docs, package.json, tsconfig.json, AI_NAVIGATION.md, STABILITY_DIRECTIVE.md -DestinationPath '${backupFile}' -Force"`;
+      const command = `powershell -Command "Compress-Archive -Path src, public, docs, package.json, tsconfig.json, AGENT_STANDING_ORDERS.md, .agents -DestinationPath '${backupFile}' -Force"`;
       
       await execAsync(command);
 

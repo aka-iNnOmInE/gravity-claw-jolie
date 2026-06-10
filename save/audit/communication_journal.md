@@ -6541,3 +6541,26 @@ Das System ist in Testlauf 13 sauber, vollständig chronologisch sortiert und mi
 
 **Status:** ✅ Abgeschlossen
 
+
+
+---
+### [Ref: #v2.0016] [System-Reparatur: Scheduler, Ghost-Jobs & Topic Fallback]
+
+> [!CAUTION]
+> **Typ:** 🛠️ BUG-FIX
+
+**Zeitstempel:** 10.06.2026, 10:08 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Der User meldete den Ausfall des Daily Digests um 04:00 Uhr sowie fehlerhafte Formatierungen (reine Nummern) bei "Unbenannten Themen". Zusätzlich irritierte eine Fehlermeldung bezüglich eines "verwaisten Cron-Jobs", die auf ein nicht bereinigtes Überbleibsel einer früheren "Tiefenbereinigung" hindeutete.
+
+**Durchgeführte Aktionen:**
+- [Scheduler-Fix]: Den fehlenden `startScheduler(client)` Aufruf in `bot.ts` wiederhergestellt, der in einer vorherigen Session versehentlich gelöscht wurde.
+- [Topic-Namen]: In `summary_service.ts` ein Fallback auf den Namen "Unbenanntes Thema" programmiert, damit das LLM die Topics korrekt übersetzt und nicht mehr an rohen Telegram-Topic-IDs kleben bleibt.
+- [Ghost-Jobs eliminiert]: Den verwaisten "Newsletter-Staging" Cron-Job (ID 21), der durch einen fehlerhaften Neustart im RAM feststeckte, durch einen harten Kill (`taskkill`) der blockierten Node-Prozesse endgültig beendet.
+- [Start-Prompt Redesign]: Das Thread-Initialisierungs-Prompt radikal gekürzt. Es verweist nun exklusiv auf `.agents/workflows/thread-init.md`, welches die KI zwingt, die Audits (Supervision & Total-System) tatsächlich im Terminal auszuführen.
+
+**Ergebnis & Status:**
+Die System-Blockaden durch unbereinigte RAM-Reste wurden entfernt. Die Ausfallmechanismen (Lock-Files) arbeiten wieder fehlerfrei und blockieren effektiv Doppel-Starts. Der Scheduler ist aktiv. Die Newsletter-Architektur ist fest im Code verankert und gegen Agenten-Fehlentscheidungen geschützt.
+
+**Status:** ✅ Abgeschlossen

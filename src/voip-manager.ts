@@ -208,7 +208,7 @@ export class VoIPManager extends EventEmitter {
               const target = peerId.toString();
               await this.client.sendMessage(target, { 
                   message: "🎙️ **VOICE MODE:** Ich bin im Chat. Sprich mit mir!",
-                  parseMode: "markdown"
+                  parseMode: "md"
               });
           } catch (e) {}
       }

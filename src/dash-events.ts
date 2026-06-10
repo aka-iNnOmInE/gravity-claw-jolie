@@ -40,6 +40,8 @@ export interface DashUpdateData {
         cost_usd: number;
         usecase: string;
     };
+    quotaAnalytics?: any;
+    wikiUpdate?: any;
 }
 
 class DashboardEmitter extends EventEmitter {}

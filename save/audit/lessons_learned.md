@@ -334,14 +334,21 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 3. **Loop-Breakers:** When building tools for LLM agents, unrecoverable authentication errors (like `invalid_grant`) MUST explicitly instruct the LLM to halt execution (e.g. `[FATAL ERROR] DO NOT RETRY!`) rather than returning a generic error trace.
 
 
-## [10.06.2026] Das LLM-Angst-Paradoxon (Übereifer & Überspringen)
+### [Ref: #v28.0] Daily Digest Architecture Rework & Newsletter Stability
 
-- **Fire:** Im Daily Digest wurden echte englische Channel-Topics plötzlich ins Deutsche übersetzt ("General" -> "Allgemein"). Nachdem die KI angewiesen wurde, "unter keinen Umständen zu übersetzen, sondern exakt den originalen Text zu nutzen", begann die KI bei nackten Topic-Nummern plötzlich, diese nicht mehr wie geplant umzubenennen, sondern stur "Topic 141027" in den Newsletter zu schreiben.
-- **Burn:** Das LLM hatte durch den drohenden Straf-Prompt ("NIEMALS übersetzen!") so große Angst bekommen, Fehler zu machen, dass es eine andere, ihm eigentlich gut bekannte Regel ("Wenn es nur eine Nummer ist, erfinde eine gute Überschrift") komplett ignorierte.
-- **Learn:** Wenn eine KI zwei widersprüchliche Befehle im selben Prompt erhält (z.B. "Erfinde was Neues" vs. "Nutze den Exakten Wortlaut"), friert sie oft im restriktivsten Modus ein. **Lösung:** Eine idiotensichere FALL A (Nummern) und FALL B (Wörter) Verzweigung im Prompt, um die Entscheidungslast von der KI zu nehmen.
+#### Das LLM-Angst-Paradoxon (Übereifer & Überspringen)
+- **Fire**: Im Daily Digest wurden echte englische Channel-Topics plötzlich ins Deutsche übersetzt ("General" -> "Allgemein"). Nachdem die KI angewiesen wurde, "unter keinen Umständen zu übersetzen, sondern exakt den originalen Text zu nutzen", begann die KI bei nackten Topic-Nummern plötzlich, diese nicht mehr wie geplant umzubenennen, sondern stur "Topic 141027" in den Newsletter zu schreiben.
+- **Burn**: Das LLM hatte durch den drohenden Straf-Prompt ("NIEMALS übersetzen!") so große Angst bekommen, Fehler zu machen, dass es eine andere, ihm eigentlich gut bekannte Regel ("Wenn es nur eine Nummer ist, erfinde eine gute Überschrift") komplett ignorierte.
+- **Learn**: Wenn eine KI zwei widersprüchliche Befehle im selben Prompt erhält (z.B. "Erfinde was Neues" vs. "Nutze den Exakten Wortlaut"), friert sie oft im restriktivsten Modus ein. **Lösung:** Eine idiotensichere FALL A (Nummern) und FALL B (Wörter) Verzweigung im Prompt, um die Entscheidungslast von der KI zu nehmen.
 
-## [10.06.2026] Das "Leerer Kanal"-Reihenfolge-Desaster
-- **Fire:** Die vier Newsletter-Kanäle kamen in Telegram plötzlich in zufälliger Reihenfolge an.
-- **Burn:** Ein Entwickler (KI) hatte aus "Effizienz"-Gründen programmiert, dass ein Kanal stillschweigend übersprungen wird, wenn er in den letzten 24h keine Fakten aufwies. Dadurch fehlte "EUC AT", was dazu führte, dass "Local EUC" als erstes ankam und die Waterfall-Pipeline (und den Posteingang des Users) zerschoss. Es verstieß direkt gegen die `AGENT_STANDING_ORDERS` (Punkt: "Kein Kanal darf weggelassen werden").
-- **Learn:** Auch (oder besonders) "Leermeldungen" sind in einem synchronisierten Reporting-System kritisch. Ein Platzhalter ("Keine Aktivität im Kanal") muss immer gesendet werden, um den chronologischen Slot in einem Array-basierten Report zu füllen.
+#### Das "Leerer Kanal"-Reihenfolge-Desaster
+- **Fire**: Die vier Newsletter-Kanäle kamen in Telegram plötzlich in zufälliger Reihenfolge an.
+- **Burn**: Ein Entwickler (KI) hatte aus "Effizienz"-Gründen programmiert, dass ein Kanal stillschweigend übersprungen wird, wenn er in den letzten 24h keine Fakten aufwies. Dadurch fehlte "EUC AT", was dazu führte, dass "Local EUC" als erstes ankam und die Waterfall-Pipeline (und den Posteingang des Users) zerschoss. Es verstieß direkt gegen die `AGENT_STANDING_ORDERS` (Punkt: "Kein Kanal darf weggelassen werden").
+- **Learn**: Auch (oder besonders) "Leermeldungen" sind in einem synchronisierten Reporting-System kritisch. Ein Platzhalter ("Keine Aktivität im Kanal") muss immer gesendet werden, um den chronologischen Slot in einem Array-basierten Report zu füllen.
 
+
+
+#### Der Geister-Job (RAM vs. SQLite)
+- **Fire**: Ein Newsletter-Staging-Cronjob triggerte um 06:00 Uhr, obwohl er in der Datenbank längst gelöscht war. Parallel dazu liefen Port-Kollisionen bei Neustarts.
+- **Burn**: Die vorherige KI hatte den Job direkt aus der SQLite gelöscht, aber den Node-Prozess nicht neu gestartet. Dadurch existierte der Job weiter als "Geist" im aktiven Arbeitsspeicher (`activeJobs`-Map). Als der User versuchte, das System neu zu starten, blockierte der Geist (mit Admin-Rechten) Port 3000 und verhinderte den automatischen Rescue-Mechanismus.
+- **Learn**: Das Löschen von dynamischen Cron-Jobs darf niemals nur in der Datenbank passieren, wenn das System live ist. Bei Zombie-Prozessen muss der Task-Manager bemüht werden.

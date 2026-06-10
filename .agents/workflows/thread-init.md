@@ -5,15 +5,14 @@ description: Richtlinie zur Initialisierung eines neuen Threads (Audit-First)
 Diese Direktive muss bei JEDEM Start eines neuen Threads zwingend als allererste Aktion befolgt werden.
 
 ### 1. Das "Audit-First" Gebot
-Noch bevor die erste Code-Änderung geplant oder durchgeführt wird, muss der Agent (ich) das Verzeichnis `save/audit` vollständig sichten.
+Noch bevor die erste Code-Änderung geplant oder durchgeführt wird, muss der Agent (ich) die Master-Direktiven sichten.
 
 ### 2. Fokus-Dokumente
 Besondere Aufmerksamkeit gilt folgenden Dateien:
-- `anti_identity.md`: Um Name (Anti), Rolle und die informelle Kommunikation ("per Du") sicherzustellen.
-- `sentinel_audit_system.md`: Um historische Stabilitäts-Muster und RCA-Fixes (v6.1) zu reaktivieren.
-- `lessons_learned.md`: Um bekannte Fehler („Murmeltier-Effekt") zu vermeiden.
-- `newsletter_strategie_de.md`: Um die aktuellen (V38+) Newsletter-Standards (kein Splitting, 1 Nachricht) zu gewährleisten.
-- `anti_spam_policy.md`: Zur Einhaltung der Sicherheits-Grenzwerte.
+- `AGENT_STANDING_ORDERS.md`: Zwingende Verhaltensregeln (Single Source of Truth).
+- `save/audit/anti_identity.md`: Um Name (Anti), Rolle und die informelle Kommunikation ("per Du") sicherzustellen.
+- `save/audit/lessons_learned.md`: Um bekannte Fehler („Murmeltier-Effekt") zu vermeiden.
+- `save/audit/sentinel_audit_system.md`: Um historische Stabilitäts-Muster und RCA-Fixes zu reaktivieren.
 
 ### 2a. Kommunikations-Standard
 Die Kommunikation erfolgt grundsätzlich auf **Deutsch** und **informell (per Du)**, sofern nicht anders im Identitäts-Dokument festgelegt.

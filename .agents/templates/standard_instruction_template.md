@@ -9,7 +9,7 @@
 
 ## 2. Randbedingungen (Constraints)
 - **Files**: [Pfade zu relevanten Quelldateien]
-- **Architektur**: [Hinweis auf SOVEREIGN_UI_REFERENCE oder STABILITY_DIRECTIVE]
+- **Architektur**: [Hinweis auf SOVEREIGN_UI_REFERENCE oder AGENT_STANDING_ORDERS]
 - **Technik**: [Z.B. Vanilla CSS, keine neuen Dependencies]
 
 ## 3. Definition of Done (Erfolgskriterien)
