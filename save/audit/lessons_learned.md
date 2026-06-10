@@ -371,3 +371,9 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Das System wies noch immer auf `supervision_audit.cjs` und `total_system_audit_v17.cjs` in Kern-Dokumenten (Standing Orders, index.ts) hin.
 - **Burn**: Ein veraltetes Start-Prompt befahl deren Ausführung, was im Konflikt zur Dokumentation stand und Such-Abstürze (Get-ChildItem) verursachen konnte.
 - **Learn**: Das Löschen von Skript-Dateien reicht nicht; jegliche namentliche Referenz in allen Governance-Dokumenten und im Code muss mit-getilgt werden. Ein Single-Source-of-Truth Paradigma fängt fehlerhafte/veraltete Prompts sicher ab.
+
+---
+### Lesson #v2.0014: Journal Validation & Zero-Trust Constraints
+- **Fire**: Das System-Audit warf Fehler, weil alte Agenten Formate wie `#v28.0` erfanden und die Regex des Validators auch Zitate im Fließtext erfasste.
+- **Burn**: Die Integritätsprüfung des Journals scheiterte. Wahre Kontinuität ging im Chaos verloren, Warnungen wurden ignoriert.
+- **Learn**: Reguläre Ausdrücke (Regex) für Governance-Prüfungen müssen hart verankert sein (`^`). Markdown-Regeln reichen nicht, wenn die Start-Prompts diese nicht erzwingen. Ein validierender Pre- und Post-Check im User-Prompt selbst ist der einzige Garant für Disziplin.

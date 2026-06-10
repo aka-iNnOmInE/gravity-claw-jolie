@@ -6626,3 +6626,25 @@ Der lange Session-Close-Prompt des Users hat sich als Best Practice bewährt und
 Die Diskrepanz zwischen Dokumentation, Sourcecode und Prompting wurde vollstÃ¤ndig eliminiert.
 
 **Status:** âœ… Abgeschlossen
+
+---
+
+### [Ref: #v2.0014] [Journal Format Stabilization & Prompt Enhancement]
+
+> [!CAUTION]
+> **Typ:** 🛠️ GOVERNANCE & REPAIR
+
+**Zeitstempel:** 10.06.2026, 12:30 Uhr
+
+**Anliegen:**
+> Die Regex-Logik des Journal-Validators war fehlerhaft und vorherige Agenten haben das Versionierungsschema (z.B. #v28.0 statt #v2.00xx) ignoriert.
+
+**Durchgeführte Aktionen:**
+- **Fix:** Regex im Validator auf ^### \[Ref: ...\] verankert.
+- **Rewrite:** 13 defekte Headings im Journal per Skript auf die strikte 4-stellige Version (#v2.0001 bis #v2.0013) umgeschrieben.
+- **Prompt-Tuning:** Das Zero-Trust Session-Close Prompt für den User um Pre-Check, Post-Check und Format-Warnung erweitert.
+
+**Ergebnis & Status:**
+Das Journal ist lückenlos und die Validierung ist wieder aktiv. Der Session-Close Prozess erzwingt künftig formale Korrektheit.
+
+**Status:** ✅ Abgeschlossen
