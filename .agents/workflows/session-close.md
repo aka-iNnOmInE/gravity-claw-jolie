@@ -33,7 +33,7 @@ This workflow ensures that every work session is concluded professionally, with 
 
 ### 5. Final Verification (Completeness Check)
 - **Journal Integrity:** Verify that the current session is logged as the latest entry.
-- **Sequence Check:** Ensure version numbers (#v2.XXXX) are continuous.
+- **Sequence Check:** Ensure version numbers are strictly 4-digits (e.g. `#v2.0014`) and continuous. Abweichende Formate wie `#v28.0` sind streng verboten.
 - **Bilingual Check:** Confirm that all strategic decisions (like the newsletter logic) are available in both DE and EN.
 - **Task Finalization:** Update `task.md` to mark all items as `[x]`.
 

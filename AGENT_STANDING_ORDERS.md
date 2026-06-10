@@ -49,7 +49,7 @@ Abschluss-Checkliste:
 1. Lese den letzten Eintrag in save/audit/communication_journal.md (aktuelle Ref-Nummer ermitteln).
 2. FÃ¼hre scripts/validate-journal.ps1 aus.
 3. Erstelle neuen Eintrag nach Format in .agents/templates/journal_entry.md
-4. NÃ¤chste Ref nach #v2.121 ist #v2.122, etc.
+4. Nächste Ref MUSS strikt vierstellig sein (z.B. nach #v2.0013 folgt #v2.0014, etc.). Formate wie #v28.0 sind verboten.
 5. Sprache: Deutsch.
 6. ZusÃ¤tzlich: Korrespondierenden Eintrag in save/audit/lessons_learned.md (Fire/Burn/Learn-Struktur).
 

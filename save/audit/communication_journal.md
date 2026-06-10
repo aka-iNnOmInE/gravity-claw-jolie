@@ -6324,7 +6324,7 @@ Dieses Journal dokumentiert jede Sitzung vom 10.03.2026 bis heute lückenlos und
 
 ---
 
-### [Ref: #v2.123] Migration Fix V17.2 & Projekt-Abschluss 2026-05-12
+### [Ref: #v2.0001] Migration Fix V17.2 & Projekt-Abschluss 2026-05-12
 **Zeitstempel:** 12.05.2026, ~20:00 Uhr
 **Agent:** Claude Sonnet 4.6 (Thinking) + Claude Opus 4.6 (Thinking) + Gemini 3.1 Pro (High)
 
@@ -6347,7 +6347,7 @@ Status: âœ… Pipeline autonom, Migration abgeschlossen
 
 ---
 
-### [Ref: #v17.3] Intelligence Dashboard & Newsletter Overhaul 2026-05-12
+### [Ref: #v2.0002] Intelligence Dashboard & Newsletter Overhaul 2026-05-12
 **Zeitstempel:** 12.05.2026, ~23:45 Uhr
 **Agent:** Gemini 2.0 Pro (Antigravity)
 
@@ -6368,7 +6368,7 @@ Status: 🟢 Dashboard vollständig operativ. Newsletter generiert nun hochdetai
 
 ---
 
-### [Ref: #v23.0] Totalausfall-Recovery & Failure-Mode Hardening 2026-05-23
+### [Ref: #v2.0003] Totalausfall-Recovery & Failure-Mode Hardening 2026-05-23
 **Zeitstempel:** 23.05.2026, ~23:00 Uhr
 **Agent:** Claude Opus 4.6 (Thinking)
 **Session-ID:** e785c06f-52e8-4038-82b1-7ffaeef917ef
@@ -6395,7 +6395,7 @@ Status: Bot online, Guardian persistent, Watchdog gehaertet, Standing Orders V1.
 
 ---
 
-### [Ref: #v24.0] Gedaechtnis-Korrektur-Feature & Pre-Existing Bug Fixes 2026-05-27
+### [Ref: #v2.0004] Gedaechtnis-Korrektur-Feature & Pre-Existing Bug Fixes 2026-05-27
 
 > [!CAUTION]
 > **Typ:** BUG-FIX + FEATURE
@@ -6428,7 +6428,7 @@ Alle Fixes kompiliert und verifiziert. Bot laeuft stabil. /correct live getestet
 
 ---
 
-### [Ref: #v25.0] Supervision-Luecke: Wer ueberwacht den Watchdog?
+### [Ref: #v2.0005] Supervision-Luecke: Wer ueberwacht den Watchdog?
 
 > [!CAUTION]
 > **Typ:** 🛠️ BUG-FIX
@@ -6451,7 +6451,7 @@ Guardian ueberwacht nun lueckenlos alle im Manifest gelisteten Prozesse (Bot & W
 
 ---
 
-### [Ref: #v26.0] RCA Validator Fix, Governance Update & Prompt Tune
+### [Ref: #v2.0006] RCA Validator Fix, Governance Update & Prompt Tune
 
 > [!WARNING]
 > **Typ:** 🛡️ GOVERNANCE
@@ -6474,7 +6474,7 @@ Das System-Audit laeuft nun stabil durch. Zukuenftige Konventionsaenderungen sin
 
 ---
 
-### [Ref: #v27.0] Event-Loop Starvation & Guardian Timing Fix
+### [Ref: #v2.0007] Event-Loop Starvation & Guardian Timing Fix
 
 > [!CAUTION]
 > **Typ:** 🛠️ BUG-FIX & ARCHITEKTUR
@@ -6497,7 +6497,7 @@ Die stündlichen Zwangsneustarts (und damit die Boot-Meldungen) sind eliminiert.
 
 ---
 
-### **[2026-06-09] Session Log #v28.0**
+### [Ref: #v2.0008] Session Log (Event-Loop Starvation)
 **Thema:** Finalisierung der Event-Loop Starvation & Guardian Timing Fixes (SQLite Indexierung)
 
 **Ausgangslage:**
@@ -6519,7 +6519,7 @@ Die stündlichen Zwangsneustarts sind nun *wirklich* und strukturell unmöglich 
  -   * * A c t i o n : * *   I n s t r u c t e d   u s e r   t o   p u b l i s h   G C P   a p p   t o   f i x   t o k e n   e x p i r y .   A d d e d   a   2 4 h   c o o l d o w n   t o   t h e   A u t h - A l a r m   i n   \  o t . t s \   t o   p r e v e n t   s p a m .   A d d e d   \ [ F A T A L   E R R O R ]   D O   N O T   R E T R Y \   i n s t r u c t i o n   t o   G o o g l e   t o o l s   t o   p r e v e n t   L L M   t h o u g h t   l o o p s   o n   \ i n v a l i d _ g r a n t \ .  
  
 
-### [Ref: #v28.0] Daily Digest Architecture Rework & Newsletter Stability
+### [Ref: #v2.0009] Daily Digest Architecture Rework & Newsletter Stability
 
 > [!WARNING]
 > **Typ:** 🛡️ GOVERNANCE
@@ -6544,7 +6544,7 @@ Das System ist in Testlauf 13 sauber, vollständig chronologisch sortiert und mi
 
 
 ---
-### [Ref: #v2.0016] [System-Reparatur: Scheduler, Ghost-Jobs & Topic Fallback]
+### [Ref: #v2.0010] [System-Reparatur: Scheduler, Ghost-Jobs & Topic Fallback]
 
 > [!CAUTION]
 > **Typ:** 🛠️ BUG-FIX
@@ -6567,7 +6567,7 @@ Die System-Blockaden durch unbereinigte RAM-Reste wurden entfernt. Die Ausfallme
 
 ---
 
-### [Ref: #v2.0017] [Thread-Init & Audit Fixes]
+### [Ref: #v2.0011] [Thread-Init & Audit Fixes]
 
 > [!CAUTION]
 > **Typ:** 🛠️ BUG-FIX
@@ -6588,7 +6588,7 @@ Zukünftige Initialisierungen (Thread-Starts) laufen nun sauber und ohne blockie
 
 ---
 
-### [Ref: #v2.0018] [Prompt Engineering & Determinism]
+### [Ref: #v2.0012] [Prompt Engineering & Determinism]
 
 > [!CAUTION]
 > **Typ:** 🧠 ARCHITEKTUR-DISKUSSION
@@ -6608,7 +6608,7 @@ Der lange Session-Close-Prompt des Users hat sich als Best Practice bewährt und
 
 ---
 
-### [Ref: #v2.0019] [System-Audit Cleanup & Prompt Evolution]
+### [Ref: #v2.0013] [System-Audit Cleanup & Prompt Evolution]
 
 > [!CAUTION]
 > **Typ:** ðŸ› ï¸ BUG-FIX & GOVERNANCE

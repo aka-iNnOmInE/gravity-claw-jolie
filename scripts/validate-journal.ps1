@@ -9,7 +9,7 @@ if (-not (Test-Path $journalPath)) {
 }
 
 $content = Get-Content $journalPath
-$refs = $content | Select-String -Pattern "\[Ref: #v(\d)\.(\d{4})\]"
+$refs = $content | Select-String -Pattern "^### \[Ref: #v(\d)\.(\d{4})\]"
 
 $lastMajor = -1
 $lastMinor = -1
