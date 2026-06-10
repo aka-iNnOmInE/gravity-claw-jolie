@@ -20,7 +20,7 @@ Die Kommunikation erfolgt grundsätzlich auf **Deutsch** und **informell (per Du
 ### 3. System-Status-Checks (Pflicht)
 Folgende Prüfungen müssen bei jedem Thread-Start ausgeführt werden:
 
-> **[UPDATE 10.06.2026]**: Die alten Skripte `supervision_audit.cjs` und `total_system_audit_v17.cjs` existieren nicht mehr. Suchen (`Get-ChildItem`) danach sind strengstens untersagt, da sie Windows zum Absturz bringen!
+> **[UPDATE 10.06.2026]**: Manuelle Audit-Skripte wurden ausgemustert. Suchen (`Get-ChildItem`) danach sind strengstens untersagt, da sie Windows zum Absturz bringen!
 
 1. **Bot-Status**: `save/bot.lock` prüfen (PID + Heartbeat-Alter).
 2. **Watchdog-Status**: `save/watchdog.pid` prüfen.

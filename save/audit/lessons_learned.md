@@ -358,9 +358,16 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire:** Der Agent hing bei der Initialisierung in einer Suche nach fehlenden Skripten fest.
 - **Burn:** Die thread-init.md befahl die Ausführung von Skripten, die in der letzten Session gelöscht, aber im Text der Anleitung versehentlich belassen wurden.
 - **Learn:** Jede Änderung an Governance-Strukturen muss zwingend mit der physischen Dateistruktur synchronisiert werden. Gelöschte Dateien aus Workflows restlos streichen.
+- **Learn:** Jede Änderung an Governance-Strukturen muss zwingend mit der physischen Dateistruktur synchronisiert werden. Gelöschte Dateien aus Workflows restlos streichen.
 
 ---
 ### Lesson #v2.0018: Zero-Trust Prompting
 - **Fire:** KIs vergessen oder überspringen bei kurzen Slash-Commands (z.B. /thread-init) gerne Schritte aus den referenzierten Workflow-Dateien.
 - **Burn:** Es entsteht ein falsches Sicherheitsgefühl durch das Vorhandensein von Workflow-Dateien, wenn die KI diese aus Faulheit nicht liest oder nur halluziniert.
 - **Learn:** Deterministisches Verhalten kann nur durch ausformulierte, stringente Zero-Trust-Prompts im unmittelbaren Chatverlauf erzwungen werden.
+
+---
+### Lesson #v2.0019: Ghost-Audit Scripts & Zero-Trust Prompting
+- **Fire**: Das System wies noch immer auf `supervision_audit.cjs` und `total_system_audit_v17.cjs` in Kern-Dokumenten (Standing Orders, index.ts) hin.
+- **Burn**: Ein veraltetes Start-Prompt befahl deren Ausführung, was im Konflikt zur Dokumentation stand und Such-Abstürze (Get-ChildItem) verursachen konnte.
+- **Learn**: Das Löschen von Skript-Dateien reicht nicht; jegliche namentliche Referenz in allen Governance-Dokumenten und im Code muss mit-getilgt werden. Ein Single-Source-of-Truth Paradigma fängt fehlerhafte/veraltete Prompts sicher ab.

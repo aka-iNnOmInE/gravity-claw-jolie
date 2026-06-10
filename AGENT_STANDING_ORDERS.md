@@ -16,7 +16,7 @@
 2. Du darfst NIEMALS einen Kanal als "100% migriert" bezeichnen, ohne BEIDE Kriterien zu prÃ¼fen:
    - Archiv vollstÃ¤ndig (migration_state Threads)
    - WissenslÃ¼cke geschlossen (Zeitstempel user_facts annÃ¤hernd gleich Zeitstempel group_logs)
-3. Verifikations-Befehl: node scratch/total_system_audit_v17.cjs
+3. Verifikations-Befehl: (Manuelle System-Checks nutzen)
 
 ---
 
@@ -82,8 +82,7 @@ Bei jeder neuen Session MUSS der Agent folgendes tun:
 2. save/bot.lock prüfen (läuft der Bot? Heartbeat frisch?).
 3. save/watchdog.pid prüfen (läuft der Watchdog?).
 4. Letzten Eintrag von save/audit/communication_journal.md lesen.
-5. node scratch/supervision_audit.cjs ausführen - Überwachungskette validieren.
-6. node scratch/total_system_audit_v17.cjs ausführen - aktuellen Migrations-Stand verstehen.
+5. (Veraltete Skripte entfernt - System-Checks nutzen)
 
 ---
 
@@ -166,9 +165,9 @@ Das Archiv-System ist vollstÃ¤ndig. Es wird schlicht nicht gelesen.
 4. **BEKANNTE ABHÄNGIGKEITEN (Referenz-Register):**
    - communication_journal.md → validate-journal.ps1, validate_rca.cjs
    - lessons_learned.md → validate_rca.cjs
-   - channel_manifest.json → total_system_audit_v17.cjs, migration_watchdog.ts
+   - channel_manifest.json → migration_watchdog.ts
    - bot.lock → guardian.ps1, Session-Start-Ritual (Abschnitt 7)
-   - supervision_manifest.json → guardian.ps1, supervision_audit.cjs
+   - supervision_manifest.json → guardian.ps1
    Dieses Register ist bei jeder neuen Abhängigkeit zu erweitern.
 
 ---
@@ -179,7 +178,7 @@ Das Archiv-System ist vollstÃ¤ndig. Es wird schlicht nicht gelesen.
 
 1. **MANIFEST-PFLICHT:** Jeder kritische Hintergrundprozess (Bot, Watchdog, Rebuilder, etc.) MUSS im `save/supervision_manifest.json` registriert sein. Der Guardian V25.0 iteriert über dieses Manifest und überwacht NUR registrierte Prozesse.
 2. **KEINE HARDCODIERUNG:** Neue Prozesse dürfen NICHT durch Code-Änderungen im Guardian hinzugefügt werden. Stattdessen: Manifest-Eintrag erstellen → Guardian erkennt automatisch.
-3. **AUDIT-PFLICHT:** Bei jedem Session-Start MUSS `node supervision_audit.cjs` ausgeführt werden (ergänzend zu `total_system_audit_v17.cjs`).
+3. **AUDIT-PFLICHT:** Bei jedem Session-Start müssen die manuellen System-Status-Checks (bot.lock etc.) durchgeführt werden.
 4. **CRASH-FRAGE (Erweiterung von Abschnitt 11):** Die Frage „Wer überwacht diesen Prozess?" ist jetzt Teil der Crash-Frage. Wenn die Antwort „Niemand" lautet, ist der Prozess nicht deploybar.
 
 

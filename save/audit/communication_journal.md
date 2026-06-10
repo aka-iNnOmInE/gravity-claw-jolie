@@ -6605,3 +6605,24 @@ Zukünftige Initialisierungen (Thread-Starts) laufen nun sauber und ohne blockie
 Der lange Session-Close-Prompt des Users hat sich als Best Practice bewährt und wurde in dieser Sitzung als finaler Abschluss-Trigger verwendet.
 
 **Status:** ✅ Abgeschlossen
+
+---
+
+### [Ref: #v2.0019] [System-Audit Cleanup & Prompt Evolution]
+
+> [!CAUTION]
+> **Typ:** ðŸ› ï¸ BUG-FIX & GOVERNANCE
+
+**Zeitstempel:** 10.06.2026, 12:12 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Der User forderte die restlose Entfernung verwaister Skripte (supervision_audit.cjs, 	otal_system_audit_v17.cjs) und eine Aktualisierung des Init-Prompts, da Suchen nach diesen toten Skripten das System gefÃ¤hrdeten.
+
+**DurchgefÃ¼hrte Aktionen:**
+- **Purge:** Exakt 10 verwaiste Nennungen der beiden Skripte aus AGENT_STANDING_ORDERS.md, .agents/workflows/thread-init.md und src/index.ts gelÃ¶scht und durch Verweise auf manuelle Checks (ot.lock/watchdog.pid) ersetzt.
+- **Prompting:** Ein neues, konfliktfreies Zero-Trust Start-Prompt an den User Ã¼bergeben.
+
+**Ergebnis & Status:**
+Die Diskrepanz zwischen Dokumentation, Sourcecode und Prompting wurde vollstÃ¤ndig eliminiert.
+
+**Status:** âœ… Abgeschlossen

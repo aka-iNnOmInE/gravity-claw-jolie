@@ -241,8 +241,8 @@ async function boot() {
             md += `- [ ] Phase 3: Newsletter Fair-Budgeting (750 Zeichen/Kanal + Kanal-Pflichtprüfung)\n`;
             md += `- [ ] NULL-user_id Logging-Bug fixen (bot.ts Zeile ~466 – Fallback auf DB-Lookup)\n\n`;
             md += `---\n\n`;
-            md += `## Verifikations-Befehl\n`;
-            md += `\`\`\`bash\nnode C:/Users/heinz/.gemini/antigravity/scratch/total_system_audit_v17.cjs\n\`\`\`\n`;
+            md += `## System-Checks\n`;
+            md += `\`\`\`bash\n# Siehe save/bot.lock und save/watchdog.pid\n\`\`\`\n`;
 
             logsDb.close();
             memDb.close();
