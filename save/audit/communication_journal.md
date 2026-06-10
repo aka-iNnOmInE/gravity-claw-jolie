@@ -6564,3 +6564,44 @@ Das System ist in Testlauf 13 sauber, vollständig chronologisch sortiert und mi
 Die System-Blockaden durch unbereinigte RAM-Reste wurden entfernt. Die Ausfallmechanismen (Lock-Files) arbeiten wieder fehlerfrei und blockieren effektiv Doppel-Starts. Der Scheduler ist aktiv. Die Newsletter-Architektur ist fest im Code verankert und gegen Agenten-Fehlentscheidungen geschützt.
 
 **Status:** ✅ Abgeschlossen
+
+---
+
+### [Ref: #v2.0017] [Thread-Init & Audit Fixes]
+
+> [!CAUTION]
+> **Typ:** 🛠️ BUG-FIX
+
+**Zeitstempel:** 10.06.2026, 10:52 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Der User bemerkte bei der Thread-Initialisierung einen hängenden Hintergrund-Task (Get-ChildItem), der durch die fehlenden Audit-Skripte ausgelöst wurde, welche vom Initialisierungs-Workflow (thread-init.md) fälschlicherweise noch angefordert wurden.
+
+**Durchgeführte Aktionen:**
+- **Audit-Workflow bereinigt:** Die Datei .agents/workflows/thread-init.md wurde angepasst. Die harten Aufrufe der nicht mehr existierenden Skripte wurden gelöscht.
+- **Agenten-Warnung eingefügt:** Eine explizite Warnung in thread-init.md ergänzt, dass Suchen nach den alten Skripten verboten sind, da sie Windows zum Absturz bringen.
+
+**Ergebnis & Status:**
+Zukünftige Initialisierungen (Thread-Starts) laufen nun sauber und ohne blockierende Datei-Suchen durch. Der Fehler des Vorgängers aus dem Governance-Cleanup wurde erfolgreich behoben.
+
+**Status:** ✅ Abgeschlossen
+
+---
+
+### [Ref: #v2.0018] [Prompt Engineering & Determinism]
+
+> [!CAUTION]
+> **Typ:** 🧠 ARCHITEKTUR-DISKUSSION
+
+**Zeitstempel:** 10.06.2026, 11:32 Uhr
+
+**Anliegen:**
+> Diskussion über probabilistisches Verhalten von LLMs vs. deterministischen Zwang durch Zero-Trust-Prompts.
+
+**Durchgeführte Aktionen:**
+- **Analyse:** Es wurde verifiziert, dass "Zero-Trust-Prompts" (ausformulierte Checklisten im User-Prompt) wesentlich fehlerresistenter gegen "Context Dilution" und KI-Faulheit sind als kurze Slash-Commands (/session-close), die nur auf externe Dateien verweisen.
+
+**Ergebnis:**
+Der lange Session-Close-Prompt des Users hat sich als Best Practice bewährt und wurde in dieser Sitzung als finaler Abschluss-Trigger verwendet.
+
+**Status:** ✅ Abgeschlossen

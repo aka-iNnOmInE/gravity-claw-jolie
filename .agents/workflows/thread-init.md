@@ -20,21 +20,11 @@ Die Kommunikation erfolgt grundsätzlich auf **Deutsch** und **informell (per Du
 ### 3. System-Status-Checks (Pflicht)
 Folgende Prüfungen müssen bei jedem Thread-Start ausgeführt werden:
 
-1. **Supervision-Audit** (Prozess-Überwachungskette):
-   ```
-   node scratch/supervision_audit.cjs
-   ```
-   Prüft: Manifest-Integrität, PID-Liveness aller registrierten Prozesse (Bot, Watchdog), Heartbeat-Aktualität, Guardian-Status.
+> **[UPDATE 10.06.2026]**: Die alten Skripte `supervision_audit.cjs` und `total_system_audit_v17.cjs` existieren nicht mehr. Suchen (`Get-ChildItem`) danach sind strengstens untersagt, da sie Windows zum Absturz bringen!
 
-2. **Total-System-Audit** (Migrations-Stand):
-   ```
-   node scratch/total_system_audit_v17.cjs
-   ```
-   Prüft: Archiv-Vollständigkeit aller 4 Kanäle, Fakten-Gedächtnis, RCA-Governance.
-
-3. **Bot-Status**: `save/bot.lock` prüfen (PID + Heartbeat-Alter).
-4. **Watchdog-Status**: `save/watchdog.pid` prüfen.
-5. **Letzter Journal-Eintrag**: `save/audit/communication_journal.md` lesen.
+1. **Bot-Status**: `save/bot.lock` prüfen (PID + Heartbeat-Alter).
+2. **Watchdog-Status**: `save/watchdog.pid` prüfen.
+3. **Letzter Journal-Eintrag**: `save/audit/communication_journal.md` lesen.
 
 > **Bei FAIL in einem Audit:** Analyse vor Code-Änderungen. Das Audit-Skript gibt die exakte Fehlermeldung aus.
 

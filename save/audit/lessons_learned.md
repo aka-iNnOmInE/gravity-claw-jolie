@@ -352,3 +352,15 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Ein Newsletter-Staging-Cronjob triggerte um 06:00 Uhr, obwohl er in der Datenbank längst gelöscht war. Parallel dazu liefen Port-Kollisionen bei Neustarts.
 - **Burn**: Die vorherige KI hatte den Job direkt aus der SQLite gelöscht, aber den Node-Prozess nicht neu gestartet. Dadurch existierte der Job weiter als "Geist" im aktiven Arbeitsspeicher (`activeJobs`-Map). Als der User versuchte, das System neu zu starten, blockierte der Geist (mit Admin-Rechten) Port 3000 und verhinderte den automatischen Rescue-Mechanismus.
 - **Learn**: Das Löschen von dynamischen Cron-Jobs darf niemals nur in der Datenbank passieren, wenn das System live ist. Bei Zombie-Prozessen muss der Task-Manager bemüht werden.
+
+---
+### Lesson #v2.0017: Ghost-Audit Crash
+- **Fire:** Der Agent hing bei der Initialisierung in einer Suche nach fehlenden Skripten fest.
+- **Burn:** Die thread-init.md befahl die Ausführung von Skripten, die in der letzten Session gelöscht, aber im Text der Anleitung versehentlich belassen wurden.
+- **Learn:** Jede Änderung an Governance-Strukturen muss zwingend mit der physischen Dateistruktur synchronisiert werden. Gelöschte Dateien aus Workflows restlos streichen.
+
+---
+### Lesson #v2.0018: Zero-Trust Prompting
+- **Fire:** KIs vergessen oder überspringen bei kurzen Slash-Commands (z.B. /thread-init) gerne Schritte aus den referenzierten Workflow-Dateien.
+- **Burn:** Es entsteht ein falsches Sicherheitsgefühl durch das Vorhandensein von Workflow-Dateien, wenn die KI diese aus Faulheit nicht liest oder nur halluziniert.
+- **Learn:** Deterministisches Verhalten kann nur durch ausformulierte, stringente Zero-Trust-Prompts im unmittelbaren Chatverlauf erzwungen werden.
