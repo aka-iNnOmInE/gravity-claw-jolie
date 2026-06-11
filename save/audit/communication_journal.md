@@ -6648,3 +6648,27 @@ Die Diskrepanz zwischen Dokumentation, Sourcecode und Prompting wurde vollstÃ¤
 Das Journal ist lückenlos und die Validierung ist wieder aktiv. Der Session-Close Prozess erzwingt künftig formale Korrektheit.
 
 **Status:** ✅ Abgeschlossen
+---
+
+### [Ref: #v2.0015] Newsletter Routing & Cronjob Architecture Fix
+
+> [!CAUTION]
+> **Typ:** 🛠️ BUG-FIX & FEATURE
+
+**Zeitstempel:** 11.06.2026, 17:38 Uhr
+
+**Anliegen (Professionell reformuliert):**
+> Der User meldete Fehlverhalten beim Newsletter-Versand: Erstens wurden Newsletter trotz Verbots in die öffentlichen Gruppen gepostet statt privat, und zweitens traten doppelte Posts pro Kanal auf. Zudem forderte er die Beibehaltung der Originalsprache im Text und eine dedizierte URL-Zeile für den Quellkanal.
+
+**Durchgeführte Aktionen:**
+- **Routing repariert:** Der Fallback-Zielparameter in `daily_digest.ts` wurde hartcodiert auf die Admin-UserID des Users gesetzt.
+- **Doppel-Cronjob beseitigt:** Ein redundanter Aufruf von `startScheduler()` in `index.ts` wurde eliminiert, da er bereits zentral in `bot.ts` nach dem MTProto-Login lief und Überschneidungen beim Neustart verursachte.
+- **Prompt-Erweiterung:** Der LLM-Prompt in `daily_digest.ts` wurde um Regel 6 erweitert, die die Beibehaltung der Originalsprache (keine automatische Übersetzung ins Deutsche) für Vibe-Check und Zusammenfassung zwingend fordert.
+- **Layout-Anpassung:** Der Verweis auf den Originalkanal im Footer wurde von einem inline-Markdown-Link zu einer dedizierten, sichtbaren URL-Zeile ("👉 Originalkanal: ...") umgebaut.
+- **Testlauf & Diagnose:** Ein isolierter 5-Minuten Testlauf (`test_digest_now.ts`) wurde ausgeführt und vom User als erfolgreich bestätigt. Die auftretende `Event-Loop-Lag` Heartbeat-Warnung wurde als normale SQLite-Last beim Digesting identifiziert und dem User fachlich erklärt.
+
+**Ergebnis & Status:**
+Der Daily Digest Newsletter ist nun ausbruchssicher auf private Zustellung verriegelt, dedupliziert und entspricht exakt den gestalterischen und sprachlichen Vorgaben des Users.
+
+**Status:** ✅ Abgeschlossen
+

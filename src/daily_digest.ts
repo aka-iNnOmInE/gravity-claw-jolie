@@ -51,6 +51,9 @@ Ignoriere ALLES, was mit folgenden Dingen zu tun hat:
 - Spam, Kryptowährungen, Geschäftsvorschläge oder Beitrittsanfragen.
 Nimm solche Dinge unter keinen Umständen in den Report auf!
 
+6. SPRACHE (Zwingend!):
+Verfasse die Zusammenfassung (inkl. Vibe-Check und Fazit) ZWINGEND in der Originalsprache des jeweiligen Kanals (z.B. Englisch für internationale Gruppen, Deutsch für AT-Gruppen). Nicht automatisch ins Deutsche übersetzen!
+
 Telegram Formatierung:
 - Nutze **fett** für Namen und Überschriften.
 - Nutze > für Zitate (Blockquote).
@@ -132,11 +135,15 @@ ${channelFacts}`;
                 }
 
                 // Append meta footer
-                reportText += `\n\n👉 *Interesse an Details? Schau im Kanal vorbei:*\n[${chatTitle}](${channel.url})`;
+                reportText += `\n\n👉 *Originalkanal:*\n${channel.url}`;
                 reportText += `\n\nJolie v6.0 | Token: ~${reportText.length} Zeichen`;
 
                 // 5. Dispatch
-                const targetId = testModeUserId ? testModeUserId : chatId;
+                let targetId = testModeUserId;
+                if (!targetId) {
+                    const { config } = await import("./config.js");
+                    targetId = Array.from(config.allowedUserIds)[0];
+                }
                 console.log(`    - Dispatching to ${targetId}...`);
                 await client.sendMessage(targetId, { message: reportText, parseMode: "md" });
 

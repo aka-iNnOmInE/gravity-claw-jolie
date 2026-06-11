@@ -377,3 +377,10 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Das System-Audit warf Fehler, weil alte Agenten Formate wie `#v28.0` erfanden und die Regex des Validators auch Zitate im Fließtext erfasste.
 - **Burn**: Die Integritätsprüfung des Journals scheiterte. Wahre Kontinuität ging im Chaos verloren, Warnungen wurden ignoriert.
 - **Learn**: Reguläre Ausdrücke (Regex) für Governance-Prüfungen müssen hart verankert sein (`^`). Markdown-Regeln reichen nicht, wenn die Start-Prompts diese nicht erzwingen. Ein validierender Pre- und Post-Check im User-Prompt selbst ist der einzige Garant für Disziplin.
+
+---
+### Lesson #v2.0015: Duplicate Scheduler Initializations
+- **Fire**: Der Newsletter wurde fälschlicherweise in alle Gruppen gepostet, und zwar jeweils doppelt.
+- **Burn**: Die Ursache für die doppelten Posts war ein doppelter Aufruf von `startScheduler(client)`. Beim Umziehen der Funktion in `bot.ts` durch eine frühere KI wurde vergessen, den ursprünglichen Aufruf in `index.ts` zu löschen, wodurch sich die Cronjobs aufschaukelten. Gleichzeitig war die Routing-Logik anfällig für Ausbrüche.
+- **Learn**: Das bloße "Verschieben" von Logik-Blöcken reicht nicht; es muss stets das gesamte Start-Skript nach veralteten Aufrufen (Duplikaten) durchsucht werden. Architektonische Fallbacks (wie die Admin-UserId) müssen hart vercodet sein, um Ausbrüche von internen Funktionen in den öffentlichen Raum strikt zu unterbinden.
+

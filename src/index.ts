@@ -265,10 +265,6 @@ async function boot() {
             console.warn("  ⚠️ [BOOT] Keine primaryUserId oder Client — HeartbeatEngine NICHT gestartet.");
         }
 
-        const { startScheduler } = await import("./scheduler.js");
-        startScheduler(client);
-
-
         const PORT = Number(process.env.PORT) || 3000;
         console.log(`🚀 [BOOT] Checking Port ${PORT} status...`);
         const portPid = await diagnostics.getPidOnPort(PORT);

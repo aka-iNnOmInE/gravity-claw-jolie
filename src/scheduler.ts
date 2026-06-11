@@ -266,7 +266,9 @@ export function startScheduler(client?: any) {
                 const now = Date.now();
                 // Report for the last 24 hours
                 const startTime = now - 24 * 60 * 60 * 1000;
-                await DailyDigest.dispatch(client, startTime, now);
+                const { config } = await import("./config.js");
+                const adminUserId = Array.from(config.allowedUserIds)[0];
+                await DailyDigest.dispatch(client, startTime, now, adminUserId);
             } catch (err: any) {
                 console.error("❌ [SCHEDULER] Daily Digest failed:", err.message);
             }
