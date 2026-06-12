@@ -139,13 +139,26 @@ ${channelFacts}`;
                 reportText += `\n\nJolie v6.0 | Token: ~${reportText.length} Zeichen`;
 
                 // 5. Dispatch
-                let targetId = testModeUserId;
-                if (!targetId) {
-                    const { config } = await import("./config.js");
-                    targetId = Array.from(config.allowedUserIds)[0];
+                let targetIds: number[] = [];
+                if (testModeUserId) {
+                    targetIds.push(testModeUserId);
+                } else {
+                    try {
+                        const fs = await import("fs/promises");
+                        const whitelistData = await fs.readFile("save/newsletter_whitelist.json", "utf-8");
+                        const whitelist = JSON.parse(whitelistData);
+                        targetIds = whitelist.recipients.map((r: any) => r.id);
+                    } catch (err: any) {
+                        console.error(`    ❌ Failed to load newsletter_whitelist.json, falling back to admin: ${err.message}`);
+                        const { config } = await import("./config.js");
+                        targetIds.push(Array.from(config.allowedUserIds)[0]);
+                    }
                 }
-                console.log(`    - Dispatching to ${targetId}...`);
-                await client.sendMessage(targetId, { message: reportText, parseMode: "md" });
+                
+                for (const targetId of targetIds) {
+                    console.log(`    - Dispatching to ${targetId}...`);
+                    await client.sendMessage(targetId, { message: reportText, parseMode: "md" });
+                }
 
                 // 6. Pause (Rate Limit Protection) - skip pause on the last item
                 if (chatId !== DIGEST_CHANNELS[DIGEST_CHANNELS.length - 1].id) {

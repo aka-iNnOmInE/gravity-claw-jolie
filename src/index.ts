@@ -4,6 +4,7 @@ if (typeof (global as any).self === "undefined") {
 }
 
 import { config } from "./config.js";
+// Gravity Claw Bootstrapper - Test comment for session-close
 import { client, startClient } from "./bot.js";
 import { diagnostics } from "./diagnostics.js";
 import * as fs from "fs";

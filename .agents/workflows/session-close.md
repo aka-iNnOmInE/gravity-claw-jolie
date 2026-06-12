@@ -13,6 +13,10 @@ This workflow ensures that every work session is concluded professionally, with 
 - Update `save/memory.md` with new "Fixed Facts" in German and English.
 - Seed new semantic knowledge into the Vector Store.
 
+### 1b. Code Integrity (Mandatory if code was touched)
+- **Kompilierung:** Wenn TypeScript-Dateien (`.ts`) verändert wurden, MUSS zwingend `npm run build` ausgeführt werden.
+- **Neustart-Anweisung:** Wenn Code verändert wurde, MUSS der User im Abschlussbericht explizit angewiesen werden, das Skript `scripts\restart_bot.bat` auszuführen. WICHTIG: Erinnere den User zwingend daran, das Skript per Rechtsklick "Als Administrator ausführen" zu starten, da ansonsten die alten Prozesse nicht beendet werden können ("Zugriff verweigert"). **Hebe diese Anweisung im Chat optisch stark hervor (z.B. in FETT)!** WARNUNG AN DIE KI: Führe dieses Skript NIEMALS selbst aus (Access Denied / Session 0 Isolation)! Weise NUR den User an, es manuell zu tun.
+
 ### 2. Audit & History Sync (Human-Readable)
 - Update `save/audit/communication_journal.md` with a new entry (follow `.agents/templates/journal_entry.md`).
 - Update `save/audit/lessons_learned.md` with any RCAs or insights from the session.

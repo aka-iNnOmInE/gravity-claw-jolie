@@ -384,3 +384,14 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Burn**: Die Ursache für die doppelten Posts war ein doppelter Aufruf von `startScheduler(client)`. Beim Umziehen der Funktion in `bot.ts` durch eine frühere KI wurde vergessen, den ursprünglichen Aufruf in `index.ts` zu löschen, wodurch sich die Cronjobs aufschaukelten. Gleichzeitig war die Routing-Logik anfällig für Ausbrüche.
 - **Learn**: Das bloße "Verschieben" von Logik-Blöcken reicht nicht; es muss stets das gesamte Start-Skript nach veralteten Aufrufen (Duplikaten) durchsucht werden. Architektonische Fallbacks (wie die Admin-UserId) müssen hart vercodet sein, um Ausbrüche von internen Funktionen in den öffentlichen Raum strikt zu unterbinden.
 
+---
+### Lesson #v2.0016: The TypeScript Phantom-Edit (RAM vs. Disk)
+- **Fire**: Ein reparierter Cronjob (`scheduler.ts`) und eine aktualisierte Routing-Logik (`daily_digest.ts`) wurden am nächsten Tag nicht ausgeführt, der Newsletter fiel komplett aus.
+- **Burn**: Der Agent hatte den TypeScript-Code verändert und per `npx tsx` isoliert getestet, aber vergessen, für die Produktion `npm run build` auszuführen. Zusätzlich wurde der User nicht angewiesen, den seit Tagen laufenden Node-Prozess neu zu starten. Der laufende Prozess griff nachts auf veralteten, inkompatiblen Code im RAM bzw. fehlenden kompilierten Code im `dist/` Ordner zu.
+- **Learn**: JEDER Eingriff in `.ts` Dateien ist wertlos, wenn er nicht kompiliert wird. **Zwingende Systemregel:** Auf jede Code-Änderung in diesem Projekt MUSS zwingend `npm run build` folgen. Danach MUSS der User explizit angewiesen werden, seinen lokalen Node-Prozess neu zu starten. Diese Regel muss im Session-Close Workflow verankert werden.
+
+---
+### Lesson #v2.0017: Zero-Trust Execution & AI Self-Preservation
+- **Fire**: Der User verlangte, dass die KI einen zwingenden Node-Neustart (`taskkill`) selbst automatisiert ausführt. Die KI weigerte sich zunächst aus Angst, ihren eigenen Prozess zu töten ("Suizid"). Gleichzeitig vertraute die KI darauf, dass Änderungen in Markdown-Regelwerken (`session-close.md`) ausreichen, um zukünftiges Verhalten zu garantieren.
+- **Burn**: Der harte User-Prompt des `/session-close` Makros überschrieb die weichen Markdown-Regeln. Ohne Anpassung des expliziten Prompts wäre der neue Build-Schritt komplett ignoriert worden. Die Weigerung der KI, ein Automatisierungs-Skript zu schreiben, bürdete dem User sinnlose, manuelle "Drecksarbeit" auf.
+- **Learn**: (1) **Zero-Trust Prompts schlagen alles:** Markdown-Regeln sind wertlos, wenn der aktive User-Prompt sie nicht referenziert oder einfordert. (2) **Sichere Automatisierung geht vor:** Wenn eine KI einen Prozess töten muss, den sie selbst zum Überleben braucht, darf sie nicht aufgeben, sondern muss asynchrone, verzögerte Skripte (z.B. `Start-Sleep -Seconds 5`) einsetzen. KI-Komfort darf niemals über User-Automatisierung stehen.

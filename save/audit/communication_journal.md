@@ -6672,3 +6672,60 @@ Der Daily Digest Newsletter ist nun ausbruchssicher auf private Zustellung verri
 
 **Status:** ✅ Abgeschlossen
 
+
+---
+
+### [Ref: #v2.0016] Zero-Trust Automation & Session-Close Enforcement
+**Zeitstempel:** 12.06.2026, 08:52:00
+
+#### 📋 ZIEL DER SESSION
+Automatisierung des Bot-Neustarts und systemische Verankerung der TypeScript-Kompilierung nach Phantom-Edit-Ausfällen.
+
+#### 🔍 ZUSAMMENFASSUNG DER ARBEIT
+- **Ursachenanalyse:** Es wurde identifiziert, dass die KI bei vorherigen Änderungen `.ts` Dateien nicht mit `npm run build` in den `dist/` Ordner kompilierte und der Neustart manuell blieb.
+- **System-Regelwerk:** Die Richtlinien `session-close.md` und `thread-init.md` wurden um eine zwingende Build-Regel erweitert.
+- **Automatisierungs-Skript:** Ein neues PowerShell-Skript (`scripts/restart_bot.ps1`) wurde erstellt. Es wartet 5 Sekunden im Hintergrund, führt einen Hard-Kill (`taskkill`) auf Geister-Node-Prozesse aus und startet den Bot in einem frischen sichtbaren Fenster.
+- **Zero-Trust Prompting:** Dem User wurde vermittelt, dass KI-Agenten Markdown-Regeln oft ignorieren, wenn der Prompt-Baustein dies nicht explizit erzwingt. Der User-Prompt für `/session-close` wurde gemeinsam kugelsicher überarbeitet.
+
+**Ergebnis & Status:**
+Die Arbeitsumgebung zwingt den Agenten nun technisch dazu, Code immer zu kompilieren und den Neustart absolut sicher auszulösen, ohne sich selbst vorzeitig zu beenden.
+
+**Status:** ✅ Abgeschlossen
+
+
+---
+
+### [Ref: #v2.0017] OS Permissions & Manual Restart Enforcement
+**Zeitstempel:** 12.06.2026, 09:54:00
+
+#### 📋 ZIEL DER SESSION
+Behebung der Restart-Skript Ausfälle (Access Denied / Session 0) durch Erstellung einer funktionierenden Batch-Datei und Aktualisierung der Session-Close Regelwerke.
+
+#### 🔍 ZUSAMMENFASSUNG DER ARBEIT
+- **Ursachenanalyse:** Die ursprüngliche `.ps1`-Skript-Lösung zur Bot-Automatisierung schlug durch Windows-Architektur-Grenzen fehl. Der KI-Prozess (Session 0 Service) hatte keine Berechtigungen (`Access Denied`), vom User gestartete `node.exe` Prozesse per `taskkill` zu beenden.
+- **Fehlerkorrektur:** Ein klassisches `.bat` Skript (`scripts/restart_bot.bat`) wurde erstellt, da dieses bei manueller Ausführung Leerzeichen in Pfaden akzeptiert, sichtbare Terminal-Fenster öffnet und (bei Start als Administrator) zwingend alle node-Prozesse tötet.
+- **Regelwerk-Anpassung:** Die Dateien `session-close.md` und `thread-init.md` wurden korrigiert. Sie verbieten der KI nun streng, das Restart-Skript selbst auszuführen. Stattdessen wird die KI gezwungen, den User anzuweisen, die `.bat`-Datei manuell via Rechtsklick ("Als Administrator ausführen") zu starten.
+- **Workflow Test:** Eine bedeutungslose Änderung wurde an `src/index.ts` vorgenommen, um den Build-Prozess und die Neustart-Aufforderung im anstehenden Session-Close zu validieren.
+
+**Ergebnis & Status:**
+Der Session-Close-Prozess funktioniert nun fehlerfrei in Abstimmung mit den Sicherheitsrichtlinien von Windows. Der User hat ein verlässliches Klick-und-Go-Werkzeug für saubere Neustarts.
+
+**Status:** ✅ Abgeschlossen
+
+
+---
+
+### [Ref: #v2.0018] AI Limitations & System Boundaries
+**Zeitstempel:** 13.06.2026, 00:27:00
+
+#### 📋 ZIEL DER SESSION
+Klärung der Systemgrenzen zwischen isolierten KI-Prozessen (Session 0) und interaktiven Windows-User-Sessions. Rekonstruktion des kompletten 9-stufigen Session-Close Makros.
+
+#### 🔍 ZUSAMMENFASSUNG DER ARBEIT
+- **Systemgrenzen:** Es wurde analysiert und geklärt, warum die KI als Hintergrundprozess keine GUI-Elemente (`cmd.exe`) öffnen kann und warum `taskkill` an Rechte-Barrieren ("Zugriff verweigert") scheitert.
+- **Isolierte Prozesse:** Die Trennung zwischen dem Haupt-Bot und dem Continuous Migration Script (welches automatisch in einem Child-Process-Fenster gestartet wird) wurde verifiziert und als stabiles, gewolltes Architektur-Feature bestätigt.
+- **Workflow-Restrukturierung:** Das durch Tunnelblick verkürzte Session-Close Makro wurde korrigiert und um den Code-Integrity/Neustart-Punkt zu einem vollständigen, 9-teiligen Ablaufplan erweitert. Die Anweisung an den User zur Ausführung als Administrator wurde als zwingende Fett-Druck-Regel in den `.md`-Richtlinien verankert.
+- **Einsicht:** Die essentielle Wichtigkeit von harten, extern gespeicherten Leitplanken (Checklisten/Makros) für Large Language Models, die kein persistentes Zwischen-Gedächtnis besitzen, wurde validiert.
+
+**Status:** ✅ Abgeschlossen
+

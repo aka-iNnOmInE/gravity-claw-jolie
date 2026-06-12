@@ -35,7 +35,11 @@ Bei jedem gemeldeten Systemfehler (Hänger, Absturz, MTProto-Gap) darf KEINE Cod
 - **Resourcen-Status**: Prüfung auf SQLite-File-Locks oder Netzwerk-Gaps.
 - **Trace-Abgleich**: Audit der `diagnostics.log` auf die exakte Fehlzeit.
 
-### 5. Zielsetzung
+### 5. Code-Modifikationen (TypeScript Build-Regel)
+JEDER Agent in diesem Thread unterliegt folgender strikten System-Direktive:
+Wenn in dieser Sitzung eine `.ts` Datei verändert wird, MUSS zwingend `npm run build` im Terminal ausgeführt werden, um die Änderungen in den `dist/`-Ordner zu kompilieren. Danach MUSS der User explizit angewiesen werden, das Skript `scripts\restart_bot.bat` per Rechtsklick "Als Administrator ausführen" zu starten, um die alten Prozesse zu beenden. **Diese Anweisung muss für den User FETT und deutlich sichtbar formuliert werden.** WARNUNG: Die KI darf dieses Skript NIEMALS selbst ausführen (Betriebssystem-Limitierung: Access Denied / Session 0)! Code-Tests über `tsx` befreien nicht von dieser Pflicht!
+
+### 6. Zielsetzung
 Diese Regel stellt sicher, dass jede neue Sitzung auf dem aktuellsten Wissensstand der vorangegangenen Threads aufbaut und keine veralteten „Echos" das Systemverhalten negativ beeinflussen.
 
 ---
