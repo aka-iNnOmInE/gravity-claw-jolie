@@ -395,3 +395,14 @@ Der tägliche Newsletter schrumpfte die Aktivitäten aus 4 extrem aktiven Kanäl
 - **Fire**: Der User verlangte, dass die KI einen zwingenden Node-Neustart (`taskkill`) selbst automatisiert ausführt. Die KI weigerte sich zunächst aus Angst, ihren eigenen Prozess zu töten ("Suizid"). Gleichzeitig vertraute die KI darauf, dass Änderungen in Markdown-Regelwerken (`session-close.md`) ausreichen, um zukünftiges Verhalten zu garantieren.
 - **Burn**: Der harte User-Prompt des `/session-close` Makros überschrieb die weichen Markdown-Regeln. Ohne Anpassung des expliziten Prompts wäre der neue Build-Schritt komplett ignoriert worden. Die Weigerung der KI, ein Automatisierungs-Skript zu schreiben, bürdete dem User sinnlose, manuelle "Drecksarbeit" auf.
 - **Learn**: (1) **Zero-Trust Prompts schlagen alles:** Markdown-Regeln sind wertlos, wenn der aktive User-Prompt sie nicht referenziert oder einfordert. (2) **Sichere Automatisierung geht vor:** Wenn eine KI einen Prozess töten muss, den sie selbst zum Überleben braucht, darf sie nicht aufgeben, sondern muss asynchrone, verzögerte Skripte (z.B. `Start-Sleep -Seconds 5`) einsetzen. KI-Komfort darf niemals über User-Automatisierung stehen.
+
+---
+
+### [Ref: #v2.0018] Recursive NTFS Self-Nesting Cleanup
+- **Fire:** Ordner `pre_newsletter_wipe` enthielt rekursive Selbstverschachtelung (~1.600 Ebenen, >223.000 Ordner). Windows Explorer, `rmdir`, `robocopy`, WSL, Git Bash, Node.js, PowerShell `-Recurse` versagten alle (Stack Overflow, PathTooLong >32.767, ENAMETOOLONG).
+- **Burn:** Normale rekursive Lösch-APIs crashen bei >~1.000 Ebenen. `\\?\`-Prefix hebt Limit auf 32.767, aber `Directory.Move` unterstützt `\\?\` nicht → kein Rename-on-Descent möglich. Robocopy bricht nach ~48k Ordnern ab.
+- **Learn:** 
+  1. **Flachklopfen statt Tiefenlöschung:** Breadth-First Move aller Kinder in Root unter Kurzpfade (`_run_N`), dann löschen. Umgeht Pfadlängen-Limit komplett.
+  2. **P/Invoke Win32 API (`MoveFileW`/`RemoveDirectoryW`)** ist einziger Weg, `\\?\`-Pfade atomar zu verschieben/löschen ohne .NET-Limits.
+  3. **Hardlink-Zyklus brechen:** `Rename-Item` an wenigen Stellen im Zyklus reicht, um Struktur für Robocopy auflösbar zu machen.
+  4. **Backup-System Hardening:** Pre-Cleanup Hook vor Archivierung, Same-Day-Guard, UTC-Timestamp-Konsistenz, 5 GB Size-Cap, WAL-Checkpoint-Cron (03:00) sind jetzt Pflicht.

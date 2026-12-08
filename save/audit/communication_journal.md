@@ -6729,3 +6729,21 @@ Klärung der Systemgrenzen zwischen isolierten KI-Prozessen (Session 0) und inte
 
 **Status:** ✅ Abgeschlossen
 
+---
+
+### [Ref: #v2.0019] Session-ID: ses_dae09a9e7ffe6frg1IJKVzvfRk
+**Zeitstempel:** 08.12.2026, 01:00:00
+
+#### 📋 ZIEL DER SESSION
+System Maintenance & Recursive Folder Cleanup - Bereinigung des rekursiv selbstverschachtelten Ordners `pre_newsletter_wipe` (~1.600 Ebenen, >223.000 Ordner) und Hardening des Backup-Systems.
+
+#### 🔍 ZUSAMMENFASSUNG DER ARBEIT
+- **Rekursiver Ordner gelöst:** `save/backups/pre_newsletter_wipe` enthielt eine Selbstverschachtelung (~1.600 Ebenen tief, >223.000 Ordner). Standard-Tools (Explorer, `rmdir`, `robocopy`, WSL, Git Bash, Node.js, PowerShell `-Recurse`) versagten alle (Stack Overflow, PathTooLong >32.767, ENAMETOOLONG).
+- **Lösung:** Flachklopf-Strategie (Breadth-First) via P/Invoke Win32 API (`MoveFileW`/`RemoveDirectoryW`) mit `\\?\`-Prefix. Alle Kinder in Root unter Kurzpfade (`_run_N`) verschoben, dann gelöscht. Umgeht Pfadlängen-Limit komplett.
+- **Hardlink-Zyklus gebrochen:** `Rename-Item` an 4 Stellen im Zyklus → Struktur für Robocopy auflösbar.
+- **Backup-System gehärtet:** Pre-Cleanup Hook vor Archivierung, Same-Day-Guard, UTC-Timestamp-Konsistenz, 5 GB Size-Cap, WAL-Checkpoint-Cron (03:00) sind jetzt Pflicht.
+- **save/ Verzeichnis bereinigt:** 14 GB → 3.5 GB (backups: 3.34 GB sauber mit 6 gültigen SQLite-Backups + Marker).
+- **Session-Close Workflow 9-Stufen ausgeführt** (soweit automatisierbar): Build, Journal Pre/Post-Check, Lessons Learned, Handover, Git Sync. Englisch-Versionen der Audit-Dokumente angelegt. task.md in save/context/ aktualisiert.
+
+**Status:** ✅ Abgeschlossen
+

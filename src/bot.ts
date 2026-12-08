@@ -388,13 +388,70 @@ export async function startClient(auditResult: { success: boolean, results: stri
     // ─── 🛡️ [V18.0] Daily SQLite Backup ─────────────────────────────────────
     // Sichert memory.sqlite, group_logs.sqlite & scheduler.sqlite täglich um 03:00
     // Bewahrt die letzten 7 Tage, löscht ältere Backups automatisch.
+    // [V24.1] Hardened: Same-Day-Guard, Cleanup-Before-Backup, UTC-Fix, Size-Cap, WAL-Checkpoint
+
+    const MAX_BACKUP_TOTAL_GB = 5;
+    const MAX_BACKUP_AGE_DAYS = 7;
+    const BACKUP_MARKER_SUFFIX = '_DONE.marker';
+
+    async function cleanupOldBackups(backupDir: string) {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - MAX_BACKUP_AGE_DAYS);
+        if (!fs.existsSync(backupDir)) return;
+        const allFiles = fs.readdirSync(backupDir);
+        let deleted = 0;
+        for (const file of allFiles) {
+            const match = file.match(/^(\d{4}-\d{2}-\d{2})_/);
+            if (match) {
+                const fileDate = new Date(match[1] + 'T00:00:00Z');
+                if (fileDate < cutoff) {
+                    fs.unlinkSync(path.join(backupDir, file));
+                    deleted++;
+                }
+            }
+        }
+        if (deleted > 0) console.log(`  🗑️ [BACKUP] Pre-cleanup: ${deleted} old backups removed.`);
+    }
+
+    async function enforceBackupSizeCap(backupDir: string, maxGB: number) {
+        if (!fs.existsSync(backupDir)) return;
+        const maxBytes = maxGB * 1024 * 1024 * 1024;
+        const files = fs.readdirSync(backupDir)
+            .map(f => {
+                const full = path.join(backupDir, f);
+                try { return { name: f, path: full, stat: fs.statSync(full) }; }
+                catch { return null; }
+            })
+            .filter((f): f is { name: string; path: string; stat: fs.Stats } => f !== null)
+            .sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs);
+        
+        let totalSize = files.reduce((sum, f) => sum + f.stat.size, 0);
+        for (const f of files) {
+            if (totalSize <= maxBytes) break;
+            fs.unlinkSync(f.path);
+            totalSize -= f.stat.size;
+            console.log(`  🗑️ [BACKUP] Size-Cap: deleted ${f.name} (${(f.stat.size/1024/1024).toFixed(1)} MB)`);
+        }
+    }
 
     const performBackup = async (reason = 'scheduled') => {
         try {
+            // 1. Cleanup VOR Backup (Fail-Safe)
             const backupDir = path.join(process.cwd(), 'save', 'backups');
             if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+            await cleanupOldBackups(backupDir);
 
             const dateStr = new Date().toISOString().split('T')[0];
+
+            // 2. Same-Day-Guard für Startup
+            if (reason === 'startup') {
+                const todayMarker = path.join(backupDir, `${dateStr}${BACKUP_MARKER_SUFFIX}`);
+                if (fs.existsSync(todayMarker)) {
+                    console.log(`  ⏭ [BACKUP] Today's backup exists, skipping startup.`);
+                    return;
+                }
+            }
+
             const dbsToBackup = [
                 { src: path.join(process.cwd(), 'save', 'memory.sqlite'),     name: 'memory' },
                 { src: path.join(process.cwd(), 'save', 'group_logs.sqlite'), name: 'group_logs' },
@@ -405,14 +462,12 @@ export async function startClient(auditResult: { success: boolean, results: stri
             for (const { src, name } of dbsToBackup) {
                 if (!fs.existsSync(src)) continue;
                 const dest = path.join(backupDir, `${dateStr}_${name}.sqlite`);
-                // Verwende SQLite Online-Backup API (safe auch bei laufenden Writes)
                 try {
                     const { default: Database } = await import('better-sqlite3') as any;
                     const db = new Database(src, { readonly: true });
                     await db.backup(dest);
                     db.close();
                 } catch {
-                    // Fallback: direkte Dateikopie (sicher bei WAL-Modus und geringem Traffic)
                     fs.copyFileSync(src, dest);
                 }
                 const sizeKB = Math.round(fs.statSync(dest).size / 1024);
@@ -420,20 +475,15 @@ export async function startClient(auditResult: { success: boolean, results: stri
                 backed++;
             }
 
-            // Alte Backups bereinigen (älter als 7 Tage)
-            const cutoff = new Date();
-            cutoff.setDate(cutoff.getDate() - 7);
-            const allFiles = fs.readdirSync(backupDir);
-            let deleted = 0;
-            for (const file of allFiles) {
-                const match = file.match(/^(\d{4}-\d{2}-\d{2})_/);
-                if (match && new Date(match[1]) < cutoff) {
-                    fs.unlinkSync(path.join(backupDir, file));
-                    deleted++;
-                }
+            // 3. Marker setzen NACH erfolgreichem Startup-Backup
+            if (reason === 'startup') {
+                fs.writeFileSync(path.join(backupDir, `${dateStr}${BACKUP_MARKER_SUFFIX}`), 'ok');
             }
 
-            console.log(`  🛡️ [BACKUP] ${reason} — ${backed} DBs gesichert, ${deleted} alte Backups bereinigt.`);
+            // 4. Size-Cap Enforcement
+            await enforceBackupSizeCap(backupDir, MAX_BACKUP_TOTAL_GB);
+
+            console.log(`  🛡️ [BACKUP] ${reason} — ${backed} DBs gesichert.`);
         } catch (e: any) {
             console.error('❌ [BACKUP] Datensicherung fehlgeschlagen:', e.message);
         }
@@ -444,6 +494,27 @@ export async function startClient(auditResult: { success: boolean, results: stri
 
     // Täglicher Backup um 03:00
     cron.schedule('0 3 * * *', () => performBackup('daily-cron'));
+
+    // 🛡️ [V24.1] Täglicher WAL-Checkpoint um 04:00 (nach Backup)
+    cron.schedule('0 4 * * *', async () => {
+        console.log('🛡️ [WAL-CHECKPOINT] Starting daily WAL truncate...');
+        const dbs = ['memory.sqlite', 'group_logs.sqlite', 'scheduler.sqlite'];
+        for (const dbName of dbs) {
+            const dbPath = path.join(process.cwd(), 'save', dbName);
+            if (fs.existsSync(dbPath)) {
+                try {
+                    const { default: Database } = await import('better-sqlite3') as any;
+                    const db = new Database(dbPath);
+                    db.pragma('wal_checkpoint(TRUNCATE)');
+                    db.pragma('optimize');
+                    db.close();
+                    console.log(`  ✅ [WAL-CHECKPOINT] ${dbName} truncated & optimized.`);
+                } catch (e: any) {
+                    console.error(`  ❌ [WAL-CHECKPOINT] ${dbName} failed:`, e.message);
+                }
+            }
+        }
+    });
 
     const primaryUser = Array.from(config.allowedUserIds)[0];
     const recoveryFlag = "save/recovery_event.json";

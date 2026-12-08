@@ -4,6 +4,12 @@ import { spawn } from "child_process";
 
 const DIAG_LOG = path.join(process.cwd(), "save", "diagnostics.log");
 const CRASH_LOG = path.join(process.cwd(), "save", "crash.log");
+const LOG_DIR = path.join(process.cwd(), "save", "logs");
+
+// Rotation constants
+const MAX_LOG_FILE_MB = 10;
+const MAX_LOG_FILES = 30;
+const ROTATION_CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
 /**
  * Standardized system for technical tracing and crash reporting.
@@ -12,35 +18,97 @@ class DiagnosticsManager {
     private isHandlingFatalError = false;
 
     constructor() {
-        // Ensure log directory exists
         const dir = path.dirname(DIAG_LOG);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
 
-        // 🛡️ Log Rotation: Archive yesterday's log if it's > 500KB (Conservative)
+        // Initial rotation check
         this.rotateLogIfNeeded();
-        // Check for rotation every 1 hour (Conservative)
-        setInterval(() => this.rotateLogIfNeeded(), 1 * 60 * 60 * 1000);
+        // Periodic check
+        setInterval(() => this.rotateLogIfNeeded(), ROTATION_CHECK_INTERVAL_MS);
     }
 
     private rotateLogIfNeeded() {
         try {
-            if (!fs.existsSync(DIAG_LOG)) return;
-            const stats = fs.statSync(DIAG_LOG);
-            if (stats.size < 500 * 1024) return; // Only rotate if > 500KB
-
-            const dateStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-            const archiveDir = path.join(process.cwd(), "save", "logs");
-            if (!fs.existsSync(archiveDir)) fs.mkdirSync(archiveDir, { recursive: true });
-
-            const archivePath = path.join(archiveDir, `diagnostics-${dateStr}.log`);
-            // Don't overwrite if already rotated today
-            if (!fs.existsSync(archivePath)) {
-                fs.renameSync(DIAG_LOG, archivePath);
-                fs.writeFileSync(DIAG_LOG, `[${new Date().toISOString()}] [SYSTEM] Log rotated. Previous log archived to ${archivePath}\n`);
-                console.log(`🔄 [DIAG] Log rotated to ${archivePath} (${(stats.size / 1024).toFixed(0)} KB)`);
+            // 1. Rotate main diagnostics.log if > MAX_LOG_FILE_MB
+            if (fs.existsSync(DIAG_LOG)) {
+                const stats = fs.statSync(DIAG_LOG);
+                if (stats.size > MAX_LOG_FILE_MB * 1024 * 1024) {
+                    this.rotateMainLog(stats);
+                }
             }
+
+            // 2. Cleanup old rotated logs in save/logs/ (max MAX_LOG_FILES)
+            this.cleanupOldRotatedLogs();
         } catch (e) {
             console.warn("⚠️ [DIAG] Log rotation failed:", e instanceof Error ? e.message : e);
+        }
+    }
+
+    private rotateMainLog(stats: fs.Stats) {
+        const dateStr = new Date().toISOString().split('T')[0];
+        const archivePath = path.join(LOG_DIR, `diagnostics-${dateStr}.log`);
+        
+        // If today's archive already exists, append with timestamp suffix
+        let finalPath = archivePath;
+        if (fs.existsSync(archivePath)) {
+            const timeSuffix = new Date().toISOString().replace(/[:.]/g, '-').split('T')[1].split('Z')[0];
+            finalPath = path.join(LOG_DIR, `diagnostics-${dateStr}_${timeSuffix}.log`);
+        }
+        
+        fs.renameSync(DIAG_LOG, finalPath);
+        fs.writeFileSync(DIAG_LOG, `[${new Date().toISOString()}] [SYSTEM] Log rotated. Previous log archived to ${finalPath} (${(stats.size / 1024 / 1024).toFixed(1)} MB)\n`);
+        console.log(`🔄 [DIAG] Main log rotated to ${path.basename(finalPath)} (${(stats.size / 1024 / 1024).toFixed(1)} MB)`);
+    }
+
+    private cleanupOldRotatedLogs() {
+        if (!fs.existsSync(LOG_DIR)) return;
+        
+        const allLogs = fs.readdirSync(LOG_DIR)
+            .filter(f => f.startsWith('diagnostics-') && f.endsWith('.log'))
+            .map(f => {
+                const full = path.join(LOG_DIR, f);
+                try { return { name: f, path: full, mtime: fs.statSync(full).mtimeMs, size: fs.statSync(full).size }; }
+                catch { return null; }
+            })
+            .filter((f): f is { name: string; path: string; mtime: number; size: number } => f !== null)
+            .sort((a, b) => b.mtime - a.mtime); // Neueste zuerst
+
+        // Lösche alles über MAX_LOG_FILES
+        if (allLogs.length > MAX_LOG_FILES) {
+            for (let i = MAX_LOG_FILES; i < allLogs.length; i++) {
+                fs.unlinkSync(allLogs[i].path);
+                console.log(`🗑️ [DIAG] Old rotated log deleted: ${allLogs[i].name} (${(allLogs[i].size / 1024 / 1024).toFixed(1)} MB)`);
+            }
+        }
+
+        // Prüfe auch Größe einzelner rotierter Logs (> MAX_LOG_FILE_MB -> split)
+        for (const log of allLogs.slice(0, MAX_LOG_FILES)) {
+            if (log.size > MAX_LOG_FILE_MB * 1024 * 1024) {
+                this.splitLargeRotatedLog(log);
+            }
+        }
+    }
+
+    private splitLargeRotatedLog(log: { name: string; path: string; mtime: number; size: number }) {
+        try {
+            const content = fs.readFileSync(log.path, 'utf-8');
+            const lines = content.split('\n');
+            const half = Math.ceil(lines.length / 2);
+            
+            const part1 = lines.slice(0, half).join('\n');
+            const part2 = lines.slice(half).join('\n');
+            
+            const baseName = log.name.replace('.log', '');
+            const timeSuffix = new Date().toISOString().replace(/[:.]/g, '-').split('T')[1].split('Z')[0];
+            
+            fs.writeFileSync(log.path, part1);
+            const newPath = path.join(LOG_DIR, `${baseName}_part2_${timeSuffix}.log`);
+            fs.writeFileSync(newPath, part2);
+            
+            console.log(`✂️ [DIAG] Split large rotated log: ${log.name} -> ${path.basename(newPath)}`);
+        } catch (e) {
+            console.warn(`⚠️ [DIAG] Failed to split large log ${log.name}:`, e instanceof Error ? e.message : e);
         }
     }
 
